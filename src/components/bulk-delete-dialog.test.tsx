@@ -137,6 +137,7 @@ test.each([
         eventId: EVENT._id,
         ticketPriceCents: 0,
         list: { rows: DISCOUNT_CODES, total: DISCOUNT_CODES.length, truncated: false },
+        timeZone: "Pacific/Auckland",
       }),
     mutation: "discountCodes:removeMany",
     idsArg: "discountCodeIds",

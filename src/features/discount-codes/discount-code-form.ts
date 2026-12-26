@@ -33,15 +33,15 @@ function parseDiscountValue(type: DiscountCodeType, input: string): ParsedNumber
   return type === "percent" ? parseWholeNumber(input) : parseCents(input);
 }
 
-/** Builds the form's initial values from an existing Discount Code, defaulting to a new percentage code when none is given. */
-export function formStateForCode(code?: DiscountCode): DiscountCodeFormValues {
+/** Builds the form's initial values from an existing Discount Code, showing its validity window in the Organisation's `timeZone` and defaulting to a new percentage code when none is given. */
+export function formStateForCode(timeZone: string, code?: DiscountCode): DiscountCodeFormValues {
   return {
     code: code?.code ?? "",
     type: code?.type ?? "percent",
     value: valueToInput(code),
     maxUses: code?.maxUses ? String(code.maxUses) : "",
-    validFrom: timestampToInput(code?.validFrom),
-    validUntil: timestampToInput(code?.validUntil),
+    validFrom: timestampToInput(code?.validFrom, timeZone),
+    validUntil: timestampToInput(code?.validUntil, timeZone),
     active: code?.active ?? true,
   };
 }
@@ -61,9 +61,9 @@ const optionalWholeNumberInput = z
     return z.NEVER;
   });
 
-function dateTimeInput(message: string, original: number | undefined) {
+function dateTimeInput(message: string, timeZone: string, original: number | undefined) {
   return z.string().transform((input, ctx) => {
-    const timestamp = timestampFromInput(input, original);
+    const timestamp = timestampFromInput(input, timeZone, original);
 
     if (input.trim() && timestamp === undefined) ctx.addIssue({ code: "custom", message });
 
@@ -71,20 +71,26 @@ function dateTimeInput(message: string, original: number | undefined) {
   });
 }
 
-/** Builds the schema that parses Discount Code form input into mutation fields, validating value bounds against the Event's ticket price and the validity window's order while preserving untouched timestamps from the original code. */
-export function discountCodeFormSchema(ticketPriceCents: number, code?: DiscountCode) {
+/** Builds the schema that parses Discount Code form input into mutation fields, reading the validity window in the Organisation's `timeZone`, validating value bounds against the Event's ticket price and the validity window's order while preserving untouched timestamps from the original code. */
+export function discountCodeFormSchema(
+  ticketPriceCents: number,
+  timeZone: string,
+  code?: DiscountCode,
+) {
   return z
     .object({
       code: fields.code,
       type: fields.type,
       value: z.string().trim(),
       maxUses: optionalWholeNumberInput.pipe(fields.maxUses),
-      validFrom: dateTimeInput(VALIDITY_WINDOW_MESSAGES.validFrom, code?.validFrom).pipe(
+      validFrom: dateTimeInput(VALIDITY_WINDOW_MESSAGES.validFrom, timeZone, code?.validFrom).pipe(
         fields.validFrom,
       ),
-      validUntil: dateTimeInput(VALIDITY_WINDOW_MESSAGES.validUntil, code?.validUntil).pipe(
-        fields.validUntil,
-      ),
+      validUntil: dateTimeInput(
+        VALIDITY_WINDOW_MESSAGES.validUntil,
+        timeZone,
+        code?.validUntil,
+      ).pipe(fields.validUntil),
       active: fields.active,
     })
     .superRefine((form, ctx) => {

@@ -2,7 +2,6 @@ import { DateTimeField, SwitchField } from "@/components/forms/dashboard-form-fi
 import { useId, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
-import { z } from "zod";
 import type { Id } from "@/convex/_generated/dataModel";
 import { api } from "@/convex/_generated/api";
 import { FieldErrors } from "@/components/forms/field-errors";
@@ -18,57 +17,31 @@ import type { RichTextEditorHandle } from "@/components/rich-text/rich-text-edit
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { composeFormSchema } from "@/features/communications/compose-form-schema";
 import { TemplateVariableMenu } from "@/components/forms/template-variable-menu";
 import { nounForCount } from "@/lib/list-noun";
-import {
-  campaignBodyError,
-  campaignScheduledForSchema,
-  campaignSubjectSchema,
-} from "@/shared/campaigns";
+import { campaignBodyError, campaignSubjectSchema } from "@/shared/campaigns";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { formatDateTimeInputValue } from "@/lib/format";
 import { toast, toastError } from "@/lib/toast";
 import { useSendAttemptId } from "@/lib/use-send-attempt-id";
 import type { TemplateVariable } from "@/shared/template-variables";
 
-const composeSchema = z
-  .object({
-    subject: campaignSubjectSchema,
-    schedule: z.boolean(),
-    scheduledAt: z.string(),
-  })
-  .superRefine((value, ctx) => {
-    if (!value.schedule) return;
-
-    const scheduledFor = Date.parse(value.scheduledAt);
-
-    if (Number.isNaN(scheduledFor)) {
-      ctx.addIssue({ code: "custom", path: ["scheduledAt"], message: "Choose a date and time" });
-
-      return;
-    }
-
-    for (const issue of campaignScheduledForSchema.safeParse(scheduledFor).error?.issues ?? []) {
-      ctx.addIssue({ code: "custom", path: ["scheduledAt"], message: issue.message });
-    }
-  })
-  .transform(({ schedule, scheduledAt, subject }) => ({
-    subject,
-    scheduledFor: schedule ? Date.parse(scheduledAt) : undefined,
-  }));
-
 /**
  * Form for composing an Event Campaign email, optionally scheduling it for a later time, or
- * sending a test copy to the signed-in user before sending to all recipients.
+ * sending a test copy to the signed-in user before sending to all recipients. The scheduled time is
+ * entered in the Organisation's `timeZone`.
  */
 export function ComposeForm({
   eventId,
   variables,
   recipientCount,
+  timeZone,
 }: {
   eventId: Id<"events">;
   variables: TemplateVariable[];
   recipientCount: number;
+  timeZone: string;
 }) {
   const createAndSend = useMutation(api.communications.campaigns.createAndSend);
   const sendTestEmail = useAction(api.communications.campaignSend.sendTest);
@@ -85,8 +58,10 @@ export function ComposeForm({
   const bodyError = bodyTouched ? campaignBodyError(body) : undefined;
 
   const [earliestScheduleAt] = useState(() =>
-    formatDateTimeInputValue(new Date(Date.now() + 60_000)),
+    formatDateTimeInputValue(Date.now() + 60_000, timeZone),
   );
+
+  const schema = composeFormSchema(timeZone);
 
   const form = useAppForm({
     defaultValues: {
@@ -94,13 +69,13 @@ export function ComposeForm({
       schedule: false,
       scheduledAt: "",
     },
-    validators: { onSubmit: composeSchema },
+    validators: { onSubmit: schema },
     onSubmit: async ({ value }) => {
       setBodyTouched(true);
 
       if (campaignBodyError(body)) return;
 
-      const parsed = composeSchema.safeParse(value);
+      const parsed = schema.safeParse(value);
 
       if (!parsed.success) {
         toast.error(parsed.error.issues[0]?.message ?? "Check the email details and try again");

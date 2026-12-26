@@ -7,7 +7,11 @@ import {
   padTwoDigits,
 } from "@/shared/event-schedule";
 import type { EventSchedule } from "@/shared/event-schedule";
-import { dateTimeFormatPerZone, todayInTimeZone } from "@/shared/time-zone";
+import {
+  dateTimeFormatPerZone,
+  todayInTimeZone,
+  zonedWallClockToInstant,
+} from "@/shared/time-zone";
 
 const eventDateTexts = new Map<string, string>();
 
@@ -39,17 +43,17 @@ export function formatEventDates(schedule: EventSchedule, timeZone: string): str
   return text;
 }
 
-/** Formats a `Date` in local wall-clock time as `YYYY-MM-DDTHH:mm` for `datetime-local` inputs. */
-export function formatDateTimeInputValue(date: Date): string {
-  return `${localDateToDateInput(date)}T${padTwoDigits(date.getHours())}:${padTwoDigits(date.getMinutes())}`;
+/** Formats epoch milliseconds as `YYYY-MM-DDTHH:mm` in the given IANA `timeZone` for date-time inputs. */
+export function formatDateTimeInputValue(ts: number, timeZone: string): string {
+  return formatDateTimeMinute(ts, timeZone).replace(" ", "T");
 }
 
-/** Parses a date-time input string into epoch milliseconds, returning `undefined` for blank or unparseable input. */
-export function dateTimeInputToTimestamp(value: string): number | undefined {
+/** Parses a `YYYY-MM-DDTHH:mm` input as wall-clock time in the given IANA `timeZone`, returning epoch milliseconds, or `undefined` for blank or unparseable input. */
+export function dateTimeInputToTimestamp(value: string, timeZone: string): number | undefined {
   if (!value.trim()) return undefined;
-  const ts = Date.parse(value);
+  const wallClock = Date.parse(`${value}Z`);
 
-  return Number.isNaN(ts) ? undefined : ts;
+  return Number.isNaN(wallClock) ? undefined : zonedWallClockToInstant(wallClock, timeZone);
 }
 
 /** Returns `true` when `value` is a strict `YYYY-MM-DD` calendar date without out-of-range component normalisation. */

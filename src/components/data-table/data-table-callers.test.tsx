@@ -604,16 +604,21 @@ describe("discount codes table", () => {
     eventId: EVENT._id,
     ticketPriceCents: 2000,
     list: { rows: codes, total: 2, truncated: false },
+    timeZone: "Pacific/Auckland",
   };
 
   it("re-renders rows when the ticket price, the time zone, the selection or a code changes", async () => {
-    const table = await mountTable(DiscountCodesDataTable, props, [[TIME_ZONE_QUERY, AUCKLAND]]);
+    const table = await mountTable(DiscountCodesDataTable, props, []);
 
     expect(await table.rowsRendered(() => table.rerender({ ...props }))).toEqual(NEITHER);
     expect(
       await table.rowsRendered(() => table.rerender({ ...props, ticketPriceCents: 3000 })),
     ).toEqual(BOTH);
-    expect(await table.rowsRendered(() => table.setResult(TIME_ZONE_QUERY, UTC))).toEqual(BOTH);
+    expect(
+      await table.rowsRendered(() =>
+        table.rerender({ ...props, ticketPriceCents: 3000, timeZone: "UTC" }),
+      ),
+    ).toEqual(BOTH);
     expect(
       await table.rowsRendered(() => act(() => table.table().setRowSelection({ "code-0": true }))),
     ).toEqual(FIRST_ONLY);
@@ -625,6 +630,7 @@ describe("discount codes table", () => {
         table.rerender({
           ...props,
           ticketPriceCents: 3000,
+          timeZone: "UTC",
           list: { ...props.list, rows: deactivated },
         }),
       ),
@@ -747,6 +753,7 @@ describe("handlers in rows the table skipped", () => {
             eventId: EVENT._id,
             ticketPriceCents: 2000,
             list: { rows: [discountCode(0), discountCode(1)], total: 2, truncated: false },
+            timeZone: "Pacific/Auckland",
           },
           [],
         ),

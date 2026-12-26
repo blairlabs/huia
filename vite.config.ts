@@ -544,27 +544,6 @@ const config = defineConfig({
         },
       },
       {
-        /** Map renders its children only once the client-side MapLibre instance exists, so MapMarker never renders on the server. */
-        files: ["src/components/ui/map.tsx"],
-        rules: {
-          "react-doctor/no-unguarded-browser-global-in-render-or-hook-init": "off",
-        },
-      },
-      {
-        /** The effect cleanup disconnects both observers. */
-        files: ["src/components/ui/segmented-control.tsx"],
-        rules: {
-          "react-doctor/effect-needs-cleanup": "off",
-        },
-      },
-      {
-        /** The upload effect's cleanup revokes its preview URLs, and print-pdf's `acquireUseRelease` revokes its URL even when printing fails. */
-        files: ["src/components/ui/upload.tsx", "src/lib/print-pdf.ts"],
-        rules: {
-          "react-doctor/no-create-object-url-without-revoke": "off",
-        },
-      },
-      {
         /** The coss components import `cn` from here. */
         files: ["src/lib/utils.ts"],
         rules: {

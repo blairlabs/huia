@@ -170,6 +170,7 @@ function SegmentedControlIndicator(): React.ReactElement {
   const ref = React.useRef<HTMLSpanElement>(null);
   const [rect, setRect] = React.useState<ActiveItemRect | null>(null);
 
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- the cleanup disconnects both observers.
   React.useLayoutEffect(() => {
     const root = ref.current?.parentElement;
 

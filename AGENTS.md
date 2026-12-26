@@ -15,7 +15,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 - Disable `no-collect-in-query` only for a child collection that is small by construction, and name the bound in the reason.
 - In tests, read a list item with `itemAt` (`@/shared/item-at-test-helper`), not `?.`, which lets a missing item pass quietly.
 - Document exported symbols with `/** JSDoc */`.
-- Prefer a lint rule option or a scoped `overrides` entry to an inline disable.
+- Where a lint rule doesn't fit a repeated pattern, use a rule option or a scoped `overrides` entry. For a one-off, use `oxlint-disable-next-line` with the reason.
 
 ## Structure
 

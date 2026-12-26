@@ -151,6 +151,7 @@ export function MapMarker({
   children: ReactNode;
 }) {
   const map = useContext(MapContext);
+  // oxlint-disable-next-line react-doctor/no-unguarded-browser-global-in-render-or-hook-init -- Map renders its children only once the client-side MapLibre instance exists, so this never runs on the server.
   const element = useMemo(() => document.createElement("div"), []);
   useEffect(() => {
     if (!map) return;

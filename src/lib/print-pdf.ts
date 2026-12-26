@@ -28,6 +28,7 @@ export function printPdfBlob(blob: Blob): Effect.Effect<void, PdfPrintError> {
       iframe.style.height = "0";
       iframe.style.border = "0";
 
+      // oxlint-disable-next-line react-doctor/no-create-object-url-without-revoke -- the release step below revokes it, even when printing fails.
       return { url: URL.createObjectURL(blob), iframe };
     }),
     ({ url, iframe }) =>

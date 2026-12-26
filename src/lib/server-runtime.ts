@@ -22,7 +22,7 @@ type RouteFailure = {
  * does not load the runtime and its tracing exporter with the router, which imports this module.
  *
  * @returns The program's `Response`, or `respond`'s `Response` for a typed failure.
- * @throws Rejects when the program dies with a defect, leaving the server entry to log it and answer with 500.
+ * @throws Rejects when the runtime module fails to load or the program dies with a defect, leaving the server entry to log it and answer with 500.
  */
 export async function runServerRoute<E extends RouteFailure>(
   { request, route }: RoutedRequest,

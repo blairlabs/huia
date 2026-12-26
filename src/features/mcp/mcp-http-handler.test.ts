@@ -10,6 +10,7 @@ import {
   answerConsent,
   authorizeQuery,
   callerFor,
+  claimsOf,
   consentQuery,
   exchangeCode,
   registerClient,
@@ -239,14 +240,7 @@ describe("MCP HTTP handler", () => {
     expect(inactiveWwwAuth).not.toContain("insufficient_scope");
     expect(inactiveWwwAuth).not.toContain("scope=");
 
-    const adminSession = await helper.t.run(async (ctx) => {
-      const users = await ctx.db.query("users").collect();
-      const admin = users.find((user) => user.email === "ada@example.com");
-
-      if (!admin) throw new Error("Admin not found");
-
-      return admin.subject;
-    });
+    const adminSession = claimsOf(readConn.accessToken).sub;
 
     await helper.t
       .withIdentity({ subject: adminSession })
@@ -344,14 +338,7 @@ describe("MCP HTTP handler", () => {
     expect(narrowedManageCall.status).toBe(403);
     expect(narrowedManageCall.headers.get("www-authenticate")).toContain('scope="manage"');
 
-    const adminSubject = await helper.t.run(async (ctx) => {
-      const users = await ctx.db.query("users").collect();
-      const admin = users.find((user) => user.email === "ada@example.com");
-
-      if (!admin) throw new Error("Admin not found");
-
-      return admin.subject;
-    });
+    const adminSubject = claimsOf(conn.accessToken).sub;
 
     await helper.t
       .withIdentity({ subject: adminSubject })

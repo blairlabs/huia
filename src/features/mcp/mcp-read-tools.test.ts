@@ -8,6 +8,7 @@ import {
   insertRegistration,
   richTextDoc,
 } from "@/convex/test/huiaFixtures.testHelper";
+import { claimsOf } from "@/convex/test/mcpOAuth.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import {
   defineMcpTool,
@@ -820,14 +821,7 @@ describe("MCP read tools", () => {
 
       expect(scopeErr).toBe(MCP_SCOPE_DENIED_MESSAGES.manage);
 
-      const adminSubject = await helper.t.run(async (ctx) => {
-        const users = await ctx.db.query("users").collect();
-        const admin = users.find((user) => user.email === "ada@example.com");
-
-        if (!admin) throw new Error("Admin not found");
-
-        return admin.subject;
-      });
+      const adminSubject = claimsOf(conn.accessToken).sub;
 
       await helper.t
         .withIdentity({ subject: adminSubject })

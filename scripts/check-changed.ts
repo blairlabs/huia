@@ -438,8 +438,6 @@ const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
   skipped,
   timeoutSeconds,
 }: CheckPlan) {
-  const fs = yield* FileSystem.FileSystem;
-
   const concurrency = yield* Effect.fromResult(
     positiveIntegerFromEnv(
       "CHECK_CHANGED_CONCURRENCY",
@@ -466,17 +464,6 @@ const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
   if (results.some((result) => result.outcome === "TIMEOUT")) {
     summary.push(
       "  TIMEOUT means the step was killed, not that it failed. Raise CHECK_CHANGED_TIMEOUT or lower CHECK_CHANGED_CONCURRENCY.",
-    );
-  }
-
-  if (
-    failed &&
-    !(yield* fs
-      .exists(path.join(ROOT, "site", "node_modules", "astro", "package.json"))
-      .pipe(Effect.orElseSucceed(() => false)))
-  ) {
-    summary.push(
-      "  Install the landing page dependencies with pnpm -C site install --frozen-lockfile.",
     );
   }
 
@@ -583,6 +570,75 @@ const listChangedFiles = Effect.fn("listChangedFiles")(function* (base: string) 
   return { untracked, statuses, files };
 });
 
+class DependencyInstallError extends Data.TaggedError("DependencyInstallError")<{
+  readonly operation: "installLandingDependencies";
+  readonly reason: "SpawnFailed" | "InstallFailed";
+  readonly detail: string;
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+const LANDING_INSTALL_ARGS = ["-C", "site", "install", "--frozen-lockfile", "--prefer-offline"];
+
+/**
+ * Install the landing page dependencies when `site/node_modules` is missing, as it is in a worktree created without its setup script. Lint and the tests fail without them, which used to be found only after the full suite had run.
+ *
+ * Root dependencies need no such check: this script imports `effect` from them, so it cannot start without them.
+ *
+ * @returns Whether it installed them, or `DependencyInstallError` when the install cannot start or fails.
+ */
+const installLandingDependencies = Effect.fn("installLandingDependencies")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+  const exists = (file: string) =>
+    fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false));
+
+  if (
+    !(yield* exists("site/package.json")) ||
+    (yield* exists("site/node_modules/astro/package.json"))
+  ) {
+    return false;
+  }
+
+  const command = `pnpm ${LANDING_INSTALL_ARGS.join(" ")}`;
+
+  yield* Console.log(`check:changed: site/node_modules is missing; running ${command}`);
+
+  const failure = (reason: "SpawnFailed" | "InstallFailed", why: string, cause?: unknown) =>
+    new DependencyInstallError({
+      operation: "installLandingDependencies",
+      reason,
+      detail: command,
+      message: `${command} ${why}. Fix the install, then run check:changed again.`,
+      cause,
+    });
+
+  const status = yield* spawner
+    .spawn(
+      ChildProcess.make("pnpm", LANDING_INSTALL_ARGS, {
+        cwd: ROOT,
+        detached: false,
+        stdin: "ignore",
+        stdout: "inherit",
+        stderr: "inherit",
+      }),
+    )
+    .pipe(
+      Effect.flatMap((child) => child.exitStatus),
+      Effect.catchTag(
+        "PlatformError",
+        failWithErrno(({ errorCode, cause }) =>
+          failure("SpawnFailed", `could not run (${errorCode ?? "unknown error"})`, cause),
+        ),
+      ),
+    );
+
+  if (!exitedWithZero(status)) return yield* failure("InstallFailed", "failed");
+
+  return true;
+}, Effect.scoped);
+
 const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: boolean) {
   const fs = yield* FileSystem.FileSystem;
   const base = yield* mergeBase(ref);
@@ -651,6 +707,9 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
     });
   }
 
+  /** Formatting needs only the root dependencies; every later step may load the landing page's. */
+  const formatSteps = steps.length;
+
   if (docsOnly) {
     skipped.push("lint, typecheck and fallow: documentation only");
   } else {
@@ -706,13 +765,18 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
     });
   }
 
+  const installed = steps.length > formatSteps && (yield* installLandingDependencies());
+
+  /** The key covers the install state, so a key from before the install would stop this run being cached. */
+  const runKey = installed ? yield* inputKey(base, files) : key;
+
   yield* acquireMachineLock(LOCK, ROOT, (holder) => {
     console.log(
       `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
     );
   });
 
-  yield* runPlannedSteps({ header, base, key, steps, skipped, timeoutSeconds });
+  yield* runPlannedSteps({ header, base, key: runKey, steps, skipped, timeoutSeconds });
 }, Effect.scoped);
 
 const checkChangedCommand = Command.make(
@@ -740,6 +804,7 @@ runScript(
   runCommandLine(checkChangedCommand).pipe(
     Effect.catchTags({
       CheckInputError: exitWithFailure,
+      DependencyInstallError: exitWithFailure,
       ConvexModulesOutOfDateError: exitWithFailure,
       ConvexModulesReadError: exitWithFailure,
       InvalidEnvNumberError: exitWithFailure,

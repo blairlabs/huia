@@ -453,6 +453,19 @@ describe.concurrent("check:changed", () => {
     expect(repo.logged().filter((line) => line === LANDING_INSTALL)).toHaveLength(1);
   });
 
+  it("a file deleted while the landing page dependencies install still runs every test", async () => {
+    const repo = createRepo(
+      `echo "$*" >> "$LOG"; [ "$3" = install ] && rm public/logo.svg; exit 0`,
+      { "public/logo.svg": "<svg/>\n", "site/package.json": "{}\n" },
+    );
+
+    repo.write("public/logo.svg", "<svg></svg>\n");
+
+    expect(await repo.run()).toMatchObject({ status: 0, stderr: "" });
+    expect(itemAt(repo.logged(), 0)).toBe(LANDING_INSTALL);
+    expect(repo.logged()).toContain("--silent exec vp test run");
+  });
+
   it("a ref with no merge base says how to continue", async () => {
     expect(await createRepo("exit 0").run(["nope"])).toEqual({
       status: 1,

@@ -570,6 +570,17 @@ const listChangedFiles = Effect.fn("listChangedFiles")(function* (base: string) 
   return { untracked, statuses, files };
 });
 
+const isDocsOnly = (files: ReadonlyArray<string>) => files.every((file) => DOCS.test(file));
+
+const changesLandingPage = (files: ReadonlyArray<string>) =>
+  files.some(
+    (file) =>
+      file.startsWith("site/") ||
+      file === "src/styles.css" ||
+      file === "src/font-fallbacks.css" ||
+      file.startsWith("src/assets/fonts/"),
+  );
+
 class DependencyInstallError extends Data.TaggedError("DependencyInstallError")<{
   readonly operation: "installLandingDependencies";
   readonly reason: "SpawnFailed" | "InstallFailed";
@@ -643,10 +654,18 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   const fs = yield* FileSystem.FileSystem;
   const base = yield* mergeBase(ref);
   const shortBase = base.slice(0, 12);
-  const { untracked, statuses, files } = yield* listChangedFiles(base);
+  const changes = yield* listChangedFiles(base);
 
-  if (files.length === 0)
+  if (changes.files.length === 0)
     return yield* Console.log(`check:changed: no changes since ${shortBase}.`);
+
+  /** A documentation-only change is only formatted, which needs no landing page dependencies. */
+  const installed =
+    (!isDocsOnly(changes.files) || changesLandingPage(changes.files)) &&
+    (yield* installLandingDependencies());
+
+  /** Files can change during the install, so the key and the steps come from a list made after it. */
+  const { untracked, statuses, files } = installed ? yield* listChangedFiles(base) : changes;
 
   const cache = force
     ? undefined
@@ -681,7 +700,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   const formatted = present.filter((file) => FORMATTABLE.test(file) && !FORMAT_IGNORED.test(file));
   const codeChanged = files.some((file) => CODE.test(file));
   const configChanged = files.some((file) => CONFIG.test(file));
-  const docsOnly = files.every((file) => DOCS.test(file));
+  const docsOnly = isDocsOnly(files);
 
   const deleted = statuses.some((line) => line.startsWith("D\t"));
 
@@ -706,9 +725,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
       args: ["vp", "fmt", "--check", ...formatted],
     });
   }
-
-  /** Formatting needs only the root dependencies; every later step may load the landing page's. */
-  const formatSteps = steps.length;
 
   if (docsOnly) {
     skipped.push("lint, typecheck and fallow: documentation only");
@@ -750,25 +766,12 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
 
   if (docsOnly) skipped.push("tests: documentation only");
 
-  const landingChanged = files.some(
-    (file) =>
-      file.startsWith("site/") ||
-      file === "src/styles.css" ||
-      file === "src/font-fallbacks.css" ||
-      file.startsWith("src/assets/fonts/"),
-  );
-
-  if (landingChanged) {
+  if (changesLandingPage(files)) {
     steps.push({
       name: "landing page",
       args: ["pnpm", "-C", "site", "build"],
     });
   }
-
-  const installed = steps.length > formatSteps && (yield* installLandingDependencies());
-
-  /** The key covers the install state, so a key from before the install would stop this run being cached. */
-  const runKey = installed ? yield* inputKey(base, files) : key;
 
   yield* acquireMachineLock(LOCK, ROOT, (holder) => {
     console.log(
@@ -776,7 +779,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
     );
   });
 
-  yield* runPlannedSteps({ header, base, key: runKey, steps, skipped, timeoutSeconds });
+  yield* runPlannedSteps({ header, base, key, steps, skipped, timeoutSeconds });
 }, Effect.scoped);
 
 const checkChangedCommand = Command.make(

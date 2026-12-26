@@ -8,7 +8,7 @@ vi.stubEnv("VITE_CONVEX_URL", "https://happy-animal-123.convex.cloud");
 
 const { startPageRollingQr } = await import("@/features/tickets/page-rolling-qr");
 
-const QR = { payload: "events-ticket:v1:ticket:12345678", expiresAt: 30_000, serverTime: 0 };
+const QR = { payload: "events-ticket:v1:ticket:12345678", expiresAt: 30_000, serverTime: 18_000 };
 const CHECKED_IN = { payload: null, expiresAt: null, serverTime: 0 };
 
 const convexAnswers = (value: typeof QR | typeof CHECKED_IN) => () =>
@@ -34,10 +34,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("a Ticket page being rendered gets the Ticket's first Rolling QR code", async () => {
+test("a Ticket page being rendered gets the Ticket's first Rolling QR code, scannable for one rotation past its own", async () => {
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(convexAnswers(QR)));
 
-  await expect(startPageRollingQr("s3cret")).resolves.toBe(QR.payload);
+  await expect(startPageRollingQr("s3cret")).resolves.toEqual({
+    payload: QR.payload,
+    scannableForMs: 42_000,
+  });
 });
 
 test.for([
@@ -73,7 +76,7 @@ test("the page stops waiting for its code after two seconds", async () => {
     vi.fn<typeof fetch>(() => new Promise(() => {})),
   );
 
-  const settled = vi.fn<(qr: string | undefined) => void>();
+  const settled = vi.fn<(qr: Awaited<ReturnType<typeof startPageRollingQr>>) => void>();
   void startPageRollingQr("s3cret").then(settled);
 
   await vi.advanceTimersByTimeAsync(1999);

@@ -82,6 +82,11 @@ function TicketQrCode({ payload }: { payload: string }) {
   );
 }
 
+/**
+ * Shows the code streamed with the page over its placeholder, until a scan would refuse it. A CSS
+ * animation hides it, which counts from when the browser received the code: it needs neither a
+ * correct clock nor the page's JavaScript.
+ */
 function StreamedQrCode({
   pageQr,
   placeholder,
@@ -89,9 +94,18 @@ function StreamedQrCode({
   pageQr: NonNullable<PageRollingQr>;
   placeholder: ReactNode;
 }) {
-  const payload = use(pageQr);
+  const qr = use(pageQr);
 
-  return payload === undefined ? placeholder : <TicketQrCode payload={payload} />;
+  if (qr === undefined) return placeholder;
+
+  return (
+    <div className="grid *:[grid-area:1/1]">
+      {placeholder}
+      <div className="streamed-qr" style={{ animationDelay: `${qr.scannableForMs}ms` }}>
+        <TicketQrCode payload={qr.payload} />
+      </div>
+    </div>
+  );
 }
 
 /** Shows the Ticket's Rolling QR code and keeps it fresh. Until the browser has issued its first code, it shows the one streamed with the page. */

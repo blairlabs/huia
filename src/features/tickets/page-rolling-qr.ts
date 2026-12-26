@@ -1,6 +1,8 @@
 import { Data, Effect } from "effect";
 import { ConvexError } from "convex/values";
 import { api } from "@/convex/_generated/api";
+import { TOTP_STEP_MS, TOTP_TOLERANCE_STEPS } from "@/shared/totp-rotation";
+import type { StreamedRollingQr } from "@/features/tickets/use-page-rolling-qr";
 import { quietConvexHttpClient } from "@/lib/server-convex-client";
 import { serverErrorFields, writeServerLog } from "@/lib/server-log";
 
@@ -54,7 +56,9 @@ function logMissingQr(cause: unknown): undefined {
  * issues the code itself. A missing code is logged unless Convex refused or the Ticket is already
  * checked in.
  */
-export async function startPageRollingQr(accessToken: string): Promise<string | undefined> {
+export async function startPageRollingQr(
+  accessToken: string,
+): Promise<StreamedRollingQr | undefined> {
   return await Effect.runPromise(
     Effect.tryPromise({
       try: async () =>
@@ -64,7 +68,14 @@ export async function startPageRollingQr(accessToken: string): Promise<string | 
       catch: pageRollingQrError,
     }).pipe(
       Effect.timeout(PAGE_QR_DEADLINE),
-      Effect.map(({ payload }) => payload ?? undefined),
+      Effect.map(({ payload, expiresAt, serverTime }) =>
+        payload === null || expiresAt === null
+          ? undefined
+          : {
+              payload,
+              scannableForMs: expiresAt - serverTime + TOTP_TOLERANCE_STEPS * TOTP_STEP_MS,
+            },
+      ),
       Effect.catchTags({
         PageRollingQrError: (error) =>
           Effect.sync(() => (error.reason === "Refused" ? undefined : logMissingQr(error))),

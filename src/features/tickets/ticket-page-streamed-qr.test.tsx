@@ -86,16 +86,19 @@ async function streamTicketPage(pageQr: PageRollingQr) {
 }
 
 test("the Ticket is sent before its Rolling QR code, which follows in the same page", async () => {
-  const pageQr = Promise.withResolvers<string | undefined>();
+  const pageQr = Promise.withResolvers<Awaited<PageRollingQr>>();
   const readUntil = await streamTicketPage(pageQr.promise);
   const beforeCode = await readUntil("Ana Moana");
 
   expect(beforeCode).toContain("Ana Moana");
   expect(beforeCode).not.toContain('aria-label="Ticket QR code"');
 
-  pageQr.resolve("events-ticket:v1:ticket:12345678");
+  pageQr.resolve({ payload: "events-ticket:v1:ticket:12345678", scannableForMs: 42_000 });
 
-  await expect(readUntil()).resolves.toContain('aria-label="Ticket QR code"');
+  const afterCode = await readUntil();
+
+  expect(afterCode).toContain('aria-label="Ticket QR code"');
+  expect(afterCode).toContain('class="streamed-qr" style="animation-delay:42000ms"');
 });
 
 test("a page that got no Rolling QR code shows the Ticket with the code's placeholder", async () => {

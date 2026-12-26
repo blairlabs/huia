@@ -4,7 +4,10 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { usePageRollingQr } from "@/features/tickets/use-page-rolling-qr";
 import { renderHook } from "@/lib/render-hook-test-helper";
 
-const pageQr = Promise.resolve("events-ticket:v1:ticket:12345678");
+const pageQr = Promise.resolve({
+  payload: "events-ticket:v1:ticket:12345678",
+  scannableForMs: 42_000,
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

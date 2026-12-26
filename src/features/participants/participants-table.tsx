@@ -39,6 +39,7 @@ import { useCrossPageSelection } from "@/components/data-table/use-cross-page-se
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
+import { useStableValue } from "@/hooks/use-stable-value";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
 import type { ParticipantsSearch } from "@/features/participants/participants-search";
 import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
@@ -260,6 +261,25 @@ function ParticipantRowDialogs({
         }}
       />
     </>
+  );
+}
+
+/** Returns whether two field lists give the same columns: their answer counts change on every registration, the columns don't. */
+function sameFieldColumns(
+  earlier: readonly ParticipantField[],
+  next: readonly ParticipantField[],
+): boolean {
+  return (
+    earlier.length === next.length &&
+    earlier.every((field, index) => {
+      const nextField = next[index];
+
+      return (
+        field._id === nextField?._id &&
+        field.label === nextField.label &&
+        field.options === nextField.options
+      );
+    })
   );
 }
 
@@ -596,16 +616,18 @@ export function ParticipantsDataTable({
           }),
   });
 
+  const columnFields = useStableValue(fields, sameFieldColumns);
+
   const columns = useMemo(
     () => [
       selectionColumn<Registration>(),
       ...buildSortableColumns(timeZone, searching, queryState.hasCheckInFilter),
-      ...buildFieldColumns(fields),
+      ...buildFieldColumns(columnFields),
       ticketValidityColumn,
       ...buildCheckInColumns(event.checkInSessions),
       actionsColumn,
     ],
-    [timeZone, searching, queryState.hasCheckInFilter, fields, event.checkInSessions],
+    [timeZone, searching, queryState.hasCheckInFilter, columnFields, event.checkInSessions],
   );
 
   const actionsContext = useMemo<ParticipantActionsContextValue>(

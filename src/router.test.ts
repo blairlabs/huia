@@ -13,7 +13,13 @@ const OVERVIEW_DATA = { access: { kind: "none" as const } };
 async function hydratedOverviewData(convexToken: Promise<string | undefined>) {
   const router = getRouter();
 
-  await router.options.hydrate?.({ convexToken, overviewData: Promise.resolve(OVERVIEW_DATA) });
+  const page = {
+    convexToken,
+    overviewData: Promise.resolve(OVERVIEW_DATA),
+    query: { stream: new ReadableStream({ start: (controller) => controller.close() }) },
+  };
+
+  await router.options.hydrate?.(page);
 
   return await router.options.context.pageOverviewData.pending;
 }

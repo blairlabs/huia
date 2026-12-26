@@ -113,7 +113,7 @@ export function DataTable<TData extends RowData>({
 }: DataTableProps<TData>) {
   const visibleColumnCount = table.getVisibleLeafColumns().length;
   const stateKey = tableStateKey(table);
-  const staleRowCheck = useStaleRowCheck(CHECK_STALE_ROWS);
+  const staleRowCheck = useStaleRowCheck({ enabled: CHECK_STALE_ROWS });
 
   const placeholder =
     loadingRows === undefined ? null : (

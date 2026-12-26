@@ -18,6 +18,9 @@ type ComponentRunner = {
   ) => Promise<Output>;
 };
 
+/** `convex-test`'s limits option, which it does not export: `true` for Convex's defaults, or specific limits such as `{ functionsScheduled: 5 }`. */
+type TransactionLimits = NonNullable<Parameters<typeof createConvexTest>[0]>["transactionLimits"];
+
 type DiscardScheduledFunctions = () => Promise<void>;
 
 const discardsForRunningTest = new Set<DiscardScheduledFunctions>();
@@ -36,14 +39,19 @@ afterEach(async () => {
  * `convex-test` runs scheduled functions on timers, so one that a test leaves behind would run during the next test, with that test's environment and log capture. When the test ends, this cancels the functions that have not started, in the app and in its components, and waits for the ones that have. To see a scheduled function's effects, wait for it with `finishAllScheduledFunctions`.
  *
  * Create one app per test: an app shared between tests is only cleaned up after the first.
+ *
+ * Pass `transactionLimits: true` to make each transaction throw when it exceeds a Convex limit on documents or bytes read or written, as a deployment does, or specific lower limits to make a transaction exceed one on purpose.
  */
 export function convexTest<Schema extends GenericSchema>(
   schema: SchemaDefinition<Schema, boolean>,
   modules: TestModules,
+  { transactionLimits = false }: { transactionLimits?: TransactionLimits } = {},
 ): TestConvex<SchemaDefinition<Schema, boolean>> {
   // SAFETY: convex-test spreads every method of its internal accessor, `runInComponent` included, into the app it returns. If an upgrade removes it, every Convex test fails with "is not a function".
   // eslint-disable-next-line typescript/no-unsafe-type-assertion -- convex-test does not type runInComponent; see above.
-  const app = createConvexTest(schema, modules) as TestConvex<SchemaDefinition<Schema, boolean>> &
+  const app = createConvexTest({ schema, modules, transactionLimits }) as TestConvex<
+    SchemaDefinition<Schema, boolean>
+  > &
     ComponentRunner;
 
   const componentPaths = [""];

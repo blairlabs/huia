@@ -1,5 +1,5 @@
 import { Navigate, Outlet, createFileRoute } from "@tanstack/react-router";
-import { Suspense, lazy, useEffect } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useConvexAuth } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -12,10 +12,10 @@ import { ShellFrame } from "@/components/shell/shell-frame";
 import { orgAccentCss } from "@/lib/org-accent";
 import { useDashboardPathname } from "@/components/shell/use-dashboard-pathname";
 
-/** Loaded on its own: only users without a Membership see it, and it brings in the profile settings controls. */
-const NoAccess = lazy(() =>
-  import("@/components/shell/no-access").then((module) => ({ default: module.NoAccess })),
-);
+const lazyNoAccess = () =>
+  lazy(() =>
+    import("@/components/shell/no-access").then((module) => ({ default: module.NoAccess })),
+  );
 
 /** Authenticated dashboard layout route enforcing Membership access and role-based redirects. */
 export const Route = createFileRoute("/dashboard")({ component: DashboardRoot });
@@ -45,13 +45,7 @@ function DashboardSession() {
 
   if (!user || access === undefined) return <ShellFrame />;
 
-  if (access.kind !== "member") {
-    return (
-      <Suspense fallback={<ShellFrame />}>
-        <NoAccess />
-      </Suspense>
-    );
-  }
+  if (access.kind !== "member") return <NoAccessScreen />;
 
   const redirectTo = dashboardRedirectForAccess(pathname, access, org);
 
@@ -61,5 +55,20 @@ function DashboardSession() {
     <DashboardLayout accentCss={org ? orgAccentCss(org) : null} isOrgReady={org !== undefined}>
       <Outlet />
     </DashboardLayout>
+  );
+}
+
+/**
+ * Loads `NoAccess` on its own: only users without a Membership see it, and it brings in the profile settings controls.
+ *
+ * `lazy` keeps a failed download for good, so each mount makes its own, which lets "Try again" download it again.
+ */
+function NoAccessScreen() {
+  const [NoAccess] = useState(lazyNoAccess);
+
+  return (
+    <Suspense fallback={<ShellFrame />}>
+      <NoAccess />
+    </Suspense>
   );
 }

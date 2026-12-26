@@ -14,6 +14,8 @@ import { api } from "@/convex/_generated/api";
 
 vi.stubEnv("VITE_APP_URL", "http://localhost:3000");
 
+vi.stubEnv("VITE_CONVEX_URL", "https://example.convex.cloud");
+
 const { SignInScreen } = await import("@/features/auth/sign-in-screen");
 
 let convex: ConvexReactClient | undefined;

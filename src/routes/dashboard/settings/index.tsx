@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
-import { OrgGeneralSettings } from "@/features/organization/org-settings-pages";
+import { OrgGeneralSettings } from "@/features/organization/org-general-settings";
 import { organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";

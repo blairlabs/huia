@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { EventPricingSettings } from "@/features/events/event-settings-pages";
+import { EventPricingSettings } from "@/features/events/event-pricing-settings";
 import { useEvent } from "@/lib/use-event";
 
 /** Dashboard Event settings route for turning paid registration on or off and setting the Ticket price. */

@@ -2,7 +2,7 @@ import { convexQuery } from "@convex-dev/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { api } from "@/convex/_generated/api";
 import { RouteErrorScreen } from "@/components/route-error";
-import { EventRegistrationSettings } from "@/features/events/event-settings-pages";
+import { EventRegistrationSettings } from "@/features/events/event-registration-settings";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";

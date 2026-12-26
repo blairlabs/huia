@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { EventGeneralSettings } from "@/features/events/event-settings-pages";
+import { EventGeneralSettings } from "@/features/events/event-general-settings";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 

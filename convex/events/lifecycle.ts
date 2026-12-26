@@ -19,6 +19,7 @@ import { cancelEmail } from "@/convex/lib/resend";
 import { writeLog } from "@/convex/lib/log";
 import { errorLogFields } from "@/shared/error-log-fields";
 import { deleteCheckInCounts } from "@/convex/lib/checkInCounts";
+import { deleteRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { deleteEventRevenue } from "@/convex/checkouts/revenue";
 import { eventStatus } from "@/convex/tables/events";
@@ -319,6 +320,7 @@ export const cascadeDelete = internalMutation({
 
     await deleteEventRevenue(ctx, eventId);
     await deleteCheckInCounts(ctx, eventId);
+    await deleteRegistrationCounts(ctx, eventId);
     await ctx.db.delete("events", eventId);
 
     await deleteUnusedEventImage(ctx, event);

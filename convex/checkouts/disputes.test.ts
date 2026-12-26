@@ -10,6 +10,7 @@ import {
   insertRegistration,
   nextSubmissionKey,
   eventCheckInCounts,
+  eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
@@ -40,8 +41,6 @@ async function setupDispute() {
       event,
       email: "buyer@example.com",
     });
-
-    await ctx.db.patch("events", event._id, { registeredCount: 1 });
 
     const checkoutId = await ctx.db.insert("checkoutSessions", {
       eventId: event._id,
@@ -102,7 +101,7 @@ test("a partial dispute blocks fresh QR, existing QR and manual check-in without
   await expect(
     admin.mutation(api.tickets.checkInByTicketId, { eventId: event._id, ticketId: ticket._id }),
   ).rejects.toThrow("Ticket suspended");
-  const current = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const current = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(current?.registeredCount).toBe(1);
 
   const publicTicket = await t.query(api.tickets.getByAccessToken, {
@@ -152,7 +151,7 @@ test("a lost dispute releases capacity exactly once and retains Registration and
 
   const current = await t.run(async (ctx) => ({
     ticket: await ctx.db.get("tickets", ticket._id),
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
     counts: await eventCheckInCounts(ctx, event._id),
     registration: await ctx.db.get("registrations", registration._id),
   }));
@@ -170,7 +169,7 @@ test("a lost dispute releases capacity exactly once and retains Registration and
     }),
   ).rejects.toThrow("Only a suspended ticket");
   await admin.mutation(api.registrations.remove, { registrationId: registration._id });
-  const afterDelete = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const afterDelete = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(afterDelete?.registeredCount).toBe(0);
   expect(afterDelete?.releasedRegistrationCount).toBe(0);
 });
@@ -239,7 +238,7 @@ test("voiding after the Event starts retains attendance and capacity counts", as
     async (ctx) => await ctx.db.patch("events", event._id, { startDate: Date.UTC(2026, 10, 15) }),
   );
   await t.mutation(internal.checkouts.disputes.recordDispute, { ...dispute, status: "lost" });
-  expect((await t.run(async (ctx) => await ctx.db.get("events", event._id)))?.registeredCount).toBe(
+  expect((await t.run(async (ctx) => await eventWithCounts(ctx, event._id)))?.registeredCount).toBe(
     1,
   );
 });

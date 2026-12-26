@@ -17,6 +17,7 @@ import {
   insertOrganization,
   nextSubmissionKey,
   prepareVerified,
+  eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -145,7 +146,7 @@ test("a paid checkout completed twice registers once and stores the PaymentInten
   const state = await t.run(async (ctx) => ({
     registrations: await ctx.db.query("registrations").collect(),
     tickets: await ctx.db.query("tickets").collect(),
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
     checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
   }));
 
@@ -404,7 +405,7 @@ test("a payment that arrives after the Checkout expired still registers when a s
   const state = await t.run(async (ctx) => ({
     checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
     registrations: await ctx.db.query("registrations").collect(),
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
   }));
 
   expect(state.checkout?.status).toBe("completed");

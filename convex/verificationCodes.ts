@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import * as Match from "effect/Match";
 import * as Result from "effect/Result";
+import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 import { publicMutation } from "@/convex/lib/functions";
@@ -90,7 +91,7 @@ export const issue = internalMutation({
   handler: async (ctx, args) => {
     const { event, org } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
-    if (!isOpenStatus(event.status) && !canJoinWaitlist(event)) {
+    if (!isOpenStatus(event.status) && !canJoinWaitlist(await withRegistrationCounts(ctx, event))) {
       throw new ConvexError("Registration is closed for this event");
     }
 

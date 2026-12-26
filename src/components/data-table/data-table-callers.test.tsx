@@ -19,6 +19,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
+import type { EventWithRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import {
   sameDataTableRowInputs,
@@ -57,7 +58,7 @@ vi.hoisted(() => vi.stubEnv("DEV", false));
 
 type Payment = FunctionReturnType<typeof api.payments.listPage>["page"][number];
 
-const EVENT: Doc<"events"> = {
+const EVENT: EventWithRegistrationCounts = {
   _id: asId<"events">("event"),
   _creationTime: 0,
   orgId: asId<"organizations">("org"),
@@ -79,6 +80,7 @@ const EVENT: Doc<"events"> = {
   checkedInCount: 0,
   waitlistCount: 2,
   heldCount: 0,
+  releasedRegistrationCount: 0,
   updatedAt: 0,
 };
 

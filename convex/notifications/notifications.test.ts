@@ -18,7 +18,10 @@ import {
   NOTIFICATION_EVENT_KEYS,
 } from "@/shared/notification-events";
 import type { NotificationEventType } from "@/shared/notification-events";
-import { buildNotificationMessage } from "@/convex/notifications/notificationMessage";
+import {
+  buildNotificationMessage,
+  showsRegistrationCounts,
+} from "@/convex/notifications/notificationMessage";
 import type { NotificationEventSummary } from "@/convex/notifications/notificationMessage";
 import { casesHandled } from "@/shared/defects";
 import { formatEventSchedule } from "@/shared/event-schedule";
@@ -59,6 +62,7 @@ import {
   registerVerified,
   joinWaitlistVerified,
   prepareVerified,
+  eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
@@ -350,14 +354,32 @@ async function notificationRows(t: TestConvex<typeof schema>, orgId: Id<"organiz
 function eventSummary(overrides: Partial<NotificationEventSummary> = {}): NotificationEventSummary {
   return {
     name: "Test Event",
-    registeredCount: 1,
+    counts: { registeredCount: 1, heldCount: 0 },
     waitlistCount: 0,
-    heldCount: 0,
     capacity: 0,
     status: "open",
     ...overrides,
   };
 }
+
+function countedMessageFields(kind: NotificationEventType, registeredCount: number) {
+  return buildNotificationMessage({
+    kind,
+    event: eventSummary({ counts: { registeredCount, heldCount: 0 }, capacity: 9 }),
+  }).fields;
+}
+
+test("counts are read for exactly the notifications whose message shows them", () => {
+  const showingCounts = NOTIFICATION_EVENT_KEYS.filter(
+    (kind) =>
+      JSON.stringify(countedMessageFields(kind, 1)) !==
+      JSON.stringify(countedMessageFields(kind, 2)),
+  );
+
+  expect(NOTIFICATION_EVENT_KEYS.filter((kind) => showsRegistrationCounts(kind))).toEqual(
+    showingCounts,
+  );
+});
 
 test("reversed Event dates do not stop a notification", () => {
   const start = Date.UTC(2026, 10, 18);
@@ -402,7 +424,6 @@ test("long input stays inside Pushover's message and title limits", () => {
     event: eventSummary({
       name: "E".repeat(4_000),
       location: "L".repeat(4_000),
-      registeredCount: 0,
       waitlistCount: 1,
     }),
   });
@@ -802,7 +823,7 @@ test("completing a checkout moves its Seat hold to a registration without a capa
   await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId });
   await t.finishAllScheduledFunctions(() => {});
 
-  const confirmed = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const confirmed = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
 
   expect(confirmed).toMatchObject({ registeredCount: 1, heldCount: 0 });
   expect(embedTitles(requests)).toEqual(["New registration"]);
@@ -1032,6 +1053,7 @@ test("multiple Notifications receive only their enabled kinds", async () => {
   await createPushoverNotification(t, identity, ["waitlist.joined"]);
 
   await registerAda(t, event);
+  await t.finishAllScheduledFunctions(() => {});
 
   await t.run(async (ctx) => {
     await ctx.db.patch("events", event._id, { status: "waitlist" });

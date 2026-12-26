@@ -2,6 +2,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { isEventFull } from "@/shared/seats";
+import { addRegistrationCounts, withRegistrationCounts } from "@/convex/lib/registrationCounts";
 
 async function changeHeldCount(
   ctx: MutationCtx,
@@ -10,14 +11,16 @@ async function changeHeldCount(
 ): Promise<void> {
   const event = await ctx.db.get("events", eventId);
 
-  if (!event || event.heldCount + delta < 0) return;
+  if (!event) return;
 
-  const wasFull = isEventFull(event);
+  const counted = await withRegistrationCounts(ctx, event);
 
-  const counts = { heldCount: event.heldCount + delta, updatedAt: Date.now() };
+  if (counted.heldCount + delta < 0) return;
 
-  await ctx.db.patch("events", event._id, counts);
-  await notifyCapacityChange(ctx, { ...event, ...counts }, wasFull);
+  const wasFull = isEventFull(counted);
+
+  await addRegistrationCounts(ctx, event._id, { heldCount: delta });
+  await notifyCapacityChange(ctx, event, wasFull);
 }
 
 /**

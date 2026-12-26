@@ -7,8 +7,8 @@ import { memberQuery } from "@/convex/lib/functions";
 import { REGISTRATION_DAY_SHARDS } from "@/convex/lib/registrationDays";
 import { REGISTRATION_DAYS_WINDOW } from "@/shared/registration-days";
 
-/** Days with counts there can be after the Organisation's today, which moves back when its time zone changes. */
-const DAYS_AHEAD = 1;
+/** Days with counts there can be after the Organisation's today, which moves back up to two days when its time zone changes to one across the date line. */
+const DAYS_AHEAD = 2;
 
 /** Return Registration count, Check-in count, and attendance rate (0 when empty) for an Event, or `null` if inaccessible. */
 export const forEvent = memberQuery({

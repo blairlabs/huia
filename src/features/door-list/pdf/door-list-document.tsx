@@ -1,6 +1,6 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { Id } from "@/convex/_generated/dataModel";
-import { badgeFontFamiliesPdf } from "@/features/badges/badge-font-css";
+import { doorListFontFamily } from "@/features/door-list/pdf/door-list-font-family";
 import { TICKET_RESTRICTION_LABELS } from "@/features/tickets/ticket-restriction-labels";
 import { mmToPt } from "@/shared/badge-geometry";
 import {
@@ -61,14 +61,12 @@ const COLORS = {
 } as const;
 
 const NO_BREAKS_INSIDE_WORDS = 10_000;
-const fontFamily = badgeFontFamiliesPdf("Geist");
 
 const styles = StyleSheet.create({
   page: {
     paddingTop: mmToPt(8),
     paddingHorizontal: mmToPt(10),
     paddingBottom: mmToPt(13),
-    fontFamily,
     fontSize: 8,
     color: COLORS.ink,
   },
@@ -177,16 +175,15 @@ const styles = StyleSheet.create({
     fontSize: 6.5,
     fontWeight: 500,
   },
-  appendix: {
-    marginTop: mmToPt(5),
-  },
   appendixTitle: {
+    marginTop: mmToPt(5),
     fontSize: 10,
     fontWeight: 700,
     marginBottom: mmToPt(2),
   },
+  /** Space above, not below: the paginator drops a margin at the top of a page but carries a bottom margin over a break. */
   appendixItem: {
-    marginBottom: mmToPt(3),
+    marginTop: mmToPt(3),
   },
   appendixLabel: {
     flexDirection: "row",
@@ -224,6 +221,26 @@ const styles = StyleSheet.create({
   },
 });
 
+/** A react-pdf `Text` holding one string, in the font stack that string needs. */
+function DoorListText({
+  children,
+  style,
+  hyphenationPenalty,
+}: {
+  children: string;
+  style?: (typeof styles)[keyof typeof styles];
+  hyphenationPenalty?: number;
+}) {
+  return (
+    <Text
+      hyphenationPenalty={hyphenationPenalty}
+      style={[{ fontFamily: doorListFontFamily(children) }, style]}
+    >
+      {children}
+    </Text>
+  );
+}
+
 function DoorListRestrictionBadge({
   restriction,
 }: {
@@ -238,7 +255,9 @@ function DoorListRestrictionBadge({
         restriction.kind === "void" ? styles.voidBadge : styles.suspendedBadge,
       ]}
     >
-      <Text style={styles.restrictionText}>{TICKET_RESTRICTION_LABELS[restriction.kind]}</Text>
+      <DoorListText style={styles.restrictionText}>
+        {TICKET_RESTRICTION_LABELS[restriction.kind]}
+      </DoorListText>
     </View>
   );
 }
@@ -262,9 +281,9 @@ function DoorListNameCell({
   return (
     <View style={[styles.cell, { width: mmToPt(widthMm) }]}>
       <View style={inline ? styles.nameInline : styles.nameStacked}>
-        <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.nameText}>
+        <DoorListText hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.nameText}>
           {wrapDoorListCellText(participant.attendeeName, widthMm)}
-        </Text>
+        </DoorListText>
         <DoorListRestrictionBadge restriction={restriction} />
       </View>
     </View>
@@ -284,12 +303,12 @@ function FlexibleCell({
 }) {
   return (
     <View style={[styles.cell, divider ? styles.columnDivider : {}, { width: mmToPt(widthMm) }]}>
-      <Text
+      <DoorListText
         hyphenationPenalty={NO_BREAKS_INSIDE_WORDS}
         style={header ? styles.headerText : styles.bodyText}
       >
         {wrapDoorListCellText(children, widthMm)}
-      </Text>
+      </DoorListText>
     </View>
   );
 }
@@ -308,9 +327,9 @@ function SessionCell({
       style={[styles.cell, styles.columnDivider, styles.sessionCell, { width: mmToPt(widthMm) }]}
     >
       {header ? (
-        <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.sessionHeaderText}>
-          {label ? wrapDoorListCellText(label, widthMm) : label}
-        </Text>
+        <DoorListText hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.sessionHeaderText}>
+          {wrapDoorListCellText(label ?? "", widthMm)}
+        </DoorListText>
       ) : (
         <View style={styles.checkbox} />
       )}
@@ -318,7 +337,13 @@ function SessionCell({
   );
 }
 
-/** Render the door-list PDF with checkbox columns for each session and an appendix for answers too long for their column. */
+/**
+ * Render the door-list PDF with checkbox columns for each session and an appendix for answers too long for their column.
+ *
+ * The header and footer are the Page `layout`, which paginates in one pass. Rows and appendix notes are direct page
+ * children: the paginator cannot split a column tens of thousands of points tall
+ * (https://github.com/diegomura/react-pdf/issues/3611).
+ */
 export function DoorListPdfDocument({
   eventName,
   eventDates,
@@ -367,15 +392,20 @@ export function DoorListPdfDocument({
   const header = (
     <View>
       <View style={styles.pageHeader}>
-        <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.eventName}>
+        <DoorListText hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.eventName}>
           {eventName}
-        </Text>
-        <Text style={styles.participantCount}>{`${participants.length} ${participantLabel}`}</Text>
+        </DoorListText>
+        <DoorListText style={styles.participantCount}>
+          {`${participants.length} ${participantLabel}`}
+        </DoorListText>
       </View>
       {numberedSessions ? (
         <View style={styles.sessionKey}>
           {sessions.map((session, index) => (
-            <Text key={session.id}>
+            <Text
+              key={session.id}
+              style={{ fontFamily: doorListFontFamily(`${index + 1} ${session.name}`) }}
+            >
               <Text style={styles.sessionKeyNumber}>{index + 1}</Text> {session.name}
             </Text>
           ))}
@@ -419,16 +449,16 @@ export function DoorListPdfDocument({
             {children}
             <View style={styles.pageFooter}>
               <View style={styles.footerDetails}>
-                <Text>{eventDates}</Text>
-                <Text>Generated {generatedAt}</Text>
+                <DoorListText>{eventDates}</DoorListText>
+                <DoorListText>{`Generated ${generatedAt}`}</DoorListText>
               </View>
-              <Text>{`Page ${pageNumber ?? 1} of ${totalPages ?? 1}`}</Text>
+              <DoorListText>{`Page ${pageNumber ?? 1} of ${totalPages ?? 1}`}</DoorListText>
             </View>
           </>
         )}
       >
         {participants.length === 0 ? (
-          <Text style={styles.emptyState}>No participants are registered.</Text>
+          <DoorListText style={styles.emptyState}>No participants are registered.</DoorListText>
         ) : (
           participants.map((participant) => (
             <View key={participant._id} style={styles.row} wrap={false}>
@@ -451,23 +481,26 @@ export function DoorListPdfDocument({
         )}
 
         {appendixNotes.length > 0 ? (
-          <View style={styles.appendix}>
-            <Text style={styles.appendixTitle}>Long answers</Text>
-            {appendixNotes.map((note, index) => (
-              <View key={note.key} style={styles.appendixItem}>
-                <View style={styles.appendixLabel}>
-                  <Text style={styles.appendixParticipant}>
-                    {index + 1}. {note.participant.attendeeName}
-                  </Text>
-                  <Text style={styles.appendixField}>{note.field.label}</Text>
-                </View>
-                <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.bodyText}>
-                  {wrapDoorListCellText(note.answer, DOOR_LIST_PAGE_WIDTH_MM[layout.orientation])}
-                </Text>
-              </View>
-            ))}
-          </View>
+          <DoorListText style={styles.appendixTitle}>Long answers</DoorListText>
         ) : null}
+        {appendixNotes.map((note, index) => (
+          <View key={note.key} style={index === 0 ? {} : styles.appendixItem}>
+            <View style={styles.appendixLabel}>
+              <Text
+                style={[
+                  { fontFamily: doorListFontFamily(note.participant.attendeeName) },
+                  styles.appendixParticipant,
+                ]}
+              >
+                {index + 1}. {note.participant.attendeeName}
+              </Text>
+              <DoorListText style={styles.appendixField}>{note.field.label}</DoorListText>
+            </View>
+            <DoorListText hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.bodyText}>
+              {wrapDoorListCellText(note.answer, DOOR_LIST_PAGE_WIDTH_MM[layout.orientation])}
+            </DoorListText>
+          </View>
+        ))}
       </Page>
     </Document>
   );

@@ -54,7 +54,6 @@ trustPolicyExclude:
 patchedDependencies:
   "@better-auth/oauth-provider@1.7.30": patches/@better-auth__oauth-provider@1.7.30.patch
   "@convex-dev/resend@0.2.10": patches/@convex-dev__resend@0.2.10.patch
-  "@react-pdf/layout@5.2.2": patches/@react-pdf__layout@5.2.2.patch
 # pnpm 12 links agent skills that dependencies ship once approved.
 # Shared .agents/skills directory (used by pi and agy).
 skills:

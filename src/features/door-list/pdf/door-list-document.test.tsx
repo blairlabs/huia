@@ -11,7 +11,9 @@ import {
   badgeLatinExtendedFontFamily,
 } from "@/features/badges/badge-font-assets";
 import type { BadgeFontSources } from "@/features/badges/badge-font-assets";
+import { asId } from "@/shared/ids";
 import { DoorListPdfDocument } from "@/features/door-list/pdf/door-list-document";
+import { doorListFontFamily } from "@/features/door-list/pdf/door-list-font-family";
 import type {
   DoorListPdfDocumentProps,
   DoorListPdfParticipant,
@@ -19,8 +21,12 @@ import type {
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
-/** Text of one laid-out node: react-pdf keeps a Text node's lines after layout. */
-type LaidOutNode = { lines?: { string: string }[]; children?: LaidOutNode[] };
+/** One laid-out node: react-pdf keeps a Text node's lines and every node's resolved style after layout. */
+type LaidOutNode = {
+  lines?: { string: string }[];
+  style?: { fontFamily?: string | string[] };
+  children?: LaidOutNode[];
+};
 
 function registerFontFamily(family: string, weights: BadgeFontSources) {
   Font.register({
@@ -31,6 +37,9 @@ function registerFontFamily(family: string, weights: BadgeFontSources) {
     })),
   });
 }
+
+const LONG_NAME =
+  "Wolfeschlegelsteinhausenbergerdorff Hubert Blaine Maximilian Alexander Featherstonehaugh-Cholmondeley";
 
 function participant(index: number): DoorListPdfParticipant {
   const id = String(index).padStart(4, "0");
@@ -73,8 +82,8 @@ function laidOutRoot(result: OnRenderProps): LaidOutNode {
   return isLaidOutNode(root) ? root : {};
 }
 
-/** Lay out the door list and return the text of each output page, in order. */
-async function pageTexts(props: DoorListPdfDocumentProps): Promise<string[][]> {
+/** Lay out the door list and return its output pages, in order. */
+async function layOutPages(props: DoorListPdfDocumentProps): Promise<LaidOutNode[]> {
   let root: LaidOutNode = {};
 
   /** SAFETY: DoorListPdfDocument calls no hooks and returns a react-pdf <Document> element. */
@@ -89,7 +98,26 @@ async function pageTexts(props: DoorListPdfDocumentProps): Promise<string[][]> {
     />,
   );
 
-  return (root.children ?? []).map(textOf);
+  return root.children ?? [];
+}
+
+/** Lay out the door list and return the text of each output page, in order. */
+async function pageTexts(props: DoorListPdfDocumentProps): Promise<string[][]> {
+  return (await layOutPages(props)).map(textOf);
+}
+
+/** Font loads react-pdf queues for a node and its subtree: one per family in each node's stack. */
+function fontLoads(node: LaidOutNode): number {
+  const family = node.style?.fontFamily;
+  const own = family === undefined ? 0 : [family].flat().length;
+
+  return own + (node.children ?? []).reduce((sum, child) => sum + fontLoads(child), 0);
+}
+
+function textNodesWithoutFont(node: LaidOutNode): number {
+  const own = node.lines && node.style?.fontFamily === undefined ? 1 : 0;
+
+  return own + (node.children ?? []).reduce((sum, child) => sum + textNodesWithoutFont(child), 0);
 }
 
 describe("door-list PDF document", () => {
@@ -107,10 +135,15 @@ describe("door-list PDF document", () => {
   });
 
   it("repeats the header and numbered footer on every page and lists each participant once, in order", async () => {
-    const participants = Array.from({ length: 300 }, (_, index) => participant(index));
+    const participants = Array.from({ length: 300 }, (_, index) =>
+      index % 7 === 3
+        ? { ...participant(index), attendeeName: `${participant(index).attendeeName} ${LONG_NAME}` }
+        : participant(index),
+    );
+
     const pages = await pageTexts(documentProps(participants));
 
-    expect(pages).toHaveLength(10);
+    expect(pages).toHaveLength(11);
 
     pages.forEach((texts, index) => {
       expect(texts.slice(0, 5)).toEqual(["Hui", "300 participants", "Name", "Morning", "Email"]);
@@ -124,6 +157,66 @@ describe("door-list PDF document", () => {
     const listedEmails = pages.flat().filter((text) => text.endsWith("@example.org"));
 
     expect(listedEmails).toEqual(participants.map((row) => row.attendeeEmail));
+
+    for (const texts of pages) {
+      const namesOnPage = texts.flatMap((text) => /^Participant (\d{4})/u.exec(text)?.[1] ?? []);
+      const emailsOnPage = texts.flatMap((text) => /^person(\d{4})@/u.exec(text)?.[1] ?? []);
+
+      expect(namesOnPage).toEqual(emailsOnPage);
+    }
+  });
+
+  it("queues a few font loads per participant, so a long list stays under the Promise.all limit", async () => {
+    const participants = Array.from({ length: 300 }, (_, index) => participant(index));
+    const pages = await layOutPages(documentProps(participants));
+    const loads = pages.reduce((sum, page) => sum + fontLoads(page), 0);
+
+    expect(pages.reduce((sum, page) => sum + textNodesWithoutFont(page), 0)).toBe(0);
+    expect(loads / participants.length).toBeLessThan(6);
+  });
+
+  it("gives plain ASCII text Geist alone and any other text the fallback stack", () => {
+    expect(doorListFontFamily("Aroha O'Connor <aroha@example.org> 1-2")).toBe("Geist");
+    expect(doorListFontFamily("")).toBe("Geist");
+
+    for (const text of ["Zoë", "王秀英", "محمد", "Ngāti", "O’Connor", "two\nlines"]) {
+      expect(doorListFontFamily(text)).toEqual([
+        "Geist",
+        "Geist Latin Extended",
+        "Noto Sans SC",
+        "Noto Sans JP",
+        "Noto Sans KR",
+        "Noto Sans Arabic",
+      ]);
+    }
+  });
+
+  it("splits a long appendix across pages instead of squashing it onto one", async () => {
+    const sentence =
+      "Severe allergy to peanuts, tree nuts, sesame and shellfish; carries an EpiPen. ";
+
+    const participants = Array.from({ length: 600 }, (_, index) => ({
+      ...participant(index),
+      fieldValues: { diet: { value: sentence.repeat(7 + (index % 5)) } },
+    }));
+
+    const pages = await pageTexts({
+      ...documentProps(participants),
+      fields: [{ _id: asId<"participantFields">("diet"), label: "Dietary requirements" }],
+    });
+
+    const notesPerPage = pages.map(
+      (texts) => texts.filter((text) => /^\d+\. Participant \d{4}$/u.test(text)).length,
+    );
+
+    const notes = pages.flat().filter((text) => /^\d+\. Participant \d{4}$/u.test(text));
+
+    expect(notes).toEqual(participants.map((row, index) => `${index + 1}. ${row.attendeeName}`));
+    expect(Math.max(...notesPerPage)).toBeLessThan(20);
+
+    pages.forEach((texts, index) => {
+      expect(texts.at(-1)).toBe(`Page ${index + 1} of ${pages.length}`);
+    });
   });
 
   it("shows a count of 0 and the empty state when no participants are registered", async () => {

@@ -229,7 +229,6 @@ overrides:
 patchedDependencies:
   '@better-auth/oauth-provider@1.7.30': a7133c5fbc8f225e95e645615fd695624971979c323aa1e2d3fbe7d05ae19802
   '@convex-dev/resend@0.2.10': f309679f0f38ac9530997602bf0fe70ea24b3922538044ee8bb30ed507f8db47
-  '@react-pdf/layout@5.2.2': 32993781dabead8eb9f2666792d5937f3f133d29b60d9024e75f1a4d1e5996b9
 
 importers:
 
@@ -8443,7 +8442,7 @@ snapshots:
       jay-peg: 1.1.2
       png-js: 3.0.0
 
-  '@react-pdf/layout@5.2.2(patch_hash=32993781dabead8eb9f2666792d5937f3f133d29b60d9024e75f1a4d1e5996b9)':
+  '@react-pdf/layout@5.2.2':
     dependencies:
       '@react-pdf/fns': 3.1.3
       '@react-pdf/font': 4.2.0
@@ -8485,7 +8484,7 @@ snapshots:
       '@babel/runtime': 7.29.20
       '@react-pdf/fns': 3.1.3
       '@react-pdf/font': 4.2.0
-      '@react-pdf/layout': 5.2.2(patch_hash=32993781dabead8eb9f2666792d5937f3f133d29b60d9024e75f1a4d1e5996b9)
+      '@react-pdf/layout': 5.2.2
       '@react-pdf/primitives': 4.4.0
       '@react-pdf/reconciler': 2.0.0(react@19.3.1)
       '@react-pdf/render': 4.7.2

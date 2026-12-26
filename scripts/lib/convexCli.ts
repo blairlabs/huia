@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { parseEnv } from "node:util";
 import { NodeServices } from "@effect/platform-node";
 import { Console, Context, Data, Effect, FileSystem, Layer } from "effect";
@@ -79,9 +78,7 @@ function formatDotenvValue(value: string): string | null {
 }
 
 function isDotenvUnquoted(value: string): boolean {
-  if (value.length === 0 || value !== value.trim()) return false;
-
-  if (/[\r\n#]/.test(value)) return false;
+  if (value !== value.trim() || value.includes("#")) return false;
 
   return !/^(['"`])[\s\S]*\1$/.test(value);
 }
@@ -201,21 +198,10 @@ export const convexCliLayer = convexCliLayerWithoutDependencies.pipe(
   Layer.provide(NodeServices.layer),
 );
 
-/** `ConvexCli` Layer for one deployment that keeps its environment variables in memory; `run` succeeds and prints nothing. */
-export const convexCliTestLayer = Layer.sync(ConvexCli, () => {
-  const env: Record<string, string> = {};
-
-  return {
-    run: () => Effect.succeed(""),
-    syncEnv: (_target, values) =>
-      Effect.sync(() => {
-        const changed = changedEnv(env, values);
-
-        for (const [name, value] of changed) env[name] = value;
-
-        return changed.map(([name]) => name);
-      }),
-  };
+/** `ConvexCli` Layer for a deployment that is up to date: `run` succeeds and prints nothing, and `syncEnv` changes nothing. */
+export const convexCliTestLayer = Layer.succeed(ConvexCli, {
+  run: () => Effect.succeed(""),
+  syncEnv: () => Effect.succeed([]),
 });
 
 /**

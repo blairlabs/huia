@@ -45,11 +45,12 @@ const HANG_TIMEOUT_MS = 60_000;
  */
 const SHARED_MODULE_TESTS = ["src/**/*.test.{ts,tsx}", "shared/**/*.test.ts", "tools/**/*.test.ts"];
 
-/** Test files under `SHARED_MODULE_TESTS` that still need a fresh module graph each, because they reload modules or fail when another file ran first in their worker. */
+/** Test files under `SHARED_MODULE_TESTS` that still need a fresh module graph each, because they reload modules, need env stubbed before a module reads it once on load, or fail when another file ran first in their worker. */
 const ISOLATED_TESTS = [
   "src/features/mcp/**/*.test.{ts,tsx}",
   "src/lib/server-env.test.ts",
   "src/lib/auth-server.test.ts",
+  "src/lib/worker-handler.test.ts",
   "src/features/registration/checkout-attempt.test.ts",
 ];
 

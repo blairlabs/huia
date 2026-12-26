@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { serverLogLines } from "@/lib/server-log-test-helper";
 
 const APP_URL = "https://huia.example.org";
@@ -19,10 +19,6 @@ const { answerThrownError } = await import("@/lib/server-failures");
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-
-afterAll(() => {
-  vi.unstubAllEnvs();
 });
 
 /** Sends one request to a Worker that answers with `serve`, and collects the work it leaves running. */

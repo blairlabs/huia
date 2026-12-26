@@ -25,8 +25,8 @@ const FORMATTABLE = /\.[cm]?[jt]sx?$|\.jsonc?$|\.css$|\.md$|\.html$|\.ya?ml$/u;
 const DOCS = /(?:^|\/)(?:docs|\.agents|\.claude\/skills)\/|\.md$/u;
 const TEST_FILE = /\.test\.tsx?$/u;
 
-/** Tests under scripts and tools start the scripts they cover as child processes, so no import connects a changed script, or the shared module it imports, to them. */
-const SCRIPT_TESTS = /^(?:scripts|tools|shared)\//u;
+/** Tests here start the scripts they cover as child processes, so no import connects a changed script, or a module it imports, to them. */
+const SCRIPT_TESTS = /^(?:scripts|tools)\//u;
 const EXTENSION = /\.[^./]+$/u;
 
 const CONFIG =
@@ -368,11 +368,14 @@ const writeReactDoctorFiles = Effect.fn("writeReactDoctorFiles")(function* (
 });
 
 /**
- * Find the tests that name a changed file: by its path for code and for a file without an extension, which a test reads as `convex/betterAuth/schema.ts` or `.githooks/pre-commit`, and by its file name otherwise, which a test reads relative to itself as `../../styles.css`. A file at the root without an extension, such as `LICENSE`, has no name distinctive enough to search for.
+ * Find the files in `pathspecs` that name a changed file: by its path for code and for a file without an extension, which a test reads as `convex/betterAuth/schema.ts` or `.githooks/pre-commit` and a script imports as `../../../convex/lib/stripeApiVersion.ts`, and by its file name otherwise, which a test reads relative to itself as `../../styles.css`. A file at the root without an extension, such as `LICENSE`, has no name distinctive enough to search for.
  *
- * @returns The test files, none when `git grep` exits 1 because nothing matches, or `CheckInputError` when git cannot search them.
+ * @returns The files, none when `git grep` exits 1 because nothing matches, or `CheckInputError` when git cannot search them.
  */
-const testsNaming = Effect.fn("testsNaming")(function* (files: ReadonlyArray<string>) {
+const filesNaming = Effect.fn("filesNaming")(function* (
+  files: ReadonlyArray<string>,
+  pathspecs: ReadonlyArray<string>,
+) {
   const names = files.flatMap((file) => {
     if (CODE.test(file)) return [file];
 
@@ -383,16 +386,7 @@ const testsNaming = Effect.fn("testsNaming")(function* (files: ReadonlyArray<str
 
   if (names.length === 0) return [];
 
-  const args = [
-    "grep",
-    "-l",
-    "-F",
-    ...names.flatMap((name) => ["-e", name]),
-    "--",
-    "*.test.ts",
-    "*.test.tsx",
-    ":(exclude).repos",
-  ];
+  const args = ["grep", "-l", "-F", ...names.flatMap((name) => ["-e", name]), "--", ...pathspecs];
 
   const { code, stdout } = yield* runCommand("git", args, { cwd: ROOT }).pipe(
     Effect.catchTag("CommandSpawnError", (error) =>
@@ -408,7 +402,7 @@ const testsNaming = Effect.fn("testsNaming")(function* (files: ReadonlyArray<str
 });
 
 /**
- * Choose the test step. Every test runs when `runAll` is set: config can change any test, a deleted file can break a test no longer connected to it, and a new Convex module reaches tests through `import.meta.glob`. Otherwise only the tests that import a changed file run, with each changed file's sibling test, every test that names a changed file (they read it from disk, as `src/styles.test.ts` reads the stylesheet) and, when a script changed, every script test.
+ * Choose the test step. Every test runs when `runAll` is set: config can change any test, a deleted file can break a test no longer connected to it, and a new Convex module reaches tests through `import.meta.glob`. Otherwise only the tests that import a changed file run, with each changed file's sibling test, every test that names a changed file (they read it from disk, as `src/styles.test.ts` reads the stylesheet) and, when a script or a module a script names changed, every script test.
  *
  * @returns The step, none when no test is related to the change, or `CheckInputError` when git cannot list or search the tests.
  */
@@ -443,11 +437,16 @@ const planTests = Effect.fn("planTests")(function* ({
     (file) => fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false)),
   );
 
-  const readers = yield* testsNaming(present);
+  const readers = yield* filesNaming(present, ["*.test.ts", "*.test.tsx", ":(exclude).repos"]);
 
-  const scriptTests = code.some((file) => SCRIPT_TESTS.test(file))
-    ? (yield* gitLines("ls-files", "--", "scripts", "tools")).filter((file) => TEST_FILE.test(file))
-    : [];
+  const scriptImports = yield* filesNaming(code, ["scripts", "tools", ":(exclude)*.test.ts"]);
+
+  const scriptTests =
+    code.some((file) => SCRIPT_TESTS.test(file)) || scriptImports.length > 0
+      ? (yield* gitLines("ls-files", "--", "scripts", "tools")).filter((file) =>
+          TEST_FILE.test(file),
+        )
+      : [];
 
   const files = [
     ...new Set([...withExtension, ...siblings, ...readers, ...scriptTests]),

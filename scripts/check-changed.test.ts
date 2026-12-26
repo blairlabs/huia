@@ -304,7 +304,7 @@ describe.concurrent("check:changed", () => {
     expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
   });
 
-  it("a changed shared module also runs every script test, since the scripts they start import it", async () => {
+  it("a changed module that a script imports also runs every script test, since they start the script as a process", async () => {
     const repo = createRepo('echo "$*" >> "$LOG"');
     repo.write("shared/json.ts", `${readFileSync(path.join(ROOT, "shared/json.ts"), "utf8")}\n`);
 

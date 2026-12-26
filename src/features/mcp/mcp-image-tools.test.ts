@@ -7,9 +7,6 @@ import { APP_URL, callerFor } from "@/convex/test/mcpOAuth.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import { asId } from "@/shared/ids";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES, LOGO_MAX_BYTES } from "@/shared/limits";
-import { itemAt } from "@/shared/item-at-test-helper";
-
-const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
 
 function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
@@ -21,25 +18,6 @@ function urlWithCredentials(baseUrl: string): string {
   url.password = "demo";
 
   return url.href;
-}
-
-function assertStructuredAndJsonText(result: {
-  readonly isError?: boolean;
-  readonly content: unknown;
-  readonly structuredContent?: unknown;
-}) {
-  expect(result.isError).not.toBe(true);
-  const content = textContentSchema.parse(result.content);
-  expect(result.structuredContent).toBeDefined();
-  expect(JSON.parse(itemAt(content, 0).text)).toEqual(result.structuredContent);
-
-  return result.structuredContent;
-}
-
-function assertIsErrorText(result: { readonly isError?: boolean; readonly content: unknown }) {
-  expect(result.isError).toBe(true);
-
-  return itemAt(textContentSchema.parse(result.content), 0).text;
 }
 
 afterEach(() => {
@@ -65,14 +43,11 @@ describe("MCP image tools", () => {
     const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
 
     try {
-      const setPng = z.object({ id: z.string(), imageUrl: z.string() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: { eventId, base64: toBase64(TINY_PNG), url: "" },
-          }),
-        ),
-      );
+      const setPng = z
+        .object({ id: z.string(), imageUrl: z.string() })
+        .parse(
+          await admin.result("set_event_image", { eventId, base64: toBase64(TINY_PNG), url: "" }),
+        );
 
       expect(setPng.id).toBe(eventId);
       expect(setPng.imageUrl.length).toBeGreaterThan(0);
@@ -91,15 +66,10 @@ describe("MCP image tools", () => {
       expect(firstStorage?.metadata?.size).toBe(TINY_PNG.byteLength);
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: {
-              eventId,
-              base64: toBase64(new TextEncoder().encode("<svg/>")),
-            },
-          }),
-        ),
+        await admin.errorText("set_event_image", {
+          eventId,
+          base64: toBase64(new TextEncoder().encode("<svg/>")),
+        }),
       ).toBe("Use a WebP, PNG or JPEG image.");
 
       const intactAfterInvalid = await helper.t.run(async (ctx) => {
@@ -116,25 +86,15 @@ describe("MCP image tools", () => {
       expect(intactAfterInvalid.bannerStorageId).toBe(firstStorage?.storageId);
       expect(intactAfterInvalid.stillExists).toBe(true);
 
-      const duplicated = z.object({ id: z.string() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "duplicate_event",
-            arguments: { eventId, name: "Banner Gala Copy" },
-          }),
-        ),
-      );
+      const duplicated = z
+        .object({ id: z.string() })
+        .parse(await admin.result("duplicate_event", { eventId, name: "Banner Gala Copy" }));
 
       const setWebp = z.object({ imageUrl: z.string() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: {
-              eventId,
-              base64: `data:image/webp;base64,${toBase64(TINY_WEBP)}`,
-            },
-          }),
-        ),
+        await admin.result("set_event_image", {
+          eventId,
+          base64: `data:image/webp;base64,${toBase64(TINY_WEBP)}`,
+        }),
       );
 
       expect(setWebp.imageUrl).not.toBe(setPng.imageUrl);
@@ -154,25 +114,15 @@ describe("MCP image tools", () => {
       expect(afterReplace.secondMetadata?.contentType).toBe("image/webp");
       expect(afterReplace.firstStillExists).toBe(true);
 
-      const removed = z.object({ imageUrl: z.null() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "remove_event_image",
-            arguments: { eventId },
-          }),
-        ),
-      );
+      const removed = z
+        .object({ imageUrl: z.null() })
+        .parse(await admin.result("remove_event_image", { eventId }));
 
       expect(removed.imageUrl).toBeNull();
 
-      const removedAgain = z.object({ imageUrl: z.null() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "remove_event_image",
-            arguments: { eventId },
-          }),
-        ),
-      );
+      const removedAgain = z
+        .object({ imageUrl: z.null() })
+        .parse(await admin.result("remove_event_image", { eventId }));
 
       expect(removedAgain.imageUrl).toBeNull();
 
@@ -214,14 +164,9 @@ describe("MCP image tools", () => {
     try {
       const iconAtLimit = createPngOfSize(ICON_MAX_BYTES);
 
-      const setIcon = z.object({ iconUrl: z.string(), logoUrl: z.null() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "set_organization_icon",
-            arguments: { base64: toBase64(iconAtLimit) },
-          }),
-        ),
-      );
+      const setIcon = z
+        .object({ iconUrl: z.string(), logoUrl: z.null() })
+        .parse(await admin.result("set_organization_icon", { base64: toBase64(iconAtLimit) }));
 
       expect(setIcon.iconUrl.length).toBeGreaterThan(0);
 
@@ -234,12 +179,9 @@ describe("MCP image tools", () => {
       expect(firstIconId).not.toBeNull();
 
       const replacedIcon = z.object({ iconUrl: z.string() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "set_organization_icon",
-            arguments: { base64: `data:image/jpeg;base64,${toBase64(TINY_JPEG)}` },
-          }),
-        ),
+        await admin.result("set_organization_icon", {
+          base64: `data:image/jpeg;base64,${toBase64(TINY_JPEG)}`,
+        }),
       );
 
       expect(replacedIcon.iconUrl).not.toBe(setIcon.iconUrl);
@@ -258,14 +200,9 @@ describe("MCP image tools", () => {
       expect(iconState.secondMeta?.contentType).toBe("image/jpeg");
       expect(iconState.firstDeleted).toBe(true);
 
-      const setLogo = z.object({ iconUrl: z.string(), logoUrl: z.string() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "set_organization_logo",
-            arguments: { base64: toBase64(TINY_WEBP) },
-          }),
-        ),
-      );
+      const setLogo = z
+        .object({ iconUrl: z.string(), logoUrl: z.string() })
+        .parse(await admin.result("set_organization_logo", { base64: toBase64(TINY_WEBP) }));
 
       expect(setLogo.logoUrl.length).toBeGreaterThan(0);
 
@@ -277,36 +214,21 @@ describe("MCP image tools", () => {
 
       expect(logoStorageId).not.toBeNull();
 
-      const removedIcon = z.object({ iconUrl: z.null(), logoUrl: z.string() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "remove_organization_icon",
-            arguments: {},
-          }),
-        ),
-      );
+      const removedIcon = z
+        .object({ iconUrl: z.null(), logoUrl: z.string() })
+        .parse(await admin.result("remove_organization_icon", {}));
 
       expect(removedIcon.iconUrl).toBeNull();
 
-      const removedLogo = z.object({ iconUrl: z.null(), logoUrl: z.null() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "remove_organization_logo",
-            arguments: {},
-          }),
-        ),
-      );
+      const removedLogo = z
+        .object({ iconUrl: z.null(), logoUrl: z.null() })
+        .parse(await admin.result("remove_organization_logo", {}));
 
       expect(removedLogo.logoUrl).toBeNull();
 
-      const removedLogoAgain = z.object({ logoUrl: z.null() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "remove_organization_logo",
-            arguments: {},
-          }),
-        ),
-      );
+      const removedLogoAgain = z
+        .object({ logoUrl: z.null() })
+        .parse(await admin.result("remove_organization_logo", {}));
 
       expect(removedLogoAgain.logoUrl).toBeNull();
 
@@ -361,148 +283,89 @@ describe("MCP image tools", () => {
     const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
 
     try {
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: { eventId, base64: "", url: "" },
-          }),
-        ),
-      ).toContain("Provide either base64 image data or an https url");
+      expect(await admin.errorText("set_event_image", { eventId, base64: "", url: "" })).toContain(
+        "Provide either base64 image data or an https url",
+      );
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: {
-              eventId,
-              base64: toBase64(TINY_PNG),
-              url: "https://cdn.example.com/banner.png",
-            },
-          }),
-        ),
+        await admin.errorText("set_event_image", {
+          eventId,
+          base64: toBase64(TINY_PNG),
+          url: "https://cdn.example.com/banner.png",
+        }),
       ).toContain("not both");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: { eventId, base64: "%%%not-base64%%%" },
-          }),
-        ),
+        await admin.errorText("set_event_image", { eventId, base64: "%%%not-base64%%%" }),
       ).toBe("The image data is not valid base64. Check it and try again.");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: { eventId, base64: `data:image/png,${toBase64(TINY_PNG)}` },
-          }),
-        ),
+        await admin.errorText("set_event_image", {
+          eventId,
+          base64: `data:image/png,${toBase64(TINY_PNG)}`,
+        }),
       ).toBe(
         "The image data URI is not base64-encoded. Send raw base64 or a data URI with ;base64.",
       );
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: { eventId, base64: "   " },
-          }),
-        ),
-      ).toBe("The image is empty. Use another image.");
+      expect(await admin.errorText("set_event_image", { eventId, base64: "   " })).toBe(
+        "The image is empty. Use another image.",
+      );
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_organization_icon",
-            arguments: { base64: toBase64(createPngOfSize(ICON_MAX_BYTES + 1)) },
-          }),
-        ),
+        await admin.errorText("set_organization_icon", {
+          base64: toBase64(createPngOfSize(ICON_MAX_BYTES + 1)),
+        }),
       ).toBe("Organisation icon must be under 512 KB. Use a smaller image.");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_organization_logo",
-            arguments: { base64: toBase64(createPngOfSize(LOGO_MAX_BYTES + 1)) },
-          }),
-        ),
+        await admin.errorText("set_organization_logo", {
+          base64: toBase64(createPngOfSize(LOGO_MAX_BYTES + 1)),
+        }),
       ).toBe("Organisation logo must be under 4 MB. Use a smaller image.");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: {
-              eventId,
-              base64: toBase64(createPngOfSize(EVENT_IMAGE_MAX_BYTES + 1)),
-            },
-          }),
-        ),
+        await admin.errorText("set_event_image", {
+          eventId,
+          base64: toBase64(createPngOfSize(EVENT_IMAGE_MAX_BYTES + 1)),
+        }),
       ).toBe("Event image must be under 4 MB. Use a smaller image.");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: { eventId, url: "http://cdn.example.com/banner.png" },
-          }),
-        ),
+        await admin.errorText("set_event_image", {
+          eventId,
+          url: "http://cdn.example.com/banner.png",
+        }),
       ).toBe("Use an https image URL.");
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: { eventId, url: "not a url" },
-          }),
-        ),
-      ).toBe("The image URL is not a valid URL. Check it and try again.");
+      expect(await admin.errorText("set_event_image", { eventId, url: "not a url" })).toBe(
+        "The image URL is not a valid URL. Check it and try again.",
+      );
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: { eventId, url: urlWithCredentials("https://cdn.example.com/banner.png") },
-          }),
-        ),
+        await admin.errorText("set_event_image", {
+          eventId,
+          url: urlWithCredentials("https://cdn.example.com/banner.png"),
+        }),
       ).toBe("Remove the username and password from the image URL.");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: { eventId, url: "https://10.0.0.1/banner.png" },
-          }),
-        ),
+        await admin.errorText("set_event_image", { eventId, url: "https://10.0.0.1/banner.png" }),
       ).toContain("public address");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_organization_icon",
-            arguments: { url: "https://127.0.0.1/icon.png" },
-          }),
-        ),
+        await admin.errorText("set_organization_icon", { url: "https://127.0.0.1/icon.png" }),
       ).toContain("public address");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_organization_logo",
-            arguments: { url: "https://169.254.169.254/logo.png" },
-          }),
-        ),
+        await admin.errorText("set_organization_logo", { url: "https://169.254.169.254/logo.png" }),
       ).toContain("public address");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: { eventId: deletedEventId, base64: toBase64(TINY_PNG) },
-          }),
-        ),
+        await admin.errorText("set_event_image", {
+          eventId: deletedEventId,
+          base64: toBase64(TINY_PNG),
+        }),
       ).toContain("Event not found");
 
       const leakedStorageCount = await helper.t.run(

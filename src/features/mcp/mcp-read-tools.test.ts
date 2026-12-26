@@ -18,7 +18,6 @@ import {
   MCP_SCOPE_DENIED_MESSAGES,
   MCP_SESSION_ONLY_MESSAGE,
 } from "@/shared/mcp";
-import { itemAt } from "@/shared/item-at-test-helper";
 
 const EXPECTED_ADMIN_READ_TOOLS = [
   "fetch",
@@ -67,27 +66,6 @@ const SESSION_ONLY_TEST_TOOL = defineMcpTool({
     return mcpToolSuccess({ count: grants.length });
   },
 });
-
-const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
-
-function assertStructuredAndJsonText(result: {
-  readonly isError?: boolean;
-  readonly content: unknown;
-  readonly structuredContent?: unknown;
-}) {
-  expect(result.isError).not.toBe(true);
-  const content = textContentSchema.parse(result.content);
-  expect(result.structuredContent).toBeDefined();
-  expect(JSON.parse(itemAt(content, 0).text)).toEqual(result.structuredContent);
-
-  return result.structuredContent;
-}
-
-function assertIsErrorText(result: { readonly isError?: boolean; readonly content: unknown }) {
-  expect(result.isError).toBe(true);
-
-  return itemAt(textContentSchema.parse(result.content), 0).text;
-}
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -473,23 +451,14 @@ describe("MCP read tools", () => {
           type: z.literal("organization"),
           item: z.object({ id: z.string(), name: z.string() }),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "fetch",
-              arguments: { type: "organization", id: "" },
-            }),
-          ),
-        );
+        .parse(await adminConn.result("fetch", { type: "organization", id: "" }));
 
       expect(fetchedOrg.item.id).toBe(seeded.orgId);
 
-      const wrongOrgErr = assertIsErrorText(
-        await adminConn.client.callTool({
-          name: "fetch",
-          arguments: { type: "organization", id: "wrong-org-id" },
-        }),
-      );
+      const wrongOrgErr = await adminConn.errorText("fetch", {
+        type: "organization",
+        id: "wrong-org-id",
+      });
 
       expect(wrongOrgErr).toBe("Organisation not found. Omit id to fetch the organisation.");
 
@@ -498,32 +467,21 @@ describe("MCP read tools", () => {
           type: z.literal("event"),
           item: z.object({ id: z.string(), description: z.string().nullable() }),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "fetch",
-              arguments: { type: "event", id: seeded.openEventId },
-            }),
-          ),
-        );
+        .parse(await adminConn.result("fetch", { type: "event", id: seeded.openEventId }));
 
       expect(fetchedEvent.item.description).toBe("Evening talks and pizza.");
 
-      const helperDraftErr = assertIsErrorText(
-        await helperConn.client.callTool({
-          name: "fetch",
-          arguments: { type: "event", id: seeded.draftEventId },
-        }),
-      );
+      const helperDraftErr = await helperConn.errorText("fetch", {
+        type: "event",
+        id: seeded.draftEventId,
+      });
 
       expect(helperDraftErr).toBe("Event not found. Check the id with list_events.");
 
-      const fetchedRegRaw = assertStructuredAndJsonText(
-        await adminConn.client.callTool({
-          name: "fetch",
-          arguments: { type: "registration", id: seeded.reg1Id },
-        }),
-      );
+      const fetchedRegRaw = await adminConn.result("fetch", {
+        type: "registration",
+        id: seeded.reg1Id,
+      });
 
       const serializedReg = JSON.stringify(fetchedRegRaw);
       expect(serializedReg).not.toContain(seeded.reg1TicketSecret);
@@ -534,14 +492,7 @@ describe("MCP read tools", () => {
           type: z.literal("waitlist_entry"),
           item: z.object({ id: z.string(), notificationStatus: z.string() }),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "fetch",
-              arguments: { type: "waitlist_entry", id: seeded.waitlist2Id },
-            }),
-          ),
-        );
+        .parse(await adminConn.result("fetch", { type: "waitlist_entry", id: seeded.waitlist2Id }));
 
       expect(fetchedWaitlist.item.notificationStatus).toBe("notified");
 
@@ -550,14 +501,7 @@ describe("MCP read tools", () => {
           type: z.literal("checkout"),
           item: z.object({ id: z.string(), disputeStatus: z.string().nullable() }),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "fetch",
-              arguments: { type: "checkout", id: seeded.checkout2Id },
-            }),
-          ),
-        );
+        .parse(await adminConn.result("fetch", { type: "checkout", id: seeded.checkout2Id }));
 
       expect(fetchedCheckout.item.disputeStatus).toBe("needs_response");
 
@@ -566,14 +510,7 @@ describe("MCP read tools", () => {
           type: z.literal("discount_code"),
           item: z.object({ code: z.string(), value: z.number() }),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "fetch",
-              arguments: { type: "discount_code", id: seeded.discount1Id },
-            }),
-          ),
-        );
+        .parse(await adminConn.result("fetch", { type: "discount_code", id: seeded.discount1Id }));
 
       expect(fetchedDiscount.item.code).toBe("EARLYBIRD");
 
@@ -582,23 +519,11 @@ describe("MCP read tools", () => {
           type: z.literal("campaign"),
           item: z.object({ subject: z.string(), bodyText: z.string() }),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "fetch",
-              arguments: { type: "campaign", id: seeded.campaign1Id },
-            }),
-          ),
-        );
+        .parse(await adminConn.result("fetch", { type: "campaign", id: seeded.campaign1Id }));
 
       expect(fetchedCampaign.item.bodyText).toBe("See you at 6pm!");
 
-      const missingIdErr = assertIsErrorText(
-        await adminConn.client.callTool({
-          name: "fetch",
-          arguments: { type: "event", id: "" },
-        }),
-      );
+      const missingIdErr = await adminConn.errorText("fetch", { type: "event", id: "" });
 
       expect(missingIdErr).toContain("Provide an id");
 
@@ -608,14 +533,7 @@ describe("MCP read tools", () => {
           nextCursor: z.string().nullable(),
           isDone: z.boolean(),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_events",
-              arguments: { status: "", cursor: "", limit: 2 },
-            }),
-          ),
-        );
+        .parse(await adminConn.result("list_events", { status: "", cursor: "", limit: 2 }));
 
       expect(eventsPage1.items).toHaveLength(2);
       expect(eventsPage1.isDone).toBe(false);
@@ -627,12 +545,7 @@ describe("MCP read tools", () => {
           isDone: z.boolean(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_events",
-              arguments: { limit: 2, cursor: eventsPage1.nextCursor ?? "" },
-            }),
-          ),
+          await adminConn.result("list_events", { limit: 2, cursor: eventsPage1.nextCursor ?? "" }),
         );
 
       expect(eventsPage2.items).toHaveLength(1);
@@ -640,11 +553,7 @@ describe("MCP read tools", () => {
 
       const helperEvents = z
         .object({ items: z.array(z.object({ id: z.string(), status: z.string() })) })
-        .parse(
-          assertStructuredAndJsonText(
-            await helperConn.client.callTool({ name: "list_events", arguments: {} }),
-          ),
-        );
+        .parse(await helperConn.result("list_events", {}));
 
       expect(helperEvents.items.some((event) => event.status === "draft")).toBe(false);
       expect(JSON.stringify(helperEvents)).not.toContain("top-secret-preview-token");
@@ -656,12 +565,11 @@ describe("MCP read tools", () => {
           isDone: z.boolean(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_registrations",
-              arguments: { eventId: seeded.openEventId, checkIn: "", limit: 1 },
-            }),
-          ),
+          await adminConn.result("list_registrations", {
+            eventId: seeded.openEventId,
+            checkIn: "",
+            limit: 1,
+          }),
         );
 
       expect(regsPage1.items).toHaveLength(1);
@@ -669,34 +577,29 @@ describe("MCP read tools", () => {
       expect(JSON.stringify(regsPage1)).not.toContain(seeded.reg1TicketSecret);
 
       const checkedInOnly = z.object({ items: z.array(z.object({ id: z.string() })) }).parse(
-        assertStructuredAndJsonText(
-          await adminConn.client.callTool({
-            name: "list_registrations",
-            arguments: { eventId: seeded.openEventId, checkIn: "checked-in" },
-          }),
-        ),
+        await adminConn.result("list_registrations", {
+          eventId: seeded.openEventId,
+          checkIn: "checked-in",
+        }),
       );
 
       expect(checkedInOnly.items.map((item) => item.id)).toEqual([seeded.reg1Id]);
 
-      const badSortErr = assertIsErrorText(
-        await adminConn.client.callTool({
-          name: "list_registrations",
-          arguments: { eventId: seeded.openEventId, sort: "name", checkIn: "checked-in" },
-        }),
-      );
+      const badSortErr = await adminConn.errorText("list_registrations", {
+        eventId: seeded.openEventId,
+        sort: "name",
+        checkIn: "checked-in",
+      });
 
       expect(badSortErr).toBe(
         "checkIn requires sort=registered (the default); omit sort or set it to registered.",
       );
 
       const searchedRegs = z.object({ items: z.array(z.object({ id: z.string() })) }).parse(
-        assertStructuredAndJsonText(
-          await adminConn.client.callTool({
-            name: "search_registrations",
-            arguments: { eventId: seeded.openEventId, query: "Alice" },
-          }),
-        ),
+        await adminConn.result("search_registrations", {
+          eventId: seeded.openEventId,
+          query: "Alice",
+        }),
       );
 
       expect(searchedRegs.items.map((item) => item.id)).toEqual([seeded.reg1Id]);
@@ -709,25 +612,21 @@ describe("MCP read tools", () => {
           isDone: z.boolean(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_waitlist",
-              arguments: { eventId: seeded.openEventId, query: "", limit: 1 },
-            }),
-          ),
+          await adminConn.result("list_waitlist", {
+            eventId: seeded.openEventId,
+            query: "",
+            limit: 1,
+          }),
         );
 
       expect(waitlistPage1.items).toHaveLength(1);
       expect(waitlistPage1.isDone).toBe(false);
 
-      const waitlistSearch = z.object({ items: z.array(z.object({ id: z.string() })) }).parse(
-        assertStructuredAndJsonText(
-          await adminConn.client.callTool({
-            name: "list_waitlist",
-            arguments: { eventId: seeded.openEventId, query: "Wanda" },
-          }),
-        ),
-      );
+      const waitlistSearch = z
+        .object({ items: z.array(z.object({ id: z.string() })) })
+        .parse(
+          await adminConn.result("list_waitlist", { eventId: seeded.openEventId, query: "Wanda" }),
+        );
 
       expect(waitlistSearch.items.map((item) => item.id)).toEqual([seeded.waitlist1Id]);
 
@@ -736,22 +635,20 @@ describe("MCP read tools", () => {
           items: z.array(z.object({ id: z.string(), disputeStatus: z.string().nullable() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_checkouts",
-              arguments: { eventId: seeded.openEventId, filter: "disputed", query: "" },
-            }),
-          ),
+          await adminConn.result("list_checkouts", {
+            eventId: seeded.openEventId,
+            filter: "disputed",
+            query: "",
+          }),
         );
 
       expect(disputedCheckouts.items.map((item) => item.id)).toEqual([seeded.checkout2Id]);
 
-      const bothQueryAndFilterErr = assertIsErrorText(
-        await adminConn.client.callTool({
-          name: "list_checkouts",
-          arguments: { eventId: seeded.openEventId, query: "Bob", filter: "disputed" },
-        }),
-      );
+      const bothQueryAndFilterErr = await adminConn.errorText("list_checkouts", {
+        eventId: seeded.openEventId,
+        query: "Bob",
+        filter: "disputed",
+      });
 
       expect(bothQueryAndFilterErr).toContain("either query or filter");
 
@@ -762,14 +659,7 @@ describe("MCP read tools", () => {
           currency: z.string(),
           capped: z.boolean(),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "get_event_revenue",
-              arguments: { eventId: seeded.openEventId },
-            }),
-          ),
-        );
+        .parse(await adminConn.result("get_event_revenue", { eventId: seeded.openEventId }));
 
       expect(revenue).toEqual({
         eventId: seeded.openEventId,
@@ -785,14 +675,7 @@ describe("MCP read tools", () => {
           checkedIn: z.number(),
           attendanceRate: z.number(),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "get_event_analytics",
-              arguments: { eventId: seeded.openEventId },
-            }),
-          ),
-        );
+        .parse(await adminConn.result("get_event_analytics", { eventId: seeded.openEventId }));
 
       expect(analytics).toEqual({
         eventId: seeded.openEventId,
@@ -804,12 +687,10 @@ describe("MCP read tools", () => {
       const fieldsActiveOnly = z
         .object({ items: z.array(z.object({ id: z.string(), key: z.string() })) })
         .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_participant_fields",
-              arguments: { eventId: seeded.openEventId, includeArchived: false },
-            }),
-          ),
+          await adminConn.result("list_participant_fields", {
+            eventId: seeded.openEventId,
+            includeArchived: false,
+          }),
         );
 
       expect(fieldsActiveOnly.items.map((field) => field.id)).toEqual([seeded.activeFieldId]);
@@ -821,12 +702,10 @@ describe("MCP read tools", () => {
           isDone: z.boolean(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_participant_fields",
-              arguments: { eventId: seeded.openEventId, limit: 1 },
-            }),
-          ),
+          await adminConn.result("list_participant_fields", {
+            eventId: seeded.openEventId,
+            limit: 1,
+          }),
         );
 
       expect(fieldsPage1.items.map((field) => field.id)).toEqual([seeded.activeFieldId]);
@@ -839,12 +718,7 @@ describe("MCP read tools", () => {
           isDone: z.boolean(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_discount_codes",
-              arguments: { eventId: seeded.openEventId, limit: 1 },
-            }),
-          ),
+          await adminConn.result("list_discount_codes", { eventId: seeded.openEventId, limit: 1 }),
         );
 
       expect(discountsPage1.items).toHaveLength(1);
@@ -856,14 +730,7 @@ describe("MCP read tools", () => {
           nextCursor: z.string().nullable(),
           isDone: z.boolean(),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_campaigns",
-              arguments: { eventId: seeded.openEventId, limit: 1 },
-            }),
-          ),
-        );
+        .parse(await adminConn.result("list_campaigns", { eventId: seeded.openEventId, limit: 1 }));
 
       expect(campaignsPage1.items).toHaveLength(1);
       expect(campaignsPage1.isDone).toBe(false);
@@ -878,22 +745,17 @@ describe("MCP read tools", () => {
           ),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "search_audit_log",
-              arguments: {
-                query: seeded.openEventId,
-                actor: "",
-                action: "",
-                eventId: "",
-                from: "",
-                until: "",
-                order: "",
-                limit: "",
-                cursor: "",
-              },
-            }),
-          ),
+          await adminConn.result("search_audit_log", {
+            query: seeded.openEventId,
+            actor: "",
+            action: "",
+            eventId: "",
+            from: "",
+            until: "",
+            order: "",
+            limit: "",
+            cursor: "",
+          }),
         );
 
       expect(auditByRecord.items).toHaveLength(1);
@@ -906,12 +768,11 @@ describe("MCP read tools", () => {
           isDone: z.boolean(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_audit_log_targets",
-              arguments: { entryId: seeded.bulkAuditEntryId, limit: 1, cursor: "" },
-            }),
-          ),
+          await adminConn.result("list_audit_log_targets", {
+            entryId: seeded.bulkAuditEntryId,
+            limit: 1,
+            cursor: "",
+          }),
         );
 
       expect(auditTargetsPage1.items).toHaveLength(1);
@@ -923,16 +784,11 @@ describe("MCP read tools", () => {
           isDone: z.boolean(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await adminConn.client.callTool({
-              name: "list_audit_log_targets",
-              arguments: {
-                entryId: seeded.bulkAuditEntryId,
-                limit: 1,
-                cursor: auditTargetsPage1.nextCursor ?? "",
-              },
-            }),
-          ),
+          await adminConn.result("list_audit_log_targets", {
+            entryId: seeded.bulkAuditEntryId,
+            limit: 1,
+            cursor: auditTargetsPage1.nextCursor ?? "",
+          }),
         );
 
       expect(auditTargetsPage2.items).toHaveLength(1);
@@ -980,15 +836,11 @@ describe("MCP read tools", () => {
     });
 
     try {
-      const sessionOnlyErr = assertIsErrorText(
-        await conn.client.callTool({ name: "session_only_test", arguments: {} }),
-      );
+      const sessionOnlyErr = await conn.errorText("session_only_test", {});
 
       expect(sessionOnlyErr).toBe(MCP_SESSION_ONLY_MESSAGE);
 
-      const scopeErr = assertIsErrorText(
-        await conn.client.callTool({ name: "write_attempt_with_read_scope", arguments: {} }),
-      );
+      const scopeErr = await conn.errorText("write_attempt_with_read_scope", {});
 
       expect(scopeErr).toBe(MCP_SCOPE_DENIED_MESSAGES.manage);
 
@@ -1005,9 +857,7 @@ describe("MCP read tools", () => {
         .withIdentity({ subject: adminSubject })
         .mutation(api.oauthGrants.revoke, { clientId: conn.clientId });
 
-      const revokedErr = assertIsErrorText(
-        await conn.client.callTool({ name: "list_events", arguments: {} }),
-      );
+      const revokedErr = await conn.errorText("list_events", {});
 
       expect(revokedErr).toBe(MCP_GRANT_REVOKED_MESSAGE);
 
@@ -1015,9 +865,7 @@ describe("MCP read tools", () => {
         .withIdentity({ subject: adminSubject })
         .mutation(api.organizations.setAllowAiAssistants, { allowed: false });
 
-      const assistantsOffErr = assertIsErrorText(
-        await conn.client.callTool({ name: "list_events", arguments: {} }),
-      );
+      const assistantsOffErr = await conn.errorText("list_events", {});
 
       expect(assistantsOffErr).toBe(MCP_ASSISTANTS_OFF_MESSAGE);
     } finally {

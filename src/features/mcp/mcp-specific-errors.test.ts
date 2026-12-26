@@ -2,7 +2,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
-import type { ConnectedMcpClient } from "@/features/mcp/mcp-test-helper";
 import { McpConvexCallFailed } from "@/features/mcp/mcp-convex-client";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import {
@@ -12,22 +11,8 @@ import {
   mcpToolSuccess,
 } from "@/features/mcp/mcp-tool-helpers";
 import { serverLogLines } from "@/lib/server-log-test-helper";
-import { itemAt } from "@/shared/item-at-test-helper";
-
-const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
 
 const MALFORMED_ID = "doesnotexist123";
-
-async function errorText(
-  admin: ConnectedMcpClient,
-  name: string,
-  args: Parameters<ConnectedMcpClient["client"]["callTool"]>[0]["arguments"],
-): Promise<string> {
-  const result = await admin.client.callTool({ name, arguments: args });
-  expect(result.isError).toBe(true);
-
-  return itemAt(textContentSchema.parse(result.content), 0).text;
-}
 
 const failingTool = defineMcpTool({
   name: "fail_unexpectedly",
@@ -177,7 +162,7 @@ describe("MCP specific errors", () => {
       ] as const;
 
       for (const [name, args, message] of cases) {
-        expect(await errorText(admin, name, args)).toBe(message);
+        expect(await admin.errorText(name, args)).toBe(message);
       }
     } finally {
       await admin.close();
@@ -188,24 +173,21 @@ describe("MCP specific errors", () => {
     const { admin, eventId } = await setUp();
 
     try {
-      const field = z.object({ id: z.string() }).parse(
-        (
-          await admin.client.callTool({
-            name: "create_participant_field",
-            arguments: { eventId, label: "Diet", type: "text" },
-          })
-        ).structuredContent,
-      );
+      const field = z
+        .object({ id: z.string() })
+        .parse(
+          await admin.result("create_participant_field", { eventId, label: "Diet", type: "text" }),
+        );
 
       expect(
-        await errorText(admin, "reorder_participant_fields", {
+        await admin.errorText("reorder_participant_fields", {
           eventId,
           fieldIds: [field.id, MALFORMED_ID],
         }),
       ).toBe("Participant field not found (fieldIds[1]). Check the id and try again.");
 
       expect(
-        await errorText(admin, "reorder_participant_fields", {
+        await admin.errorText("reorder_participant_fields", {
           eventId,
           fieldIds: Array.from({ length: MAX_PARTICIPANT_FIELDS + 1 }, () => field.id),
         }),
@@ -220,10 +202,10 @@ describe("MCP specific errors", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      expect(await errorText(admin, "fail_unexpectedly", { eventId })).toBe(
+      expect(await admin.errorText("fail_unexpectedly", { eventId })).toBe(
         "Could not fail gracefully.",
       );
-      expect(await errorText(admin, "fail_unexpectedly", { eventId: MALFORMED_ID })).toBe(
+      expect(await admin.errorText("fail_unexpectedly", { eventId: MALFORMED_ID })).toBe(
         "Event not found (eventId). Check the id and try again.",
       );
       expect(serverLogLines(logged)).toEqual([
@@ -248,7 +230,7 @@ describe("MCP specific errors", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      expect(await errorText(admin, "answer_wrongly", {})).toContain("Output validation error");
+      expect(await admin.errorText("answer_wrongly", {})).toContain("Output validation error");
       expect(serverLogLines(logged)).toEqual([
         {
           level: "error",
@@ -272,7 +254,7 @@ describe("MCP specific errors", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      expect(await errorText(admin, "hit_defect", { eventId: MALFORMED_ID })).toBe(
+      expect(await admin.errorText("hit_defect", { eventId: MALFORMED_ID })).toBe(
         "Could not survive the defect.",
       );
       expect(serverLogLines(logged)).toEqual([
@@ -295,19 +277,14 @@ describe("MCP specific errors", () => {
     const { admin, eventId } = await setUp();
 
     try {
-      const session = z.object({ checkInSessions: z.array(z.object({ id: z.string() })) }).parse(
-        (
-          await admin.client.callTool({
-            name: "create_check_in_session",
-            arguments: { eventId, name: "Day 2" },
-          })
-        ).structuredContent,
-      );
+      const session = z
+        .object({ checkInSessions: z.array(z.object({ id: z.string() })) })
+        .parse(await admin.result("create_check_in_session", { eventId, name: "Day 2" }));
 
       const [day1, day2] = session.checkInSessions.map(({ id }) => id);
 
       expect(
-        await errorText(admin, "reorder_check_in_sessions", {
+        await admin.errorText("reorder_check_in_sessions", {
           eventId,
           sessionIds: [day2, "gone"],
         }),
@@ -324,14 +301,14 @@ describe("MCP specific errors", () => {
 
     try {
       const refusals = {
-        discountCode: await errorText(admin, "update_discount_code", { discountCodeId: "code" }),
-        organization: await errorText(admin, "update_organization", {}),
-        participantField: await errorText(admin, "update_participant_field", {
+        discountCode: await admin.errorText("update_discount_code", { discountCodeId: "code" }),
+        organization: await admin.errorText("update_organization", {}),
+        participantField: await admin.errorText("update_participant_field", {
           fieldId: "field",
           optionsRevision: 0,
         }),
-        registration: await errorText(admin, "update_registration", { registrationId }),
-        waitlistEntry: await errorText(admin, "update_waitlist_entry", { entryId: "entry" }),
+        registration: await admin.errorText("update_registration", { registrationId }),
+        waitlistEntry: await admin.errorText("update_waitlist_entry", { entryId: "entry" }),
       };
 
       expect(refusals).toEqual({
@@ -350,25 +327,19 @@ describe("MCP specific errors", () => {
     const { admin, eventId } = await setUp();
 
     try {
-      await admin.client.callTool({
-        name: "update_event",
-        arguments: { eventId, name: "Renamed" },
-      });
+      await admin.result("update_event", { eventId, name: "Renamed" });
 
       const entry = z
         .object({
           items: z.array(z.object({ id: z.string(), paginatedTargets: z.literal(false) })),
         })
-        .parse(
-          (await admin.client.callTool({ name: "search_audit_log", arguments: { limit: 1 } }))
-            .structuredContent,
-        ).items[0];
+        .parse(await admin.result("search_audit_log", { limit: 1 })).items[0];
 
-      expect(await errorText(admin, "list_audit_log_targets", { entryId: entry?.id })).toBe(
+      expect(await admin.errorText("list_audit_log_targets", { entryId: entry?.id })).toBe(
         "This audit entry has no paginated targets",
       );
 
-      expect(await errorText(admin, "fetch", { type: "event" })).toBe(
+      expect(await admin.errorText("fetch", { type: "event" })).toBe(
         "Provide an id to fetch an event.",
       );
     } finally {

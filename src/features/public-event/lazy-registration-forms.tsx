@@ -1,4 +1,6 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, createContext, lazy, use, useEffect, useState } from "react";
+import { preloadModule } from "react-dom";
+import { clientChunkPreloads } from "virtual:client-chunk-preloads";
 import type { ComponentProps, ComponentType } from "react";
 import { CatchBoundary } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
@@ -22,16 +24,36 @@ function FormDownloading() {
   );
 }
 
+/** How many downloads of the form have failed in a row. */
+const FailedDownloadsContext = createContext(0);
+
+function reloadPage() {
+  window.location.reload();
+}
+
+/**
+ * Offers another download after the first failure. After a second failure in a row it offers a
+ * reload instead: Safari keeps a failed module of the form's import graph for the life of the page,
+ * so only a reload downloads it again there.
+ */
 function FormDownloadFailed({ error, reset }: ErrorComponentProps) {
+  const failedDownloads = use(FailedDownloadsContext);
+
   if (!(error instanceof FormDownloadError)) throw error;
+
+  const offerReload = failedDownloads > 1;
 
   return (
     <Alert variant="error">
       <AlertTitle>Could not load the form</AlertTitle>
-      <AlertDescription>Check your connection, then try again.</AlertDescription>
+      <AlertDescription>
+        {offerReload
+          ? "Check your connection, then reload the page."
+          : "Check your connection, then try again."}
+      </AlertDescription>
       <AlertAction>
-        <Button size="sm" variant="outline" onClick={reset}>
-          Try again
+        <Button size="sm" variant="outline" onClick={offerReload ? reloadPage : reset}>
+          {offerReload ? "Reload page" : "Try again"}
         </Button>
       </AlertAction>
     </Alert>
@@ -43,6 +65,8 @@ function OnShown({ onShown }: { onShown: () => void }) {
 
   return null;
 }
+
+const NO_PRELOADS: readonly string[] = [];
 
 /** A new lazy component per attempt, because React.lazy keeps a failed download for good. */
 function lazyComponent<P extends object>(loader: FormLoader<P>) {
@@ -56,29 +80,40 @@ function lazyComponent<P extends object>(loader: FormLoader<P>) {
 function LazyForm<P extends object>({
   loader,
   formProps,
+  serverPreloads = NO_PRELOADS,
   onShown,
 }: {
   loader: FormLoader<P>;
   formProps: P;
+  serverPreloads?: readonly string[];
   onShown?: () => void;
 }) {
   const [Component, setComponent] = useState<ComponentType<P>>(
     () => loader.loaded() ?? lazyComponent(loader),
   );
 
+  const [failedDownloads, setFailedDownloads] = useState(0);
+
+  for (const href of serverPreloads) preloadModule(href, { as: "script" });
+
   return (
-    <CatchBoundary
-      getResetKey={() => 0}
-      onCatch={(error) => {
-        if (error instanceof FormDownloadError) setComponent(() => lazyComponent(loader));
-      }}
-      errorComponent={FormDownloadFailed}
-    >
-      <Suspense fallback={<FormDownloading />}>
-        <Component {...formProps} />
-        {onShown ? <OnShown onShown={onShown} /> : null}
-      </Suspense>
-    </CatchBoundary>
+    <FailedDownloadsContext value={failedDownloads}>
+      <CatchBoundary
+        getResetKey={() => 0}
+        onCatch={(error) => {
+          if (!(error instanceof FormDownloadError)) return;
+
+          setFailedDownloads((count) => count + 1);
+          setComponent(() => lazyComponent(loader));
+        }}
+        errorComponent={FormDownloadFailed}
+      >
+        <Suspense fallback={<FormDownloading />}>
+          <Component {...formProps} />
+          {onShown ? <OnShown onShown={onShown} /> : null}
+        </Suspense>
+      </CatchBoundary>
+    </FailedDownloadsContext>
   );
 }
 
@@ -93,7 +128,16 @@ export function LazyRegistrationForm({
   return <LazyForm loader={registrationFormLoader} formProps={props} onShown={onShown} />;
 }
 
-/** The Waitlist form, downloaded on first render. */
+/**
+ * The Waitlist form. It shows as soon as the page does, so the server render preloads its code to
+ * download alongside the page's own.
+ */
 export function LazyWaitlistForm(props: ComponentProps<typeof LoadedWaitlistForm>) {
-  return <LazyForm loader={waitlistFormLoader} formProps={props} />;
+  return (
+    <LazyForm
+      loader={waitlistFormLoader}
+      formProps={props}
+      serverPreloads={clientChunkPreloads.waitlistForm}
+    />
+  );
 }

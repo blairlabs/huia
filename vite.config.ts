@@ -9,6 +9,7 @@ import { sentryVitePlugin } from "@sentry/vite-plugin";
 import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 import { strict } from "@effect/tsgo/oxlint-presets";
 import type { Reporter, Vitest } from "vite-plus/test/node";
+import { clientChunkPreloads } from "./tools/vite/client-chunk-preloads";
 
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 const sentryOrg = process.env.SENTRY_ORG;
@@ -789,7 +790,13 @@ const config = defineConfig({
   },
   build: { sourcemap: false },
   environments: uploadSourcemaps ? { client: { build: { sourcemap: "hidden" } } } : {},
-  plugins: lazyPlugins(() => [tailwindcss(), tanstackStart(), viteReact(), ...sentryPlugins()]),
+  plugins: lazyPlugins(() => [
+    tailwindcss(),
+    tanstackStart(),
+    viteReact(),
+    ...clientChunkPreloads({ waitlistForm: "src/features/public-event/waitlist-form.tsx" }),
+    ...sentryPlugins(),
+  ]),
   test: {
     environment: "edge-runtime",
     env: {

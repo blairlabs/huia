@@ -14,6 +14,7 @@ import { parseJson } from "@/shared/json";
 
 const sentMessage = z.object({
   type: z.string(),
+  newVersion: z.number().optional(),
   modifications: z
     .array(
       z.object({
@@ -38,11 +39,14 @@ const OVERVIEW_QUERIES = [
   convexQuery(api.analytics.dailyRegistrationsForOrg, {}),
 ].map(({ queryKey: [, name, args] }) => [name, args]);
 
+const SIGNED_IN_VERSION = { querySet: 0, identity: 1, ts: "AQAAAAAAAAA=" };
+
 let unmountPage: (() => void) | undefined;
 
 afterEach(() => {
   unmountPage?.();
   unmountPage = undefined;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -56,15 +60,18 @@ function openPage({
   const connections: z.infer<typeof sentMessage>[][] = [];
   const networkReturns = Promise.withResolvers<void>();
   let attempts = 0;
+  let sendUpdate: ((udfPath: string, value: string) => void) | undefined;
 
   class ServerSocket {
     onopen: (() => void) | undefined;
     onclose: ((event: { code: number; reason: string }) => void) | undefined;
     onmessage: ((event: { data: string }) => void) | undefined;
     readonly received: z.infer<typeof sentMessage>[] = [];
+    querySet = 0;
 
     constructor() {
       attempts += 1;
+      sendUpdate = (udfPath, value) => this.sendUpdate(udfPath, value);
 
       const reachable = attempts === 1 ? Promise.resolve() : networkReturns.promise;
 
@@ -81,20 +88,47 @@ function openPage({
       const message = sentMessage.parse(Result.getOrThrow(parseJson(text)));
       this.received.push(message);
 
-      if (message.type !== "Authenticate") return;
+      if (message.newVersion !== undefined) this.querySet = message.newVersion;
 
-      const version = { querySet: 0, identity: 0, ts: "AAAAAAAAAAA=" };
+      if (message.type !== "Authenticate") return;
 
       const answer = refusesToken
         ? { type: "AuthError", error: "Expired", baseVersion: 0, authUpdateAttempted: true }
         : {
             type: "Transition",
-            startVersion: version,
-            endVersion: { ...version, identity: 1, ts: "AQAAAAAAAAA=" },
+            startVersion: { querySet: 0, identity: 0, ts: "AAAAAAAAAAA=" },
+            endVersion: SIGNED_IN_VERSION,
             modifications: [],
           };
 
       setTimeout(() => act(() => this.onmessage?.({ data: JSON.stringify(answer) })), 0);
+    }
+
+    /** Sends a new result to a query the client still subscribes to, and nothing for one it has ended. */
+    sendUpdate(udfPath: string, value: string) {
+      const changes = this.received.flatMap(({ modifications }) => modifications);
+      const ended = new Set(changes.flatMap((c) => (c.type === "Remove" ? [c.queryId] : [])));
+
+      const modifications = changes
+        .filter((c) => c.udfPath === udfPath && !ended.has(c.queryId))
+        .map(({ queryId }) => ({
+          type: "QueryUpdated",
+          queryId,
+          value,
+          logLines: [],
+          journal: null,
+        }));
+
+      const endVersion = { querySet: this.querySet, identity: 1, ts: "AgAAAAAAAAA=" };
+
+      const update = {
+        type: "Transition",
+        startVersion: SIGNED_IN_VERSION,
+        endVersion,
+        modifications,
+      };
+
+      this.onmessage?.({ data: JSON.stringify(update) });
     }
 
     close() {
@@ -153,6 +187,7 @@ function openPage({
         .filter(({ type }) => type === "Add")
         .map(({ udfPath, args }) => [udfPath, args[0]]),
     ended: (connection = 0) => changes(connection).filter(({ type }) => type === "Remove").length,
+    update: (udfPath: string, value: string) => act(() => sendUpdate?.(udfPath, value)),
     /** Waits until the client tries to connect again, which only succeeds after `reconnect`. */
     reconnecting: () => vi.waitUntil(() => attempts === 2, { interval: 1, timeout: 3000 }),
     reconnect: () => networkReturns.resolve(),
@@ -186,6 +221,25 @@ test("the overview's own queries take over the early ones, so Convex is sent eac
   expect(page.ended()).toBe(0);
 
   for (const end of taken) end();
+  expect(page.ended()).toBe(5);
+});
+
+test("leaving after the early queries timed out ends nothing the page still uses", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const page = openPage();
+  await act(() => vi.advanceTimersByTimeAsync(30));
+  const current = page.convex.watchQuery(api.users.current, {});
+  const end = current.onUpdate(() => {});
+
+  await act(() => vi.advanceTimersByTimeAsync(31_000));
+  expect(page.ended()).toBe(4);
+
+  page.leaveOverview();
+  page.update("users:current", "Updated");
+
+  expect(page.ended()).toBe(4);
+  expect(current.localQueryResult()).toBe("Updated");
+  end();
   expect(page.ended()).toBe(5);
 });
 

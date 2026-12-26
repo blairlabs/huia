@@ -38,7 +38,7 @@ export function useEarlyOverviewQueries({
     ].map((query) => convex.watchQuery(query, {}).onUpdate(() => {}));
 
     const end = () => {
-      for (const unsubscribe of unsubscribes) unsubscribe();
+      for (const unsubscribe of unsubscribes.splice(0)) unsubscribe();
     };
 
     const timer = setTimeout(end, EARLY_QUERY_MS);

@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { convexQuery } from "@convex-dev/react-query";
 import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { currentUserQuery, organizationQuery } from "@/lib/convex-queries";
 import type { OrgDoc } from "@/lib/convex-queries";
-import type { RouterContext } from "@/lib/router-context";
-import { useIsPageSession } from "@/lib/use-page-session";
+import { pageConvexTokenReplaced } from "@/lib/auth-client";
 import { accessHasPermission } from "@/shared/permissions";
 import { todayInTimeZone } from "@/shared/time-zone";
 
@@ -95,28 +94,40 @@ function takeStreamedData(
   return pending;
 }
 
+function onPageTokenReplaced(listener: () => void) {
+  pageConvexTokenReplaced.addEventListener("abort", listener);
+
+  return () => pageConvexTokenReplaced.removeEventListener("abort", listener);
+}
+
 /**
  * Puts the overview data streamed with the page into the query cache once it arrives. Only the mount
  * that hydrates the page takes the data, so a later visit, perhaps by another person, never uses it.
- * When that mount or the page's session ends, data still on its way is dropped, and streamed results
- * that no live result has replaced leave the cache.
  *
- * @returns Whether the person and their Access have arrived and the browser is still in their
- * session, so the dashboard can show its data before its Convex client has authenticated.
+ * The data is used only while Convex uses the token that loaded it, so both always belong to the
+ * same person. Once the browser asks for another token, or the mount ends, data still on its way is
+ * dropped, and streamed results that no live result has replaced leave the cache.
+ *
+ * @returns Whether the person and their Access have arrived and are still theirs, so the dashboard
+ * can show its data before its Convex client has authenticated.
  */
-export function usePageOverviewData({
-  pageOverviewData,
-  pageConvexToken,
-  queryClient,
-}: Pick<RouterContext, "pageOverviewData" | "pageConvexToken" | "queryClient">): boolean {
-  const isPageSession = useIsPageSession(pageConvexToken);
+export function usePageOverviewData(
+  streamed: StreamedPageOverviewData,
+  queryClient: QueryClient,
+): boolean {
+  const usesPageToken = useSyncExternalStore(
+    onPageTokenReplaced,
+    () => !pageConvexTokenReplaced.aborted,
+    () => true,
+  );
+
   const [hasArrived, setHasArrived] = useState(false);
   const taken = useRef<Promise<PageOverviewData | undefined>>(undefined);
 
   useEffect(() => {
-    taken.current ??= takeStreamedData(pageOverviewData);
+    taken.current ??= takeStreamedData(streamed);
 
-    if (!isPageSession) return;
+    if (!usesPageToken) return;
 
     let isCurrent = true;
     let removeSeeded: (() => void) | undefined;
@@ -136,7 +147,7 @@ export function usePageOverviewData({
       isCurrent = false;
       removeSeeded?.();
     };
-  }, [pageOverviewData, queryClient, isPageSession]);
+  }, [streamed, queryClient, usesPageToken]);
 
-  return isPageSession && hasArrived;
+  return usesPageToken && hasArrived;
 }

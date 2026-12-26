@@ -47,7 +47,8 @@ export const Route = createFileRoute("/dashboard")({
 
 function DashboardRoot() {
   const { isLoading, isAuthenticated } = useConvexAuth();
-  const hasPageData = usePageOverviewData(Route.useRouteContext());
+  const { pageOverviewData, queryClient } = Route.useRouteContext();
+  const hasPageData = usePageOverviewData(pageOverviewData, queryClient);
 
   if (isLoading && !hasPageData) return <ShellFrame />;
 

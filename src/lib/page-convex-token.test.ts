@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { Redacted } from "effect";
-import { convexTokenSessionId, receivePageConvexToken } from "@/lib/page-convex-token";
+import { receivePageConvexToken } from "@/lib/page-convex-token";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -32,19 +32,3 @@ test("a page whose token never arrives hydrates without it after two seconds", a
   await vi.advanceTimersByTimeAsync(1);
   expect(hydrated).toHaveBeenCalledExactlyOnceWith(undefined);
 });
-
-test("a Convex token names the session it was made for", () => {
-  const claims = btoa(JSON.stringify({ sessionId: "s1", name: "~~~???" }))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-
-  expect(convexTokenSessionId(Redacted.make(`header.${claims}.signature`))).toBe("s1");
-});
-
-test.each(["", "a.b.c", `header.${btoa("{}")}.signature`])(
-  "a token that names no session, %j, belongs to none",
-  (token) => {
-    expect(convexTokenSessionId(Redacted.make(token))).toBeUndefined();
-  },
-);

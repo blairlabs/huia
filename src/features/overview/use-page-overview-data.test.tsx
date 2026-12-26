@@ -1,7 +1,8 @@
 import { convexQuery } from "@convex-dev/react-query";
 import { QueryClient } from "@tanstack/react-query";
-import { Redacted } from "effect";
+import { useConvexAuth } from "convex/react";
 import { act, StrictMode } from "react";
+import type { FunctionComponent, PropsWithChildren } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type {
@@ -10,7 +11,6 @@ import type {
   usePageOverviewData as UsePageOverviewData,
 } from "@/features/overview/use-page-overview-data";
 import { organizationQuery } from "@/lib/convex-queries";
-import type { authClient as AuthClient } from "@/lib/auth-client";
 import type { OrgDoc } from "@/lib/convex-queries";
 import { renderHook } from "@/lib/render-hook-test-helper";
 import { asId } from "@/shared/ids";
@@ -61,16 +61,68 @@ const dailyKey = (today: number) =>
 /** The session Better Auth answers with, or `null` for a browser that is signed out. */
 let browserSession: string | null;
 
-/** Holds back Better Auth's answers until it resolves. */
+/** Holds back Better Auth's session answers until it resolves. */
 let sessionServer: Promise<void>;
+let tokenRequests: number;
+let convexRefusesPageToken: boolean;
 let usePageOverviewData: typeof UsePageOverviewData;
-let authClient: typeof AuthClient;
+let PageAuthProvider: FunctionComponent<PropsWithChildren>;
+
+const convexToken = (sessionId: string) =>
+  ["header", btoa(JSON.stringify({ sessionId, iat: 0, exp: 900 })), "signature"].join(".");
+
+/** A Convex connection that opens and never answers, except to refuse the first token it is sent if `convexRefusesPageToken`. */
+class SilentConvexConnection {
+  readyState = 0;
+  onopen?: () => void;
+  onmessage?: (event: { data: string }) => void;
+  onclose?: (event: { code: number; reason: string }) => void;
+
+  constructor() {
+    setTimeout(() => {
+      this.readyState = 1;
+      this.onopen?.();
+    }, 0);
+  }
+
+  send(message: string) {
+    if (!convexRefusesPageToken || !message.includes('"Authenticate"')) return;
+
+    convexRefusesPageToken = false;
+
+    this.onmessage?.({
+      data: JSON.stringify({
+        type: "AuthError",
+        error: "Invalid token",
+        baseVersion: 0,
+        authUpdateAttempted: true,
+      }),
+    });
+  }
+
+  close() {
+    this.readyState = 3;
+    this.onclose?.({ code: 1000, reason: "" });
+  }
+}
 
 beforeEach(async () => {
   browserSession = "ana-first";
   sessionServer = Promise.resolve();
+  tokenRequests = 0;
+  convexRefusesPageToken = false;
 
-  vi.stubGlobal("fetch", async () => {
+  vi.stubGlobal("WebSocket", SilentConvexConnection);
+
+  vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+    const url = input instanceof Request ? input.url : String(input);
+
+    if (url.includes("/convex/token")) {
+      tokenRequests += 1;
+
+      return Response.json({ token: browserSession && convexToken(browserSession) });
+    }
+
     await sessionServer;
 
     return Response.json(
@@ -80,32 +132,43 @@ beforeEach(async () => {
 
   vi.resetModules();
   ({ usePageOverviewData } = await import("@/features/overview/use-page-overview-data"));
-  ({ authClient } = await import("@/lib/auth-client"));
+  const { ConvexBetterAuthProvider } = await import("@convex-dev/better-auth/react");
+  const { authClient } = await import("@/lib/auth-client");
+  const { convex } = await import("@/lib/convex");
+
+  PageAuthProvider = ({ children }) => (
+    <ConvexBetterAuthProvider
+      client={convex}
+      authClient={authClient}
+      initialToken={convexToken("ana-first")}
+    >
+      {children}
+    </ConvexBetterAuthProvider>
+  );
 });
 
+const unmounts: (() => void)[] = [];
+
 afterEach(() => {
+  for (const unmount of unmounts.splice(0)) unmount();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-/** A Convex token made for the Better Auth session `sessionId`. */
-const convexToken = (sessionId: string) =>
-  Redacted.make(["header", btoa(JSON.stringify({ sessionId })), "signature"].join("."));
-
-const mountDashboard = (
+function mountDashboard(
   streamed: StreamedPageOverviewData,
   queryClient: QueryClient,
-  wrapper?: typeof StrictMode,
-) =>
-  renderHook(
-    () =>
-      usePageOverviewData({
-        pageOverviewData: streamed,
-        pageConvexToken: { value: convexToken("ana-first") },
-        queryClient,
-      }),
+  wrapper = PageAuthProvider,
+) {
+  const dashboard = renderHook(
+    () => ({ ...useConvexAuth(), hasPageData: usePageOverviewData(streamed, queryClient) }),
     wrapper,
   );
+
+  unmounts.push(dashboard.unmount);
+
+  return dashboard;
+}
 
 /** Opens the dashboard with `streamed`, and lets the data that has already arrived be used. */
 async function openDashboard(streamed: StreamedPageOverviewData, queryClient = new QueryClient()) {
@@ -116,21 +179,14 @@ async function openDashboard(streamed: StreamedPageOverviewData, queryClient = n
   return { ...dashboard, queryClient };
 }
 
-/** Waits until the browser knows the session Better Auth answers with. */
-const sessionAnswered = () =>
+/** Waits, letting React render, until `isDone`. */
+const until = (isDone: () => boolean) =>
   act(async () => {
-    await vi.waitUntil(
-      () => {
-        const session = authClient.$store.atoms["session"]?.get();
-
-        return !session.isRefetching && (session.data?.session.id ?? null) === browserSession;
-      },
-      { interval: 1 },
-    );
+    await vi.waitUntil(isDone, { interval: 1, timeout: 3000 });
   });
 
-/** Has another tab sign in as `session`, or sign out, and announce it as Better Auth does. */
-function announceSession(session: string | null) {
+/** Has another tab sign in as `session`, or sign out, and waits until the browser has acted on it. */
+async function changeSessionInAnotherTab(session: string | null, hasActed: () => boolean) {
   browserSession = session;
 
   window.dispatchEvent(
@@ -139,11 +195,8 @@ function announceSession(session: string | null) {
       newValue: JSON.stringify({ event: "session", data: { trigger: "getSession" } }),
     }),
   );
-}
 
-async function changeSessionInAnotherTab(session: string | null) {
-  announceSession(session);
-  await sessionAnswered();
+  await until(hasActed);
 }
 
 test("the page's data fills the queries that have no result yet", async () => {
@@ -151,7 +204,7 @@ test("the page's data fills the queries that have no result yet", async () => {
 
   const { current, queryClient } = await openDashboard({ pending: Promise.resolve(PAGE_DATA) });
 
-  expect(current()).toBe(true);
+  expect(current().hasPageData).toBe(true);
   expect(queryClient.getQueryData(accessKey)).toEqual(PAGE_DATA.access);
   expect(queryClient.getQueryData(orgKey)).toEqual(ORG);
   expect(queryClient.getQueryData(workingSetKey)).toEqual(PAGE_DATA.workingSet);
@@ -195,7 +248,7 @@ test("the page's data is used once, so a later visit never shows it again", asyn
 
   const { current, queryClient } = await openDashboard(streamed);
 
-  expect(current()).toBe(false);
+  expect(current().hasPageData).toBe(false);
   expect(queryClient.getQueryCache().getAll()).toEqual([]);
 });
 
@@ -211,7 +264,7 @@ test("a visit that starts before the first one's data has arrived never uses it"
     await pending.promise;
   });
 
-  expect(secondVisit.current()).toBe(false);
+  expect(secondVisit.current().hasPageData).toBe(false);
   expect(queryClient.getQueryCache().getAll()).toEqual([]);
 });
 
@@ -219,10 +272,16 @@ test("React's development remount of the first visit keeps the page's data", asy
   const pending = Promise.resolve(PAGE_DATA);
   const queryClient = new QueryClient();
   const streamed: StreamedPageOverviewData = { pending };
-  const { current } = mountDashboard(streamed, queryClient, StrictMode);
+
+  const { current } = mountDashboard(streamed, queryClient, ({ children }) => (
+    <StrictMode>
+      <PageAuthProvider>{children}</PageAuthProvider>
+    </StrictMode>
+  ));
+
   await act(async () => await pending);
 
-  expect(current()).toBe(true);
+  expect(current().hasPageData).toBe(true);
   expect(queryClient.getQueryData(orgKey)).toEqual(ORG);
 });
 
@@ -230,7 +289,7 @@ test("a page whose data lacks the person keeps waiting for its Convex client", a
   const { user: _user, ...withoutUser } = PAGE_DATA;
   const { current, queryClient } = await openDashboard({ pending: Promise.resolve(withoutUser) });
 
-  expect(current()).toBe(false);
+  expect(current().hasPageData).toBe(false);
   expect(queryClient.getQueryData(orgKey)).toEqual(ORG);
 });
 
@@ -246,89 +305,101 @@ test("a helper, who is sent to the Events page, gets none of the overview's own 
 test("a page that streamed no data waits for its Convex client as before", async () => {
   const { current } = await openDashboard({});
 
-  expect(current()).toBe(false);
+  expect(current().hasPageData).toBe(false);
 });
 
 test("the page keeps its data once the browser confirms the same session", async () => {
-  const { current, queryClient } = await openDashboard({ pending: Promise.resolve(PAGE_DATA) });
-  await sessionAnswered();
+  const answer = Promise.withResolvers<void>();
+  sessionServer = answer.promise;
 
-  expect(current()).toBe(true);
+  const { current, queryClient } = await openDashboard({ pending: Promise.resolve(PAGE_DATA) });
+
+  await act(async () => {
+    answer.resolve();
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+  });
+
+  expect(tokenRequests).toBe(0);
+  expect(current().hasPageData).toBe(true);
   expect(queryClient.getQueryData(orgKey)).toEqual(ORG);
 });
 
-const SESSION_CHANGES: [string, (string | null)[]][] = [
-  ["switches to another person", ["ben"]],
-  ["signs out", [null]],
-  ["signs out and signs the same person in again", [null, "ana-second"]],
-  ["switches away and signs the same person in again", ["ben", "ana-second"]],
+const TOKEN_CHANGES: [string, () => Promise<void>][] = [
+  [
+    "another tab switches to another person",
+    () => changeSessionInAnotherTab("ben", () => tokenRequests === 1),
+  ],
+  [
+    "another tab signs the same person in again",
+    () => changeSessionInAnotherTab("ana-second", () => tokenRequests === 1),
+  ],
+  [
+    "another tab switches away and back",
+    async () => {
+      await changeSessionInAnotherTab("ben", () => tokenRequests === 1);
+      await changeSessionInAnotherTab("ana-second", () => tokenRequests === 2);
+    },
+  ],
 ];
 
-test.each(SESSION_CHANGES)(
-  "data that arrives after another tab %s is never used",
-  async (_change, sessions) => {
+test.each(TOKEN_CHANGES)("data that arrives after %s is never used", async (_change, change) => {
+  const pending = Promise.withResolvers<PageOverviewData>();
+  const queryClient = new QueryClient();
+  const { current } = mountDashboard({ pending: pending.promise }, queryClient);
+  await change();
+
+  await act(async () => {
+    pending.resolve(PAGE_DATA);
+    await pending.promise;
+  });
+
+  expect(current().hasPageData).toBe(false);
+  expect(queryClient.getQueryCache().getAll()).toEqual([]);
+});
+
+test.each(TOKEN_CHANGES)("data already shown is dropped when %s", async (_change, change) => {
+  const { current, queryClient } = await openDashboard({ pending: Promise.resolve(PAGE_DATA) });
+  expect(current().hasPageData).toBe(true);
+  await change();
+
+  expect(current().hasPageData).toBe(false);
+  expect(queryClient.getQueryCache().getAll()).toEqual([]);
+});
+
+test.each(["before", "after"])(
+  "when Convex refuses the page's token and the browser's session is unknown, data that arrives %s that is not used under the new token",
+  async (arrives) => {
+    sessionServer = new Promise(() => {});
+    browserSession = "ben";
+    convexRefusesPageToken = true;
     const pending = Promise.withResolvers<PageOverviewData>();
     const queryClient = new QueryClient();
     const { current } = mountDashboard({ pending: pending.promise }, queryClient);
-    await sessionAnswered();
 
-    for (const session of sessions) await changeSessionInAnotherTab(session);
+    if (arrives === "before") pending.resolve(PAGE_DATA);
+
+    await until(() => tokenRequests === 1);
 
     await act(async () => {
       pending.resolve(PAGE_DATA);
       await pending.promise;
     });
 
-    expect(current()).toBe(false);
+    expect(current().hasPageData).toBe(false);
     expect(queryClient.getQueryCache().getAll()).toEqual([]);
   },
 );
 
-test.each(SESSION_CHANGES)(
-  "data already shown is dropped when another tab %s",
-  async (_change, sessions) => {
-    const { current, queryClient } = await openDashboard({ pending: Promise.resolve(PAGE_DATA) });
-    await sessionAnswered();
-    expect(current()).toBe(true);
+test("another tab signing out sends the dashboard to the login page, and leaving it removes the data", async () => {
+  const dashboard = await openDashboard({ pending: Promise.resolve(PAGE_DATA) });
+  await changeSessionInAnotherTab(null, () => !dashboard.current().isLoading);
 
-    for (const session of sessions) await changeSessionInAnotherTab(session);
-
-    expect(current()).toBe(false);
-    expect(queryClient.getQueryCache().getAll()).toEqual([]);
-  },
-);
-
-test("a switch before the browser first loads its session drops the page's data too", async () => {
-  browserSession = "ben";
-  const answer = Promise.withResolvers<void>();
-  sessionServer = answer.promise;
-
-  const { current, queryClient } = await openDashboard({ pending: Promise.resolve(PAGE_DATA) });
-  expect(current()).toBe(true);
-  answer.resolve();
-  await sessionAnswered();
-
-  expect(current()).toBe(false);
-  expect(queryClient.getQueryCache().getAll()).toEqual([]);
-});
-
-test("a page whose session has ended stays without its data while a new session loads", async () => {
-  const { current, queryClient } = await openDashboard({ pending: Promise.resolve(PAGE_DATA) });
-  await changeSessionInAnotherTab(null);
-  const answer = Promise.withResolvers<void>();
-  sessionServer = answer.promise;
-
-  await act(async () => {
-    announceSession("ben");
-    await vi.waitUntil(() => authClient.$store.atoms["session"]?.get().isPending === true, {
-      interval: 1,
-    });
-  });
-
-  expect(current()).toBe(false);
-  expect(queryClient.getQueryCache().getAll()).toEqual([]);
-  answer.resolve();
-  await sessionAnswered();
+  expect(dashboard.current().isAuthenticated).toBe(false);
+  dashboard.unmount();
+  expect(dashboard.queryClient.getQueryCache().getAll()).toEqual([]);
 });
 
 test("a switch leaves the live results that replaced or preceded the page's data", async () => {
@@ -336,19 +407,11 @@ test("a switch leaves the live results that replaced or preceded the page's data
   const live = { events: [], hasEvents: false };
   queryClient.setQueryData(workingSetKey, live);
   await openDashboard({ pending: Promise.resolve(PAGE_DATA) }, queryClient);
-  await sessionAnswered();
   queryClient.setQueryData(orgKey, { ...ORG });
 
-  await changeSessionInAnotherTab("ben");
+  await changeSessionInAnotherTab("ben", () => tokenRequests === 1);
 
   expect(queryClient.getQueryData(workingSetKey)).toEqual(live);
   expect(queryClient.getQueryData(orgKey)).toEqual(ORG);
   expect(queryClient.getQueryData(accessKey)).toBeUndefined();
-});
-
-test("leaving the dashboard removes the page's data that no live result replaced", async () => {
-  const { unmount, queryClient } = await openDashboard({ pending: Promise.resolve(PAGE_DATA) });
-  unmount();
-
-  expect(queryClient.getQueryCache().getAll()).toEqual([]);
 });

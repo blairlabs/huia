@@ -220,6 +220,18 @@ test("a person whose Access query takes over two seconds gets only their own rec
   await expect(loading).resolves.toMatchObject({ user: { name: "Ana Moana" }, access: undefined });
 });
 
+test("an admin made a helper between two queries keeps the organisation but gets no drafts or registration totals", async () => {
+  stubConvex(({ path }) =>
+    answered(path === ACCESS ? { kind: "member", role: "helper" } : ANSWERS.get(path)),
+  );
+
+  const data = await load();
+
+  expect(data?.org).toMatchObject({ name: "Wrenfield Commons" });
+  expect(data?.workingSet).toBeUndefined();
+  expect(data?.dailyRegistrations).toBeUndefined();
+});
+
 test("a query that fails is left out and logged, and the page keeps the others", async () => {
   stubConvex(({ path }) =>
     path === WORKING_SET ? new Response("boom", { status: 500 }) : answered(ANSWERS.get(path)),

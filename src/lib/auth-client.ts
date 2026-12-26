@@ -7,10 +7,24 @@ import { env } from "@/lib/env";
 import { requestSignOut } from "@/lib/sign-out";
 import type { SignOutError } from "@/lib/sign-out";
 
+const firstTokenRequest = new AbortController();
+
+/**
+ * Aborts when the browser first asks Better Auth for a Convex token. Until then Convex can only be
+ * using the token its page came with. The browser asks when Convex refuses that token, when its
+ * session turns out to be another one or changes, and when the token is about to expire.
+ */
+export const pageConvexTokenReplaced = firstTokenRequest.signal;
+
 /** Browser Better Auth client configured for `VITE_APP_URL` with Convex and OAuth provider plugins; a request that cannot reach Huia rejects with `ConnectionFailed`. */
 export const authClient = createAuthClient({
   baseURL: env.VITE_APP_URL,
-  fetchOptions: { customFetchImpl: fetchOrConnectionFailed },
+  fetchOptions: {
+    customFetchImpl: fetchOrConnectionFailed,
+    onRequest: ({ url }) => {
+      if (new URL(url).pathname.endsWith("/convex/token")) firstTokenRequest.abort();
+    },
+  },
   plugins: [convexClient(), oauthProviderClient()],
 });
 

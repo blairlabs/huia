@@ -6,6 +6,7 @@ import type { PageOverviewData, PageUser } from "@/features/overview/use-page-ov
 import { quietConvexHttpClient } from "@/lib/server-convex-client";
 import { serverErrorFields, writeServerLog } from "@/lib/server-log";
 import { casesHandled } from "@/shared/defects";
+import { accessHasPermission } from "@/shared/permissions";
 import { todayInTimeZone } from "@/shared/time-zone";
 
 /** Longest the overview page's answer stays open for its data once the page has its Convex token. */
@@ -181,8 +182,8 @@ function pageDailyRegistrations({
  * Runs the overview page's queries for the session a page is being rendered for, so the page can
  * stream their results instead of leaving the browser to connect to Convex and ask for each.
  * Convex checks the token and the person's Access on every query, as it does for the browser. The
- * queries run side by side, so the Organisation, events and registrations are left out unless the
- * Access query also found a member: someone removed between two queries gets none of them.
+ * queries run side by side, so each result is sent only if the Access query's answer allows it too:
+ * someone removed or given a lesser role between two queries gets nothing their new Access refuses.
  *
  * @returns A promise that never rejects: the results, `undefined` for any that
  * failed, were refused or took over two seconds, which the browser then loads itself; or `undefined`
@@ -243,13 +244,19 @@ export async function loadPageOverviewData(
 
       if (person.access?.kind !== "member") return person;
 
+      const canReadAllEvents =
+        accessHasPermission(person.access, "events:read") &&
+        accessHasPermission(person.access, "events:read-drafts");
+
       return {
         ...person,
         org: Result.getOrUndefined(Result.map(org, pageOrg)),
-        workingSet: Result.getOrUndefined(Result.map(workingSet, pageWorkingSet)),
-        dailyRegistrations: Result.getOrUndefined(
-          Result.map(dailyRegistrations, pageDailyRegistrations),
-        ),
+        workingSet: canReadAllEvents
+          ? Result.getOrUndefined(Result.map(workingSet, pageWorkingSet))
+          : undefined,
+        dailyRegistrations: accessHasPermission(person.access, "analytics:read")
+          ? Result.getOrUndefined(Result.map(dailyRegistrations, pageDailyRegistrations))
+          : undefined,
       };
     }).pipe(Effect.catchCause((cause) => Effect.sync(() => logMissingData(Cause.squash(cause))))),
   );

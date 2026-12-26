@@ -1,5 +1,5 @@
 import { SearchIcon } from "lucide-react";
-import { Fragment, memo } from "react";
+import { Fragment, memo, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import {
   columnFilteringFeature,
@@ -34,6 +34,8 @@ import {
   tableStateKey,
 } from "@/components/data-table/data-table-row-inputs";
 import type { DataTableRowInputs } from "@/components/data-table/data-table-row-inputs";
+import { useStaleRowCheck } from "@/components/data-table/use-stale-row-check";
+import type { StaleRowTracker } from "@/components/data-table/use-stale-row-check";
 
 /** Shared TanStack Table feature bundle enabling column visibility, column/global filtering, row selection, sorting (`alphanumeric`, `datetime`, `text`), and typed column metadata. */
 export const dataTableFeatures = tableFeatures({
@@ -61,15 +63,43 @@ interface DataTableProps<TData extends RowData> {
   loadingRowClassName?: string;
 }
 
-type DataTableRowProps = DataTableRowInputs & { selected: boolean; renderCells: () => ReactNode };
+type DataTableRowProps = DataTableRowInputs & {
+  /** Renders the cells from the same inputs. */
+  renderCells: () => ReactNode;
+  /** `useStaleRowCheck`'s token: a new one re-renders every row. */
+  checkToken: number;
+  tracker: StaleRowTracker;
+};
 
-/** A body row that skips rendering while `sameDataTableRowInputs` holds; `renderCells` renders from those same inputs. */
-const DataTableRow = memo(
-  function DataTableRow({ selected, renderCells }: DataTableRowProps) {
-    return <TableRow data-state={selected ? "selected" : undefined}>{renderCells()}</TableRow>;
-  },
-  (prev, next) => prev.selected === next.selected && sameDataTableRowInputs(prev, next),
-);
+function sameRowProps(prev: DataTableRowProps, next: DataTableRowProps): boolean {
+  return prev.checkToken === next.checkToken && sameDataTableRowInputs(prev, next);
+}
+
+/** A body row that skips rendering while `sameDataTableRowInputs` holds. */
+const DataTableRow = memo(function DataTableRow({ selected, renderCells }: DataTableRowProps) {
+  return <TableRow data-state={selected ? "selected" : undefined}>{renderCells()}</TableRow>;
+}, sameRowProps);
+
+/** `DataTableRow` that also reports each render to `useStaleRowCheck`, for development builds and tests. */
+const CheckedDataTableRow = memo(function CheckedDataTableRow({
+  row,
+  selected,
+  renderCells,
+  tracker,
+}: DataTableRowProps) {
+  const element = useRef<HTMLTableRowElement>(null);
+
+  useLayoutEffect(() => tracker.rowRendered(row.id, element.current));
+
+  return (
+    <TableRow ref={element} data-state={selected ? "selected" : undefined}>
+      {renderCells()}
+    </TableRow>
+  );
+}, sameRowProps);
+
+const CHECK_STALE_ROWS = import.meta.env.DEV;
+const BodyRow = CHECK_STALE_ROWS ? CheckedDataTableRow : DataTableRow;
 
 /** Renders a framed TanStack Table with optional header/footer slots, skeleton loading rows (`loadingRows`), inline `expandedRow` expansion by row ID, and a default empty state when no rows match. */
 export function DataTable<TData extends RowData>({
@@ -83,6 +113,7 @@ export function DataTable<TData extends RowData>({
 }: DataTableProps<TData>) {
   const visibleColumnCount = table.getVisibleLeafColumns().length;
   const stateKey = tableStateKey(table);
+  const staleRowCheck = useStaleRowCheck(CHECK_STALE_ROWS);
 
   const placeholder =
     loadingRows === undefined ? null : (
@@ -114,12 +145,14 @@ export function DataTable<TData extends RowData>({
 
                 return (
                   <Fragment key={row.id}>
-                    <DataTableRow
+                    <BodyRow
                       row={row}
                       position={position}
                       cells={cells}
                       stateKey={stateKey}
                       selected={row.getIsSelected()}
+                      checkToken={staleRowCheck.token}
+                      tracker={staleRowCheck.tracker}
                       renderCells={() =>
                         cells.map((cell) => (
                           <TableCell key={cell.id}>

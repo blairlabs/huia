@@ -365,7 +365,6 @@ const writeReactDoctorFiles = Effect.fn("writeReactDoctorFiles")(function* (
 type CheckPlan = {
   header: string;
   base: string;
-  files: ReadonlyArray<string>;
   key: string;
   steps: ReadonlyArray<Step>;
   skipped: ReadonlyArray<string>;
@@ -380,7 +379,6 @@ type CheckPlan = {
 const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
   header,
   base,
-  files,
   key,
   steps,
   skipped,
@@ -437,7 +435,7 @@ const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
   );
 
   const log = [header, ...results.flatMap((result) => result.output), "", ...summary];
-  const notCached = yield* uncacheableReason(base, files, key, results);
+  const notCached = yield* uncacheableReason(base, key, results);
 
   if (notCached !== undefined) {
     yield* Console.log(`  ${failed ? "failure" : "pass"} not cached: ${notCached}`);
@@ -460,14 +458,13 @@ const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
  */
 const uncacheableReason = Effect.fnUntraced(function* (
   base: string,
-  files: ReadonlyArray<string>,
   key: string,
   results: ReadonlyArray<StepResult>,
 ) {
   if (results.some((result) => result.outcome === "TIMEOUT")) return "a step timed out";
 
-  const finalKey = yield* resolveReactDoctorScope(base).pipe(
-    Effect.flatMap((scope) => inputKey(base, files, scope)),
+  const finalKey = yield* Effect.all([listChangedFiles(base), resolveReactDoctorScope(base)]).pipe(
+    Effect.flatMap(([{ files }, scope]) => inputKey(base, files, scope)),
     Effect.result,
   );
 
@@ -498,11 +495,12 @@ const replayRun = Effect.fn("replayRun")(function* ({ passed, output }: CacheEnt
   return yield* new CliExit({ exitCode: 1 });
 });
 
-const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: boolean) {
-  const fs = yield* FileSystem.FileSystem;
-  const base = yield* mergeBase(ref);
-  const shortBase = base.slice(0, 12);
-
+/**
+ * List the files that differ from `base`, tracked or untracked.
+ *
+ * @returns The untracked files, the `git diff --name-status` lines and every changed file sorted, or `CheckInputError` when git fails.
+ */
+const listChangedFiles = Effect.fn("listChangedFiles")(function* (base: string) {
   const untracked = yield* gitLines(
     "ls-files",
     "--others",
@@ -527,6 +525,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   );
 
   const files = [...new Set([...changed, ...untracked])].toSorted();
+
+  return { untracked, statuses, files };
+});
+
+const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: boolean) {
+  const fs = yield* FileSystem.FileSystem;
+  const base = yield* mergeBase(ref);
+  const shortBase = base.slice(0, 12);
+  const { untracked, statuses, files } = yield* listChangedFiles(base);
 
   if (files.length === 0)
     return yield* Console.log(`check:changed: no changes since ${shortBase}.`);
@@ -678,7 +685,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
     );
   });
 
-  yield* runPlannedSteps({ header, base, files, key, steps, skipped, timeoutSeconds });
+  yield* runPlannedSteps({ header, base, key, steps, skipped, timeoutSeconds });
 }, Effect.scoped);
 
 const checkChangedCommand = Command.make(

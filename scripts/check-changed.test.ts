@@ -215,6 +215,17 @@ describe.concurrent("check:changed", () => {
     expect(repo.logged()).toHaveLength(3);
   });
 
+  it("a run during which a file is added is not cached", async () => {
+    const repo = createRepo('echo "$3 $4" >> "$LOG"; echo new > ADDED.md; exit 1');
+    repo.write("NOTES.md", "one\n");
+
+    const first = await repo.run();
+
+    expect(first.status).toBe(1);
+    expect(first.stdout).toContain("  failure not cached: files changed during the run\n");
+    expect(repo.cached()).toBe(false);
+  });
+
   it.each([
     ["SIGINT", 130],
     ["SIGTERM", 143],

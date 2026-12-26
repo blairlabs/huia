@@ -16,10 +16,23 @@ class PageRollingQrError extends Data.TaggedError("PageRollingQrError")<{
 }> {}
 
 function pageRollingQrError(cause: unknown): PageRollingQrError {
+  const operation = "startPageRollingQr";
+
+  if (cause instanceof ConvexError) {
+    return new PageRollingQrError({
+      operation,
+      reason: "Refused",
+      message:
+        "Convex refused a Rolling QR code because the Ticket is suspended, void or missing. Check the Ticket's status.",
+      cause,
+    });
+  }
+
   return new PageRollingQrError({
-    operation: "startPageRollingQr",
-    reason: cause instanceof ConvexError ? "Refused" : "Unavailable",
-    message: "Convex issued no Rolling QR code for a Ticket page. Check the Convex logs.",
+    operation,
+    reason: "Unavailable",
+    message:
+      "Convex did not issue a Rolling QR code because the request failed. Check that the deployment is running, and its logs.",
     cause,
   });
 }

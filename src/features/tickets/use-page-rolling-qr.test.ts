@@ -10,7 +10,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("the page's streamed Rolling QR code shows while the page renders on the server and hydrates", () => {
+test("the page's streamed Rolling QR code is used while the page renders on the server", () => {
   const used = vi.fn<(qr: ReturnType<typeof usePageRollingQr>) => void>();
 
   function Probe() {

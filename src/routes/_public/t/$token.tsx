@@ -7,7 +7,7 @@ import { NOINDEX_META } from "@/lib/seo";
 
 /**
  * Loads the Ticket for the page being rendered and starts its first Rolling QR code, without waiting
- * for that code. In the browser it does nothing: the page shows its skeleton and loads both itself.
+ * for that code, or answers not found when the token opens no Ticket. In the browser it does nothing: the page shows its skeleton and loads both itself.
  */
 const loadPageTicket = createIsomorphicFn()
   .server(async (queryClient: QueryClient, token: string) => {

@@ -1,4 +1,4 @@
-import { Data, Effect } from "effect";
+import { Cause, Data, Effect } from "effect";
 import { ConvexError } from "convex/values";
 import { api } from "@/convex/_generated/api";
 import { TOTP_STEP_MS, TOTP_TOLERANCE_STEPS } from "@/shared/totp-rotation";
@@ -51,7 +51,7 @@ function logMissingQr(cause: unknown): undefined {
  * Starts issuing the first Rolling QR code of a Ticket page being rendered, for the page to stream
  * to the browser, so the code shows before the page's JavaScript has loaded and connected to Convex.
  *
- * @returns A promise that never rejects for a failed request: the code, or `undefined` when the
+ * @returns A promise that never rejects: the code, or `undefined` when the
  * Ticket has none to show, Convex refuses, or no answer comes within two seconds. The browser then
  * issues the code itself. A missing code is logged unless Convex refused or the Ticket is already
  * checked in.
@@ -76,11 +76,10 @@ export async function startPageRollingQr(
               scannableForMs: expiresAt - serverTime + TOTP_TOLERANCE_STEPS * TOTP_STEP_MS,
             },
       ),
-      Effect.catchTags({
-        PageRollingQrError: (error) =>
-          Effect.sync(() => (error.reason === "Refused" ? undefined : logMissingQr(error))),
-        TimeoutError: (error) => Effect.sync(() => logMissingQr(error)),
-      }),
+      Effect.catchTag("PageRollingQrError", (error) =>
+        Effect.sync(() => (error.reason === "Refused" ? undefined : logMissingQr(error))),
+      ),
+      Effect.catchCause((cause) => Effect.sync(() => logMissingQr(Cause.squash(cause)))),
     ),
   );
 }

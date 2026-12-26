@@ -88,3 +88,13 @@ test("the page stops waiting for its code after two seconds", async () => {
     expect.objectContaining({ errorNames: ["TimeoutError"] }),
   ]);
 });
+
+test("an answer the page cannot read leaves it without a code instead of breaking it", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ status: "success", value: null }))),
+  );
+
+  await expect(startPageRollingQr("s3cret")).resolves.toBeUndefined();
+  expect(serverLogLines(logged)).toHaveLength(1);
+});

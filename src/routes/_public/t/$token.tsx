@@ -16,12 +16,24 @@ const loadTicketOnServer = createIsomorphicFn()
   })
   .client(() => ({ pageQr: undefined }));
 
+/**
+ * Marks a Ticket page's answer as private before any loader runs, so that a page that is not found
+ * or fails to load is marked too: TanStack Router leaves out this route's own headers for those.
+ */
+const forbidCaching = createIsomorphicFn()
+  .server(async () => {
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+
+    setResponseHeader("Cache-Control", "private, no-store");
+  })
+  .client(() => {});
+
 /** Private noindex route rendering a Participant's Ticket and Rolling QR code for `/t/$token`. */
 export const Route = createFileRoute("/_public/t/$token")({
   staticData: { cover: "tall" },
+  beforeLoad: () => forbidCaching(),
   loader: async ({ context, params }) =>
     await loadTicketOnServer(context.queryClient, params.token),
-  headers: () => ({ "Cache-Control": "private, no-store" }),
   head: () => ({ meta: [NOINDEX_META] }),
   component: TicketRoute,
 });

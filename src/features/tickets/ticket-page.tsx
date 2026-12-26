@@ -110,7 +110,7 @@ function StreamedQrCode({
 
 /** Shows the Ticket's Rolling QR code and keeps it fresh. Until the browser has issued its first code, it shows the one streamed with the page. */
 function RollingTicketQr({ accessToken, pageQr }: { accessToken: string; pageQr: PageRollingQr }) {
-  const firstQr = usePageRollingQr(pageQr);
+  const { firstQr, dropFirstQr } = usePageRollingQr(pageQr);
   const issueRollingQrPayload = useAction(api.ticketActions.issueRollingQrPayload);
   const [qr, setQr] = useState<RollingQrState>(initialRollingQrState);
 
@@ -120,17 +120,20 @@ function RollingTicketQr({ accessToken, pageQr }: { accessToken: string; pageQr:
     void runClientEffect(
       refreshRollingQr(
         async () => await issueRollingQrPayload({ accessToken }),
-        setQr,
+        (next) => {
+          dropFirstQr();
+          setQr(next);
+        },
         controller.signal,
       ),
     );
 
     return () => controller.abort();
-  }, [accessToken, issueRollingQrPayload]);
+  }, [accessToken, issueRollingQrPayload, dropFirstQr]);
 
   if (qr.kind === "ready") return <TicketQrCode payload={qr.payload} />;
 
-  if (qr.kind === "loading" && firstQr) {
+  if (firstQr) {
     const placeholder = <RollingQrPlaceholder retrying={false} />;
 
     return (

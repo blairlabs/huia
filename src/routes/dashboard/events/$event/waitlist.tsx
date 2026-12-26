@@ -6,6 +6,7 @@ import { WaitlistDataTable } from "@/features/waitlist/waitlist-table";
 import { waitlistSearchSchema } from "@/features/waitlist/waitlist-search";
 import type { WaitlistSearch } from "@/features/waitlist/waitlist-search";
 import { eventByIdQuery } from "@/lib/convex-queries";
+import { orgPageQuery } from "@/features/organization/queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/dashboard/events/$event/waitlist")({
 
         await Promise.all([
           query(eventByIdQuery(eventId)),
+          query(orgPageQuery),
           args.deps.initial ? query(waitlistListQuery(eventId, FIRST_TABLE_PAGE)) : undefined,
         ]);
       }),

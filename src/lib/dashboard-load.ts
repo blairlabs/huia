@@ -1,11 +1,13 @@
 import { convexQuery } from "@convex-dev/react-query";
+import { getFunctionName } from "convex/server";
+import { convexToJson } from "convex/values";
 import { Data, Result } from "effect";
 import type { QueryExecuteOptions, QueryKey } from "@tanstack/react-query";
 import { api } from "@/convex/_generated/api";
 import { dashboardRedirectForAccess } from "@/components/shell/dashboard-route-guard";
 import { organizationQuery } from "@/lib/convex-queries";
 import type { OrgDoc } from "@/lib/convex-queries";
-import type { RouterContext } from "@/lib/router-context";
+import type { ConvexQueryKey, RouterContext } from "@/lib/router-context";
 import type { CurrentAccess } from "@/shared/permissions";
 
 const accessQuery = convexQuery(api.memberships.current);
@@ -19,9 +21,12 @@ export type DashboardLoadArgs = {
 };
 
 /** Executes a TanStack Query inside a dashboard route load while recording its query key for timeout cancellation and session cleanup. */
-export type DashboardQueryFn = <TData, TKey extends QueryKey>(
+export type DashboardQueryFn = <TData, TKey extends ConvexQueryKey>(
   options: QueryExecuteOptions<TData, Error, TData, TData, TKey>,
 ) => Promise<TData>;
+
+/** Asks for everything a dashboard route shows, which `stop` interrupts between steps. */
+type DashboardLoad = (tools: { query: DashboardQueryFn; stop: AbortSignal }) => Promise<void>;
 
 /** Expected failure when a dashboard route's data does not finish loading before the load deadline. */
 export class DashboardLoadTimeoutError extends Data.TaggedError("DashboardLoadTimeoutError")<{
@@ -55,22 +60,49 @@ export function startDashboardLoads(
   };
 }
 
+/** Lists in `context` the queries `run` asks for at once, without running them or anything after them. */
+function listOpeningQueries(
+  { context: { dashboardLoads }, location: { pathname }, abortController }: DashboardLoadArgs,
+  run: DashboardLoad,
+) {
+  dashboardLoads.openingPage ??= { pathname, queries: [] };
+  const { queries } = dashboardLoads.openingPage;
+
+  void run({
+    query: ({ queryKey: [, query, args] }) => {
+      const defined = Object.entries(args).flatMap(([name, value]) =>
+        value === undefined ? [] : [[name, convexToJson(value)] as const],
+      );
+
+      queries.push({ name: getFunctionName(query), args: Object.fromEntries(defined) });
+
+      return new Promise(() => {});
+    },
+    stop: abortController.signal,
+  });
+}
+
 /**
  * Preloads queries for an active Membership's dashboard route, returning early without a
- * `startDashboardLoads` session or if redirected or aborted.
+ * `startDashboardLoads` session or if redirected or aborted. The server render of a page that
+ * carries a Convex token lists the queries instead, for `useEarlyPageQueries` to ask in the browser.
  *
  * @returns Success when loading finishes or is skipped, or fails with `DashboardLoadTimeoutError`
  * after cancelling inactive queries when the 8-second deadline expires.
  */
 export async function attemptDashboardLoad(
-  { context, location, abortController }: DashboardLoadArgs,
-  run: (tools: {
-    query: DashboardQueryFn;
-    access: CurrentAccess;
-    stop: AbortSignal;
-  }) => Promise<void>,
+  args: DashboardLoadArgs,
+  run: DashboardLoad,
 ): Promise<Result.Result<void, DashboardLoadTimeoutError>> {
-  const { queryClient, dashboardLoads } = context;
+  const { context, location, abortController } = args;
+  const { queryClient, dashboardLoads, pageConvexToken } = context;
+
+  if (pageConvexToken.pending) {
+    listOpeningQueries(args, run);
+
+    return Result.void;
+  }
+
   const access = queryClient.getQueryData<CurrentAccess>(accessQuery.queryKey);
   const org = queryClient.getQueryData<OrgDoc | null>(organizationQuery().queryKey);
   const session = dashboardLoads.session;
@@ -93,19 +125,19 @@ export async function attemptDashboardLoad(
   const keys: QueryKey[] = [];
   let onAbort: (() => void) | undefined;
 
-  function query<TData, TKey extends QueryKey>(
+  function query<TData, TKey extends ConvexQueryKey>(
     options: QueryExecuteOptions<TData, Error, TData, TData, TKey>,
   ) {
     keys.push(options.queryKey);
 
-    if (options.queryKey[0] === "convexQuery") loadedFunctions?.add(options.queryKey[1]);
+    loadedFunctions?.add(options.queryKey[1]);
 
     return queryClient.query(options);
   }
 
   try {
     await Promise.race([
-      run({ query, access, stop }),
+      run({ query, stop }),
       new Promise<void>((resolve) => {
         onAbort = () => resolve();
         stop.addEventListener("abort", onAbort, { once: true });
@@ -144,10 +176,7 @@ export async function attemptDashboardLoad(
  *
  * @throws {DashboardLoadTimeoutError} When the load deadline expires before the route's data arrives.
  */
-export async function loadDashboardRoute(
-  args: DashboardLoadArgs,
-  run: Parameters<typeof attemptDashboardLoad>[1],
-) {
+export async function loadDashboardRoute(args: DashboardLoadArgs, run: DashboardLoad) {
   const outcome = await attemptDashboardLoad(args, run);
 
   if (Result.isFailure(outcome)) throw outcome.failure;

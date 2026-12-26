@@ -1,4 +1,3 @@
-import { convexQuery } from "@convex-dev/react-query";
 import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { Redacted, Result } from "effect";
 import { act, StrictMode, useState } from "react";
@@ -6,10 +5,11 @@ import type { PropsWithChildren } from "react";
 import { afterEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { useEarlyOverviewQueries } from "@/features/overview/use-early-overview-queries";
-import { currentUserQuery, organizationQuery } from "@/lib/convex-queries";
 import type { PageConvexToken } from "@/lib/page-convex-token";
 import { renderHook } from "@/lib/render-hook-test-helper";
+import type { OpeningPage } from "@/lib/router-context";
+import { useEarlyPageQueries } from "@/lib/use-early-page-queries";
+import { asId } from "@/shared/ids";
 import { parseJson } from "@/shared/json";
 
 const sentMessage = z.object({
@@ -31,13 +31,25 @@ const TOKEN = `header.${btoa(JSON.stringify({ iat: 1_800_000_000, exp: 1_800_000
 
 const signedIn: PageConvexToken = { value: Redacted.make(TOKEN) };
 
-const OVERVIEW_QUERIES = [
-  currentUserQuery(),
-  convexQuery(api.memberships.current),
-  organizationQuery(),
-  convexQuery(api.events.queries.workingSetForOrg, {}),
-  convexQuery(api.analytics.dailyRegistrationsForOrg, {}),
-].map(({ queryKey: [, name, args] }) => [name, args]);
+const EVENT_PATH = "/dashboard/events/event";
+
+/** An event page whose loaders list the organisation, which the dashboard asks for too, and two queries of its own. */
+const eventPage: OpeningPage = {
+  pathname: EVENT_PATH,
+  queries: [
+    { name: "organizations:get", args: {} },
+    { name: "events/queries:getById", args: { eventId: "event" } },
+    { name: "analytics:forEvent", args: { eventId: "event" } },
+  ],
+};
+
+const PAGE_QUERIES = [
+  ["users:current", {}],
+  ["memberships:current", {}],
+  ["organizations:get", {}],
+  ["events/queries:getById", { eventId: "event" }],
+  ["analytics:forEvent", { eventId: "event" }],
+];
 
 const SIGNED_IN_VERSION = { querySet: 0, identity: 1, ts: "AQAAAAAAAAA=" };
 
@@ -52,10 +64,15 @@ afterEach(() => {
 
 /** Opens a dashboard page with the real Convex client, and records what it asks of a server that accepts or refuses its token. */
 function openPage({
-  isOverview = true,
+  openingPage = eventPage,
   pageConvexToken = signedIn,
   refusesToken = false,
   strict = false,
+}: {
+  openingPage?: OpeningPage | undefined;
+  pageConvexToken?: PageConvexToken;
+  refusesToken?: boolean;
+  strict?: boolean;
 } = {}) {
   const connections: z.infer<typeof sentMessage>[][] = [];
   const networkReturns = Promise.withResolvers<void>();
@@ -157,10 +174,10 @@ function openPage({
 
   const page = renderHook(
     () => {
-      const [onOverview, setOnOverview] = useState(isOverview);
-      useEarlyOverviewQueries({ isOverview: onOverview, pageConvexToken });
+      const [pathname, setPathname] = useState(EVENT_PATH);
+      useEarlyPageQueries({ pathname, openingPage, pageConvexToken });
 
-      return { leaveOverview: () => setOnOverview(false) };
+      return { leave: () => setPathname("/dashboard/events") };
     },
     ({ children }: PropsWithChildren) => {
       const provider = (
@@ -180,7 +197,7 @@ function openPage({
 
   return {
     convex,
-    leaveOverview: () => act(() => page.current().leaveOverview()),
+    leave: () => act(() => page.current().leave()),
     /** The queries sent over a connection, in order, repeats included. */
     asked: (connection = 0) =>
       changes(connection)
@@ -202,7 +219,7 @@ const settled = () =>
     });
   });
 
-test("the overview's own queries take over the early ones, so Convex is sent each once and keeps it", async () => {
+test("the page's own queries take over the early ones, so Convex is sent each once and keeps it", async () => {
   const page = openPage();
   await settled();
 
@@ -210,14 +227,14 @@ test("the overview's own queries take over the early ones, so Convex is sent eac
     page.convex.watchQuery(api.users.current, {}),
     page.convex.watchQuery(api.memberships.current, {}),
     page.convex.watchQuery(api.organizations.get, {}),
-    page.convex.watchQuery(api.events.queries.workingSetForOrg, {}),
-    page.convex.watchQuery(api.analytics.dailyRegistrationsForOrg, {}),
+    page.convex.watchQuery(api.events.queries.getById, { eventId: asId<"events">("event") }),
+    page.convex.watchQuery(api.analytics.forEvent, { eventId: asId<"events">("event") }),
   ].map((query) => query.onUpdate(() => {}));
 
-  expect(page.asked()).toEqual(OVERVIEW_QUERIES);
+  expect(page.asked()).toEqual(PAGE_QUERIES);
   expect(page.ended()).toBe(0);
 
-  page.leaveOverview();
+  page.leave();
   expect(page.ended()).toBe(0);
 
   for (const end of taken) end();
@@ -234,7 +251,7 @@ test("leaving after the early queries timed out ends nothing the page still uses
   await act(() => vi.advanceTimersByTimeAsync(31_000));
   expect(page.ended()).toBe(4);
 
-  page.leaveOverview();
+  page.leave();
   page.update("users:current", "Updated");
 
   expect(page.ended()).toBe(4);
@@ -243,12 +260,12 @@ test("leaving after the early queries timed out ends nothing the page still uses
   expect(page.ended()).toBe(5);
 });
 
-test("leaving the overview ends early queries that nothing took over", async () => {
+test("leaving the page ends early queries that nothing took over", async () => {
   const page = openPage();
   await settled();
   expect(page.asked()).toHaveLength(5);
 
-  page.leaveOverview();
+  page.leave();
 
   expect(page.ended()).toBe(5);
 });
@@ -269,7 +286,7 @@ test("React's development remount leaves one of each early query", async () => {
   await settled();
 
   expect(page.asked()).toHaveLength(5 + page.ended());
-  expect(page.asked().slice(-5)).toEqual(OVERVIEW_QUERIES);
+  expect(page.asked().slice(-5)).toEqual(PAGE_QUERIES);
 });
 
 test("a page without a Convex token asks nothing early", async () => {
@@ -279,8 +296,8 @@ test("a page without a Convex token asks nothing early", async () => {
   expect(page.asked()).toEqual([]);
 });
 
-test("other dashboard pages do not ask for the overview", async () => {
-  const page = openPage({ isOverview: false });
+test("a page opened elsewhere on the dashboard asks nothing early", async () => {
+  const page = openPage({ openingPage: { ...eventPage, pathname: "/dashboard" } });
   await settled();
 
   expect(page.asked()).toEqual([]);

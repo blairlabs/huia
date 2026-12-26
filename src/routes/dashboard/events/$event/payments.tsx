@@ -6,6 +6,7 @@ import { PaymentsDataTable } from "@/features/payments/payments-table";
 import { paymentsSearchSchema } from "@/features/payments/payments-search";
 import type { PaymentsSearch } from "@/features/payments/payments-search";
 import { eventByIdQuery } from "@/lib/convex-queries";
+import { orgPageQuery } from "@/features/organization/queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/dashboard/events/$event/payments")({
 
         await Promise.all([
           query(eventByIdQuery(eventId)),
+          query(orgPageQuery),
           args.deps.initial ? query(paymentsListQuery(eventId, FIRST_TABLE_PAGE)) : undefined,
         ]);
       }),

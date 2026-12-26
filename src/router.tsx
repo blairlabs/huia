@@ -56,14 +56,18 @@ export function getRouter() {
   convexQueryClient.connect(queryClient);
 
   const pageConvexToken: PageConvexToken = {};
+  const dashboardLoads: RouterContext["dashboardLoads"] = {};
 
   const router = createTanStackRouter({
     routeTree,
-    context: { queryClient, pageConvexToken, dashboardLoads: {} } satisfies RouterContext,
+    context: { queryClient, pageConvexToken, dashboardLoads } satisfies RouterContext,
     dehydrate: () => ({
       convexToken: pageConvexToken.pending && revealPageConvexToken(pageConvexToken.pending),
+      openingPage: dashboardLoads.openingPage,
     }),
-    hydrate: async ({ convexToken }) => {
+    hydrate: async ({ convexToken, openingPage }) => {
+      dashboardLoads.openingPage = openingPage;
+
       if (convexToken) pageConvexToken.value = await receivePageConvexToken(convexToken);
     },
     notFoundMode: "root",

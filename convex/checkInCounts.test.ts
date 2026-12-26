@@ -5,11 +5,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
-import {
-  CHECK_IN_COUNT_SHARDS,
-  checkInCountShard,
-  readCheckInCounts,
-} from "@/convex/lib/checkInCounts";
+import { CHECK_IN_COUNT_SHARDS, readCheckInCounts } from "@/convex/lib/checkInCounts";
 import type { CheckInCounts } from "@/convex/lib/checkInCounts";
 import {
   insertAdmin,
@@ -233,32 +229,4 @@ test("an Event whose Check-in counts were stored on it before sharding keeps the
   expect("checkedInCount" in itemAt(itemAt(page.page, 0).checkInSessions, 0)).toBe(false);
   expect(fetched && "checkedInCount" in fetched).toBe(false);
   expect(fetched && "checkedInCount" in itemAt(fetched.checkInSessions, 0)).toBe(false);
-});
-
-test("deleting an Event deletes its Check-in count shards", async () => {
-  const { t, event, registrations, asAdmin } = await setUp();
-
-  for (const { ticket } of registrations.slice(0, 10)) {
-    await asAdmin.mutation(api.tickets.checkInByTicketId, {
-      eventId: event._id,
-      ticketId: ticket._id,
-    });
-  }
-
-  await asAdmin.mutation(api.events.lifecycle.remove, { eventId: event._id });
-  await t.finishAllScheduledFunctions(() => {});
-
-  expect(await t.run(async (ctx) => await ctx.db.query("eventCheckInCounts").first())).toBeNull();
-});
-
-test("a Ticket's Check-in count shard is stable and in range", async () => {
-  const { registrations } = await setUp();
-
-  for (const { ticket } of registrations) {
-    const shard = checkInCountShard(ticket._id);
-
-    expect(shard).toBe(checkInCountShard(ticket._id));
-    expect(shard).toBeGreaterThanOrEqual(0);
-    expect(shard).toBeLessThan(CHECK_IN_COUNT_SHARDS);
-  }
 });

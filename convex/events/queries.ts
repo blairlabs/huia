@@ -30,33 +30,32 @@ export const listForOrg = memberQuery({
   handler: async (ctx) => {
     const orgId = ctx.org._id;
 
-    const canReadDrafts = ctx.can("events:read-drafts");
+    if (ctx.can("events:read-drafts")) {
+      const list = toCappedList(
+        await ctx.db
+          .query("events")
+          .withIndex("by_org", (q) => q.eq("orgId", orgId))
+          .order("desc")
+          .take(CAPPED_LIST_READ_LIMIT),
+      );
 
-    const list = toCappedList(
-      await (canReadDrafts
-        ? ctx.db
-            .query("events")
-            .withIndex("by_org", (q) => q.eq("orgId", orgId))
-            .order("desc")
-            .take(CAPPED_LIST_READ_LIMIT)
-        : ctx.db
-            .query("events")
-            .withIndex("by_org_is_public_last_day_sort", (q) =>
-              q.eq("orgId", orgId).eq("isPublic", true),
-            )
-            .order("desc")
-            .take(CAPPED_LIST_READ_LIMIT)),
-    );
-
-    const rows = [];
-
-    for (const event of list.rows) {
-      const countless = withoutStoredCheckInCounts(event);
-
-      rows.push(canReadDrafts ? countless : withoutPreviewToken(countless));
+      return { ...list, rows: list.rows.map(withoutStoredCheckInCounts) };
     }
 
-    return { ...list, rows };
+    const list = toCappedList(
+      await ctx.db
+        .query("events")
+        .withIndex("by_org_is_public_last_day_sort", (q) =>
+          q.eq("orgId", orgId).eq("isPublic", true),
+        )
+        .order("desc")
+        .take(CAPPED_LIST_READ_LIMIT),
+    );
+
+    return {
+      ...list,
+      rows: list.rows.map((event) => withoutPreviewToken(withoutStoredCheckInCounts(event))),
+    };
   },
 });
 
@@ -74,11 +73,11 @@ export const listPage = memberQuery({
     const orgId = ctx.org._id;
     const canReadDrafts = ctx.can("events:read-drafts");
 
-    const result = await paginateToExactEnd((opts) => {
-      if (status === "draft" && !canReadDrafts) {
-        return Promise.resolve(emptyPage<Doc<"events">>());
-      }
+    if (status === "draft" && !canReadDrafts) {
+      return emptyPage<never>();
+    }
 
+    const result = await paginateToExactEnd((opts) => {
       const events = paginator(ctx.db, schema).query("events");
 
       if (status !== undefined) {

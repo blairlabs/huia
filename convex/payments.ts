@@ -8,6 +8,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env } from "@/convex/_generated/server";
 import type { QueryCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
+import { eventRevenue } from "@/convex/checkouts/revenue";
 import { stripePaymentDashboardUrl } from "@/convex/checkouts/stripeDashboard";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import {
@@ -16,7 +17,6 @@ import {
   paginateToExactEnd,
   searchableTerm,
 } from "@/convex/lib/tablePages";
-import { REVENUE_CHECKOUT_READ_LIMIT } from "@/shared/limits";
 import type { DisputeStatus } from "@/shared/payment-disputes";
 import { paymentFilterSchema, paymentState } from "@/shared/payments";
 import type { PaymentFilter, RefundOutcome } from "@/shared/payments";
@@ -24,8 +24,6 @@ import { sortOrderSchema } from "@/shared/table-page";
 import { casesHandled } from "@/shared/defects";
 
 const PAYMENT_EXPORT_LIMIT = 500;
-
-const REVENUE_READ_BYTES = 8 * 1024 * 1024;
 
 type SortOrder = "asc" | "desc";
 
@@ -250,25 +248,13 @@ export const exportByIds = memberQuery({
   },
 });
 
-/** Sums `amountCents` across completed Checkouts for an Event and reports `capped: true` when the read exceeds the revenue query limit. */
+/** Returns the total `amountCents` paid by an Event's completed Checkouts, with `capped: true` when an Event without a stored total has more than one read covers. */
 export const revenueForEvent = memberQuery({
   permission: "payments:read",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     await requireEventWithMembership(ctx, eventId);
 
-    const completed = await ctx.db
-      .query("checkoutSessions")
-      .withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", "completed"))
-      .paginate({
-        numItems: REVENUE_CHECKOUT_READ_LIMIT,
-        cursor: null,
-        maximumBytesRead: REVENUE_READ_BYTES,
-      });
-
-    return {
-      paidCents: completed.page.reduce((sum, checkout) => sum + checkout.amountCents, 0),
-      capped: !completed.isDone,
-    };
+    return await eventRevenue(ctx, eventId);
   },
 });

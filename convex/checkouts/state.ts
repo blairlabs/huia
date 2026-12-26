@@ -89,6 +89,7 @@ export type CheckoutEffect =
   | { type: "releaseSeat"; eventId: Id<"events"> }
   | { type: "releaseDiscountUse"; discountCodeId: Id<"discountCodes"> }
   | { type: "consumeDiscountUse"; discountCodeId: Id<"discountCodes"> }
+  | { type: "countRevenue" }
   | { type: "scheduleHoldRelease"; checkoutId: Id<"checkoutSessions">; at: number }
   | { type: "scheduleTicketHandoffClose"; checkoutId: Id<"checkoutSessions">; delayMs: number }
   | {
@@ -266,11 +267,14 @@ function completeCheckout(
     effects.push({ type: "consumeDiscountUse", discountCodeId });
   }
 
-  effects.push({
-    type: "scheduleTicketHandoffClose",
-    checkoutId: state.checkoutId,
-    delayMs: TICKET_HANDOFF_WINDOW_MS,
-  });
+  effects.push(
+    { type: "countRevenue" },
+    {
+      type: "scheduleTicketHandoffClose",
+      checkoutId: state.checkoutId,
+      delayMs: TICKET_HANDOFF_WINDOW_MS,
+    },
+  );
 
   return applied(
     {

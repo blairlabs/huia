@@ -5,6 +5,7 @@ import { components, internal } from "@/convex/_generated/api";
 import type { Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { countCompletedCheckout } from "@/convex/checkouts/revenue";
 import { insertEvent } from "@/convex/events/edit";
 import { badgeConfigSchema, normalizeBadgeConfig } from "@/shared/badge-config";
 import type { BadgeConfig } from "@/shared/badge-config";
@@ -268,6 +269,8 @@ async function insertPaidCheckout(
     expiresAt: now,
     updatedAt: now,
   });
+
+  await countCompletedCheckout(ctx, { eventId: event._id, amountCents });
 
   return { checkoutId, amountCents };
 }

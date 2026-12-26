@@ -5,8 +5,9 @@ import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 /**
  * Number of `registrationDays` rows one Organisation day's count is split across.
  * Every Registration in the Organisation writes its day's count, so a single row per day made concurrent Registrations on different Events conflict and fail.
+ * More shards conflict less but cost the dashboard's daily chart more reads. Lowering it leaves rows in the removed shards, which the read limit in `dailyRegistrationsForOrg` would no longer allow for.
  */
-export const REGISTRATION_DAY_SHARDS = 16;
+export const REGISTRATION_DAY_SHARDS = 8;
 
 /** Return the `registrationDays` shard a Registration counts in: a 32-bit FNV-1a hash of its id, so deleting it decrements the row its insert incremented. */
 export function registrationDayShard(registrationId: Id<"registrations">): number {

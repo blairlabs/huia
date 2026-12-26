@@ -54,6 +54,8 @@ function openPage({
   strict = false,
 } = {}) {
   const connections: z.infer<typeof sentMessage>[][] = [];
+  const networkReturns = Promise.withResolvers<void>();
+  let attempts = 0;
 
   class ServerSocket {
     onopen: (() => void) | undefined;
@@ -62,10 +64,17 @@ function openPage({
     readonly received: z.infer<typeof sentMessage>[] = [];
 
     constructor() {
-      setTimeout(() => {
-        connections.push(this.received);
-        this.onopen?.();
-      }, 0);
+      attempts += 1;
+
+      const reachable = attempts === 1 ? Promise.resolve() : networkReturns.promise;
+
+      void this.open(reachable);
+    }
+
+    async open(reachable: Promise<void>) {
+      await reachable;
+      connections.push(this.received);
+      this.onopen?.();
     }
 
     send(text: string) {
@@ -144,8 +153,9 @@ function openPage({
         .filter(({ type }) => type === "Add")
         .map(({ udfPath, args }) => [udfPath, args[0]]),
     ended: (connection = 0) => changes(connection).filter(({ type }) => type === "Remove").length,
-    connected: (count: number) =>
-      vi.waitUntil(() => connections.length >= count, { interval: 1, timeout: 3000 }),
+    /** Waits until the client tries to connect again, which only succeeds after `reconnect`. */
+    reconnecting: () => vi.waitUntil(() => attempts === 2, { interval: 1, timeout: 3000 }),
+    reconnect: () => networkReturns.resolve(),
   };
 }
 
@@ -191,7 +201,9 @@ test("leaving the overview ends early queries that nothing took over", async () 
 
 test("a refused token that cannot be renewed ends the early queries, so none is sent signed out", async () => {
   const page = openPage({ refusesToken: true });
-  await page.connected(2);
+  await page.reconnecting();
+  await settled();
+  page.reconnect();
   await settled();
 
   expect(page.asked(0)).toHaveLength(5);

@@ -25,5 +25,3 @@ gh label create ready-for-human --description "Requires human implementation"
 ```
 
 `/wayfinder` creates its own `wayfinder:map` and `wayfinder:<type>` labels on first use.
-
-Edit the middle column to match whatever vocabulary you actually use.

@@ -269,9 +269,9 @@ export function AutoSaveColor({
   id?: string;
   value: string;
   disabled?: boolean;
-  fallbackColor?: string;
-  swatchAriaLabel?: string;
-  hexAriaLabel?: string;
+  fallbackColor: string;
+  swatchAriaLabel: string;
+  hexAriaLabel: string;
   renderPreview?: (draft: string) => ReactNode;
 }) {
   const { draft, change } = useDebouncedSave(value, { onSave, errorLabel });

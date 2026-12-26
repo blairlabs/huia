@@ -16,7 +16,7 @@ import { createRoot } from "react-dom/client";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { DataTablePage } from "@/components/data-table/data-table-page";
@@ -227,11 +227,6 @@ function page<T>(rows: T[]) {
   return { page: rows, isDone: true, continueCursor: "" };
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
 const RouteContent = createContext<ReactNode>(null);
 
 function EventPage() {
@@ -252,7 +247,10 @@ async function settleQueries() {
   );
 }
 
-/** An Event page's router, Convex client and query client that holds `results` and leaves every other query loading. */
+/**
+ * An Event page's router, Convex client and query client that holds `results` and leaves every other query loading.
+ * Closes the clients when the test finishes, after the caller's own `onTestFinished` cleanup.
+ */
 async function loadProviders(results: readonly (readonly [QueryKey, QueryData])[]) {
   vi.stubGlobal("scrollTo", () => {});
   const convex = new ConvexReactClient("https://example.convex.cloud");
@@ -284,6 +282,12 @@ async function loadProviders(results: readonly (readonly [QueryKey, QueryData])[
 
   for (const [queryKey, data] of results) queryClient.setQueryData(queryKey, data);
 
+  onTestFinished(async () => {
+    queryClient.clear();
+    await convex.close();
+    vi.unstubAllGlobals();
+  });
+
   function Providers({ children }: PropsWithChildren) {
     return (
       <QueryClientProvider client={queryClient}>
@@ -296,7 +300,7 @@ async function loadProviders(results: readonly (readonly [QueryKey, QueryData])[
     );
   }
 
-  return { convex, queryClient, Providers };
+  return { queryClient, Providers };
 }
 
 /**
@@ -307,7 +311,7 @@ async function mountTable<P>(
   props: P,
   results: readonly (readonly [QueryKey, QueryData])[],
 ) {
-  const { convex, queryClient, Providers } = await loadProviders(results);
+  const { queryClient, Providers } = await loadProviders(results);
   let setProps: (props: P) => void = setPropsBeforeMount;
 
   const mounted = renderHook(() => {
@@ -318,6 +322,7 @@ async function mountTable<P>(
     return Table(current);
   }, Providers);
 
+  onTestFinished(mounted.unmount);
   await settleQueries();
 
   const table = () => requireProps(mounted.current(), DataTablePage).table;
@@ -361,10 +366,6 @@ async function mountTable<P>(
       await act(() => queryClient.setQueryData(queryKey, data));
       await settleQueries();
     },
-    unmount: async () => {
-      mounted.unmount();
-      await convex.close();
-    },
   };
 }
 
@@ -401,8 +402,6 @@ describe("participants table", () => {
         table.rerender({ ...props, event: counted, fields: answered }),
       ),
     ).toEqual(NEITHER);
-
-    await table.unmount();
   });
 
   it("re-renders rows when the organisation's time zone changes", async () => {
@@ -411,8 +410,6 @@ describe("participants table", () => {
 
     expect(await table.rowsRendered(() => table.setResult(TIME_ZONE_QUERY, UTC))).toEqual(BOTH);
     expect(table.cellMarkup("registered")).not.toBe(before);
-
-    await table.unmount();
   });
 
   it("re-renders rows when a session is renamed", async () => {
@@ -434,8 +431,6 @@ describe("participants table", () => {
         .getVisibleLeafColumns()
         .map((column) => column.columnDef.header),
     ).toContain("Breakfast");
-
-    await table.unmount();
   });
 
   it("re-renders rows when a field changes", async () => {
@@ -448,8 +443,6 @@ describe("participants table", () => {
       await table.rowsRendered(() => table.rerender({ ...props, fields: [renamedOption] })),
     ).toEqual(BOTH);
     expect(table.cellMarkup(columnId)).toContain("Plant-based");
-
-    await table.unmount();
   });
 
   it("re-renders the selected row, and every row when the visible columns change", async () => {
@@ -466,8 +459,6 @@ describe("participants table", () => {
         act(() => table.table().setColumnVisibility({ attendeeEmail: false })),
       ),
     ).toEqual(BOTH);
-
-    await table.unmount();
   });
 
   it("re-renders only the row whose data changed", async () => {
@@ -479,8 +470,6 @@ describe("participants table", () => {
     const update = page([checkedIn, structuredClone(itemAt(rows, 1))]);
 
     expect(await table.rowsRendered(() => table.setResult(listQuery, update))).toEqual(FIRST_ONLY);
-
-    await table.unmount();
   });
 });
 
@@ -514,8 +503,6 @@ describe("waitlist table", () => {
       FIRST_ONLY,
     );
     expect(table.cellMarkup("notified")).toContain("Notified");
-
-    await table.unmount();
   });
 });
 
@@ -551,8 +538,6 @@ describe("payments table", () => {
       FIRST_ONLY,
     );
     expect(table.cellMarkup("amount")).toContain("30.00");
-
-    await table.unmount();
   });
 });
 
@@ -578,8 +563,6 @@ describe("audit log table", () => {
         act(() => table.table().setSorting([{ id: "time", desc: false }])),
       ),
     ).toEqual(BOTH);
-
-    await table.unmount();
   });
 });
 
@@ -611,8 +594,6 @@ describe("access table", () => {
         act(() => table.table().setSorting([{ id: "email", desc: true }])),
       ),
     ).toEqual(BOTH);
-
-    await table.unmount();
   });
 });
 
@@ -648,8 +629,6 @@ describe("discount codes table", () => {
         }),
       ),
     ).toEqual(FIRST_ONLY);
-
-    await table.unmount();
   });
 });
 
@@ -669,11 +648,18 @@ async function renderTable<P extends object>(
   results: readonly (readonly [QueryKey, QueryData])[],
 ) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const { convex, Providers } = await loadProviders(results);
+  const { Providers } = await loadProviders(results);
   const container = document.createElement("div");
 
   document.body.append(container);
   const root = createRoot(container);
+
+  onTestFinished(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 
   const render = async (next: P) => {
     act(() => {
@@ -702,13 +688,6 @@ async function renderTable<P extends object>(
           (item) => item.textContent === label,
         ),
       );
-    },
-    unmount: async () => {
-      act(() => {
-        root.unmount();
-      });
-      container.remove();
-      await convex.close();
     },
   };
 }
@@ -777,14 +756,12 @@ describe("handlers in rows the table skipped", () => {
   it.each(selectable)(
     "$name: selecting a skipped row keeps the current selection",
     async (table) => {
-      const { row, unmount } = await table.render();
+      const { row } = await table.render();
 
       await click(row(1).querySelector('[aria-label="Select row"]'));
       await click(row(0).querySelector('[aria-label="Select row"]'));
 
       expect([row(0).dataset.state, row(1).dataset.state]).toEqual(["selected", "selected"]);
-
-      await unmount();
     },
   );
 
@@ -803,8 +780,6 @@ describe("handlers in rows the table skipped", () => {
     await table.chooseAction(0, "Edit");
 
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Person 0You");
-
-    await table.unmount();
   });
 
   it("audit log: Details closes the entry that is open now", async () => {
@@ -821,7 +796,5 @@ describe("handlers in rows the table skipped", () => {
     expect(details()?.getAttribute("aria-expanded")).toBe("true");
     await click(details());
     expect(details()?.getAttribute("aria-expanded")).toBe("false");
-
-    await table.unmount();
   });
 });

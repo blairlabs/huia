@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Navigate } from "@tanstack/react-router";
+import { useRef, useState } from "react";
+import { Navigate, useHydrated } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { useConvexAuth } from "convex/react";
@@ -21,26 +21,35 @@ import { OIDC_PROVIDER_ID } from "@/shared/auth";
 /**
  * Sign-in screen offering configured OIDC alongside email and password; when continuing an AI
  * assistant authorization it stays on screen after sign-in instead of redirecting to the dashboard.
+ * When `signedOut`, the page request had no session cookie, so the form shows without waiting for
+ * auth state, including in the server render. The inputs are uncontrolled, so hydration keeps text
+ * typed or autofilled before it, and unnamed, so a native submission can't carry a password. The
+ * buttons stay disabled until hydration.
  */
 export function SignInScreen({
   redirectError,
   continuesAuthorization,
+  signedOut,
 }: {
   redirectError: string | undefined;
   continuesAuthorization: boolean;
+  signedOut: boolean;
 }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const [signedInHere, setSignedInHere] = useState(false);
   const { data: options } = useQuery(convexQuery(api.auth.signInOptions, {}));
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
+  const hydrated = useHydrated();
 
   const [error, setError] = useState<string | null>(
     redirectError ? signInErrorMessage(redirectError, undefined) : null,
   );
 
-  if (isLoading || options === undefined) return <PageLoading label="Loading sign-in" />;
+  if ((isLoading && !signedOut) || options === undefined) {
+    return <PageLoading label="Loading sign-in" />;
+  }
 
   if (continuesAuthorization && signedInHere) {
     return <PageLoading label="Continuing to the AI assistant" />;
@@ -49,6 +58,8 @@ export function SignInScreen({
   if (isAuthenticated && !continuesAuthorization) return <Navigate to="/dashboard" />;
 
   async function signInWithPassword() {
+    const email = emailRef.current?.value ?? "";
+    const password = passwordRef.current?.value ?? "";
     setPending(true);
     setError(null);
 
@@ -104,7 +115,7 @@ export function SignInScreen({
         ) : null}
         {options.oidc ? (
           <>
-            <Button size="lg" onClick={() => void signInWithOidc()}>
+            <Button size="lg" disabled={!hydrated} onClick={() => void signInWithOidc()}>
               Continue with {options.oidc.name}
             </Button>
             <Separator />
@@ -118,31 +129,24 @@ export function SignInScreen({
         >
           <Stack gap={4}>
             <Field>
-              <FieldLabel htmlFor="email">Email</FieldLabel>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="username"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
+              <FieldLabel>Email</FieldLabel>
+              <Input id="email" type="email" autoComplete="username" required ref={emailRef} />
             </Field>
             <Field>
-              <FieldLabel htmlFor="password">Password</FieldLabel>
+              <FieldLabel>Password</FieldLabel>
               <Input
                 id="password"
                 type="password"
                 autoComplete="current-password"
                 required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                ref={passwordRef}
               />
             </Field>
             <BaseSubmitButton
               size="lg"
               variant={options.oidc ? "outline" : "default"}
               pending={pending}
+              disabled={!hydrated}
               pendingLabel="Signing in…"
             >
               Sign in with password

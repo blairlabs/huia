@@ -2,8 +2,8 @@
   "$schema": "https://pi.dev/schemas/mcp.schema.json",
   "mcpServers": {
     "traits": {
-      "command": "pnpm",
-      "args": ["exec", "traits", "mcp"],
+      "command": "node",
+      "args": ["node_modules/traits/dist/bin.js", "mcp"],
       "description": "Derive coding-preference traits and check code against them"
     }
   }

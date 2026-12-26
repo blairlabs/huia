@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "traits": {
-      "command": "pnpm",
-      "args": ["exec", "traits", "mcp"],
+      "command": "node",
+      "args": ["node_modules/traits/dist/bin.js", "mcp"],
       "tools": {
         "check_traits": {
           "eager": true

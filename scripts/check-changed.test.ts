@@ -170,7 +170,7 @@ describe.concurrent("check:changed", () => {
     expect(first).toMatchObject({ status: 0, stderr: "" });
     expect(first.stdout).toContain("check:changed: 1 files since ");
     expect(first.stdout).toMatch(/^> format \(1 files\) {2}pass {2}\d+\.\ds$/mu);
-    expect(first.stdout).toContain("  skipped  tests: no code or config changed");
+    expect(first.stdout).toContain("  skipped  tests: documentation only");
     expect(repo.logged()).toEqual(["vp fmt"]);
     expect(repo.cached()).toBe(true);
 
@@ -317,7 +317,7 @@ describe.concurrent("check:changed", () => {
     );
   });
 
-  it("a changed stylesheet runs its sibling test and every test that reads it", async () => {
+  it("a stylesheet-only change runs its sibling test and every test that reads it", async () => {
     const repo = createRepo('echo "$*" >> "$LOG"', {
       "src/styles.css": ".a {}\n",
       "src/styles.test.ts": "export {};\n",
@@ -326,11 +326,10 @@ describe.concurrent("check:changed", () => {
     });
 
     repo.write("src/styles.css", ".b {}\n");
-    repo.write("shared/json.ts", `${readFileSync(path.join(ROOT, "shared/json.ts"), "utf8")}\n`);
 
     expect(await repo.run()).toMatchObject({ status: 0, stderr: "" });
     expect(repo.logged()).toContain(
-      "--silent exec vp test related --run --passWithNoTests scripts/check-changed.test.ts shared/json.ts src/styles.test.ts src/theme.test.ts",
+      "--silent exec vp test related --run --passWithNoTests scripts/check-changed.test.ts src/styles.test.ts src/theme.test.ts",
     );
   });
 

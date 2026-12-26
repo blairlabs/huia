@@ -1,6 +1,10 @@
 import { paginationOptsValidator } from "convex/server";
-import { readSpotsRemaining, withRegistrationCounts } from "@/convex/lib/registrationCounts";
-import type { EventWithRegistrationCounts } from "@/convex/lib/registrationCounts";
+import {
+  REGISTRATION_COUNT_SHARDS,
+  readSpotsRemaining,
+  withEachRegistrationCounts,
+  withRegistrationCounts,
+} from "@/convex/lib/registrationCounts";
 import { v } from "convex/values";
 import { paginator } from "convex-helpers/server/pagination";
 import { zodToConvex } from "convex-helpers/server/zod4";
@@ -49,9 +53,13 @@ export const listForOrg = memberQuery({
             .take(CAPPED_LIST_READ_LIMIT)),
     );
 
-    const counted = (await withEachRegistrationCounts(ctx, list.rows)).map(
-      withoutStoredCheckInCounts,
-    );
+    const counted = (
+      await withEachRegistrationCounts(
+        ctx,
+        list.rows,
+        CAPPED_LIST_READ_LIMIT * REGISTRATION_COUNT_SHARDS,
+      )
+    ).map(withoutStoredCheckInCounts);
 
     return { ...list, rows: canReadDrafts ? counted : counted.map(withoutPreviewToken) };
   },
@@ -150,9 +158,10 @@ export const workingSetForOrg = memberQuery({
         : Promise.resolve([]),
     ]);
 
-    const selected = await withEachRegistrationCounts(
-      ctx,
-      selectOverviewWorkingSet([...notEnded, ...drafts], now),
+    const selected = await Promise.all(
+      selectOverviewWorkingSet([...notEnded, ...drafts], now).map((event) =>
+        withRegistrationCounts(ctx, event),
+      ),
     );
 
     const events = selected.map((event) => ({
@@ -219,14 +228,6 @@ export const checkInCounts = memberQuery({
     return await readCheckInCounts(ctx, event._id);
   },
 });
-
-/** Read each Event's Registration counts; one `eventRegistrationCounts` row per Event. */
-async function withEachRegistrationCounts(
-  ctx: QueryCtx,
-  events: ReadonlyArray<Doc<"events">>,
-): Promise<EventWithRegistrationCounts[]> {
-  return await Promise.all(events.map((event) => withRegistrationCounts(ctx, event)));
-}
 
 function withoutPreviewToken<T extends Pick<Doc<"events">, "previewToken">>(event: T): T {
   const publicEvent = { ...event };

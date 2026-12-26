@@ -1,3 +1,4 @@
+import { deliverableNotifications } from "@/convex/notifications/notificationDelivery";
 import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import { ConvexError } from "convex/values";
 import { Data, Match, Result } from "effect";
@@ -31,8 +32,8 @@ import { randomToken } from "@/shared/random-token";
 import { addRegistrationCounts, readIsEventFull } from "@/convex/lib/registrationCounts";
 import { countRegistrationDays, registrationDayAt } from "@/convex/lib/registrationDays";
 import {
-  eventDashboardUrl,
-  scheduleEventNotification,
+  registrationNotificationKinds,
+  scheduleRegistrationNotifications,
 } from "@/convex/notifications/notificationTriggers";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { personIndexFields } from "@/convex/lib/tablePages";
@@ -392,7 +393,7 @@ export async function withTickets(
 }
 
 /**
- * Finalise a Registration by relabelling field snapshots, inserting the Registration and Ticket, adding to the Event's `eventRegistrationCounts` row (`registeredCount`, and `heldCount` when it fills a Seat hold) without writing the Event, syncing field answer counts, and scheduling confirmation, Event, and Capacity notifications.
+ * Finalise a Registration by relabelling field snapshots, inserting the Registration and Ticket, adding to the Event's `eventRegistrationCounts` rows (`registeredCount`, and `heldCount` when it fills a Seat hold) without writing the Event, syncing field answer counts, and scheduling confirmation, Event, and Capacity notifications.
  *
  * @throws {Error} A defect when `args.event` no longer exists; every caller reads it earlier in the same transaction.
  */
@@ -431,28 +432,41 @@ export async function confirmRegistration(
   });
   await incrementFieldAnswerCountsFromValues(ctx, fieldValues);
 
-  await scheduleEventNotification(ctx, {
-    orgId: event.orgId,
-    kind: "registration.created",
-    event,
-    person: args.name,
-    url: eventDashboardUrl(event._id, "participants"),
-  });
-
-  if ((args.amountCents ?? 0) > 0) {
-    await scheduleEventNotification(ctx, {
-      orgId: event.orgId,
-      kind: "payment.received",
-      event,
-      person: args.name,
-      amountCents: args.amountCents,
-      url: eventDashboardUrl(event._id, "participants"),
-    });
-  }
+  await notifyRegistration(ctx, event, { person: args.name, amountCents: args.amountCents });
 
   await notifyCapacityChange(ctx, event, wasFull);
 
   return { accessToken, registrationId };
+}
+
+/**
+ * Schedule the Registration and Payment Notifications. A capacity-limited Event's transaction already read its counts for the Capacity check, so it builds them here.
+ * An unlimited Event's Registration reads no count rows, so concurrent ones rarely conflict; reading them all for the message would undo that, so it queues `notifications.registrationNotification.send` to read them a moment later.
+ */
+async function notifyRegistration(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  facts: { person: string; amountCents?: number },
+): Promise<void> {
+  if (event.capacity > 0) {
+    await scheduleRegistrationNotifications(ctx, event, facts);
+
+    return;
+  }
+
+  const kinds = registrationNotificationKinds(facts.amountCents);
+
+  const deliverable = await Promise.all(
+    kinds.map(async (kind) => await deliverableNotifications(ctx, event.orgId, kind)),
+  );
+
+  if (deliverable.every((notifications) => notifications.length === 0)) return;
+
+  await ctx.scheduler.runAfter(0, internal.notifications.registrationNotification.send, {
+    ...facts,
+    eventId: event._id,
+    timestamp: Date.now(),
+  });
 }
 
 async function relabelledFieldValues(

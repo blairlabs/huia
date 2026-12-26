@@ -140,6 +140,7 @@ import type * as notifications_notificationHttp from "../notifications/notificat
 import type * as notifications_notificationLimits from "../notifications/notificationLimits.js";
 import type * as notifications_notificationMessage from "../notifications/notificationMessage.js";
 import type * as notifications_notificationTriggers from "../notifications/notificationTriggers.js";
+import type * as notifications_registrationNotification from "../notifications/registrationNotification.js";
 import type * as notifications_targets from "../notifications/targets.js";
 import type * as oauthClientMetadata from "../oauthClientMetadata.js";
 import type * as oauthGrants from "../oauthGrants.js";
@@ -305,6 +306,7 @@ declare const fullApi: ApiFromModules<{
   "notifications/notificationLimits": typeof notifications_notificationLimits;
   "notifications/notificationMessage": typeof notifications_notificationMessage;
   "notifications/notificationTriggers": typeof notifications_notificationTriggers;
+  "notifications/registrationNotification": typeof notifications_registrationNotification;
   "notifications/targets": typeof notifications_targets;
   oauthClientMetadata: typeof oauthClientMetadata;
   oauthGrants: typeof oauthGrants;

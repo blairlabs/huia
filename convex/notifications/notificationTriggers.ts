@@ -61,3 +61,30 @@ export async function scheduleEventNotification(
 
   return await scheduleNotificationEvent(ctx, { orgId, kind: facts.kind, message });
 }
+
+/** Return the Notification kinds a Registration sends: a Payment too when it was paid for. */
+export function registrationNotificationKinds(
+  amountCents = 0,
+): Array<"registration.created" | "payment.received"> {
+  return amountCents > 0 ? ["registration.created", "payment.received"] : ["registration.created"];
+}
+
+/** Build and schedule the Notifications for one Registration on `event`, reading its counts only when one will be delivered. */
+export async function scheduleRegistrationNotifications(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  facts: { person: string; amountCents?: number; timestamp?: number },
+): Promise<void> {
+  const { amountCents, ...shared } = facts;
+
+  for (const kind of registrationNotificationKinds(amountCents)) {
+    await scheduleEventNotification(ctx, {
+      ...shared,
+      orgId: event.orgId,
+      kind,
+      event,
+      amountCents: kind === "payment.received" ? amountCents : undefined,
+      url: eventDashboardUrl(event._id, "participants"),
+    });
+  }
+}

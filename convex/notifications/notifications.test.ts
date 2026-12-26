@@ -1033,6 +1033,7 @@ test("multiple Notifications receive only their enabled kinds", async () => {
   await createPushoverNotification(t, identity, ["waitlist.joined"]);
 
   await registerAda(t, event);
+  await t.finishAllScheduledFunctions(() => {});
 
   await t.run(async (ctx) => {
     await ctx.db.patch("events", event._id, { status: "waitlist" });

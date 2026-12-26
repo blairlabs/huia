@@ -126,8 +126,7 @@ export const workingSetForOrg = memberQuery({
     const org = ctx.org;
     const orgId = org._id;
 
-    const now = Date.now();
-    const today = todayInTimeZone(org.timeZone, now);
+    const today = todayInTimeZone(org.timeZone);
     const canReadDrafts = ctx.can("events:read-drafts");
 
     const [notEnded, drafts] = await Promise.all([
@@ -148,7 +147,7 @@ export const workingSetForOrg = memberQuery({
         : Promise.resolve([]),
     ]);
 
-    const events = selectOverviewWorkingSet([...notEnded, ...drafts], now).map((event) => ({
+    const events = selectOverviewWorkingSet([...notEnded, ...drafts], today).map((event) => ({
       _id: event._id,
       name: event.name,
       status: event.status,

@@ -264,7 +264,7 @@ export const remove = memberMutation({
       throw new ConvexError("Cannot delete the only check-in session. Add another session first.");
     }
 
-    const targetCount = sessionCheckedInCount(await readCheckInCounts(ctx, event), sessionId);
+    const targetCount = sessionCheckedInCount(await readCheckInCounts(ctx, event._id), sessionId);
 
     if (targetCount !== expectedCheckedInCount) {
       throw new ConvexError(
@@ -331,7 +331,8 @@ export const purgeDeletedSessionBatch = internalMutation({
     const batch = await purgeSessionBatch(ctx, eventId, sessionId, cursor, now);
 
     const done =
-      batch.isDone || sessionCheckedInCount(await readCheckInCounts(ctx, event), sessionId) <= 0;
+      batch.isDone ||
+      sessionCheckedInCount(await readCheckInCounts(ctx, event._id), sessionId) <= 0;
 
     if (!done) {
       await ctx.scheduler.runAfter(0, internal.events.checkInSessions.purgeDeletedSessionBatch, {

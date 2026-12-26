@@ -110,10 +110,9 @@ export async function eventCheckInCounts(
   ctx: QueryCtx,
   eventId: Id<"events">,
 ): Promise<CheckInCounts> {
-  return await readCheckInCounts(
-    ctx,
-    requireInserted(await ctx.db.get("events", eventId), "event"),
-  );
+  requireInserted(await ctx.db.get("events", eventId), "event");
+
+  return await readCheckInCounts(ctx, eventId);
 }
 
 /** Read an Event with its Check-in counts filled in from `eventCheckInCounts`, the shape it had when the counts lived on the Event, or `null` when missing. */
@@ -122,7 +121,7 @@ export async function eventWithCheckInCounts(ctx: QueryCtx, eventId: Id<"events"
 
   if (!event) return null;
 
-  const counts = await readCheckInCounts(ctx, event);
+  const counts = await readCheckInCounts(ctx, event._id);
 
   const checkInSessions = [];
 

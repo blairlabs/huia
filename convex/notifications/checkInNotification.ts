@@ -28,7 +28,7 @@ export const send = internalMutation({
 
     if (!registration || !event) return null;
 
-    const counts = await readCheckInCounts(ctx, event);
+    const counts = await readCheckInCounts(ctx, event._id);
 
     const session = isMultiSessionEvent(event)
       ? findCheckInSession(event.checkInSessions, sessionId)

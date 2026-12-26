@@ -129,6 +129,11 @@ const ASCII_TEXT = /^[\n\u0020-\u007E]*$/u;
 
 const WHITESPACE = /^\s+$/u;
 
+/** Characters Geist lacks, drawn with one of the same shape: the ʻokina, and the two Unicode hyphens. */
+function withDrawableLookalikes(text: string): string {
+  return text.replaceAll("\u02BB", "\u2018").replaceAll(/[\u2010\u2011]/gu, "-");
+}
+
 const LINE_BREAK = /[\n\r\u2028\u2029]/u;
 
 const INVISIBLE = /^\p{Default_Ignorable_Code_Point}$/u;
@@ -172,7 +177,9 @@ function drawableText(stack: StackFont[], text: string): string {
 
   const parts: string[] = [];
 
-  for (const grapheme of splitGraphemes(text.normalize("NFC").replaceAll(SOFT_HYPHEN, ""))) {
+  const drawable = withDrawableLookalikes(text.normalize("NFC").replaceAll(SOFT_HYPHEN, ""));
+
+  for (const grapheme of splitGraphemes(drawable)) {
     const part = drawableGrapheme(stack, grapheme);
 
     if (part !== MISSING_GLYPH_PLACEHOLDER || parts.at(-1) !== part) parts.push(part);

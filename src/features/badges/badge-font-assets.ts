@@ -27,6 +27,10 @@ import geistMonoLatinExtendedMedium from "@fontsource/geist-mono/files/geist-mon
 import geistMonoLatinExtendedSemibold from "@fontsource/geist-mono/files/geist-mono-latin-ext-600-normal.woff?url";
 import geistMonoLatinExtendedBold from "@fontsource/geist-mono/files/geist-mono-latin-ext-700-normal.woff?url";
 import geistSerifRegular from "@/features/badges/fonts/GeistSerif-Regular.woff2?url";
+import notoArabicRegular from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff?url";
+import notoArabicMedium from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-500-normal.woff?url";
+import notoArabicSemibold from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-600-normal.woff?url";
+import notoArabicBold from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-700-normal.woff?url";
 import notoGreekRegular from "@fontsource/noto-sans/files/noto-sans-greek-400-normal.woff?url";
 import notoGreekMedium from "@fontsource/noto-sans/files/noto-sans-greek-500-normal.woff?url";
 import notoGreekSemibold from "@fontsource/noto-sans/files/noto-sans-greek-600-normal.woff?url";
@@ -43,10 +47,6 @@ import notoHebrewRegular from "@fontsource/noto-sans-hebrew/files/noto-sans-hebr
 import notoHebrewMedium from "@fontsource/noto-sans-hebrew/files/noto-sans-hebrew-hebrew-500-normal.woff?url";
 import notoHebrewSemibold from "@fontsource/noto-sans-hebrew/files/noto-sans-hebrew-hebrew-600-normal.woff?url";
 import notoHebrewBold from "@fontsource/noto-sans-hebrew/files/noto-sans-hebrew-hebrew-700-normal.woff?url";
-import notoArabicRegular from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff?url";
-import notoArabicMedium from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-500-normal.woff?url";
-import notoArabicSemibold from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-600-normal.woff?url";
-import notoArabicBold from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-700-normal.woff?url";
 import notoScRegular from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-400-normal.woff?url";
 import notoScMedium from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-500-normal.woff?url";
 import notoScSemibold from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-600-normal.woff?url";
@@ -138,7 +138,7 @@ export const BADGE_FONTS: [BadgeFontDefinition, ...BadgeFontDefinition[]] = [
 export const BADGE_EMOJI_FONT_FAMILY = "Noto Emoji";
 
 const CJK_TEXT =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3001-\u303F\uFF00-\uFFEF]/u;
+  /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}\p{Script_Extensions=Bopomofo}\u3004\u3012\u3020\u3036\u3371-\u337A\u3380-\u33DF\uFE30-\uFE44\uFE47-\uFE52\uFE54-\uFE66\uFE68-\uFE6B\uFF01-\uFF60\uFFE0-\uFFE6\uFFE8-\uFFEE]/u;
 
 /**
  * All fallback badge font definitions in render precedence order. The browser preview tries each in
@@ -157,7 +157,7 @@ export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
   },
   {
     family: "Geist Cyrillic",
-    script: /\p{Script=Cyrillic}/u,
+    script: /[\p{Script=Cyrillic}\u2116]/u,
     weights: {
       400: geistCyrillicRegular,
       500: geistCyrillicMedium,
@@ -167,7 +167,7 @@ export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
   },
   {
     family: "Geist Cyrillic Extended",
-    script: /\p{Script=Cyrillic}/u,
+    script: /[\p{Script=Cyrillic}\u2116]/u,
     weights: {
       400: geistCyrillicExtendedRegular,
       500: geistCyrillicExtendedMedium,
@@ -247,7 +247,7 @@ export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
   },
   {
     family: "Noto Sans Arabic",
-    script: /\p{Script=Arabic}/u,
+    script: /\p{Script_Extensions=Arabic}/u,
     weights: {
       400: notoArabicRegular,
       500: notoArabicMedium,
@@ -257,7 +257,7 @@ export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
   },
   {
     family: BADGE_EMOJI_FONT_FAMILY,
-    script: /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u,
+    script: /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u20E3]/u,
     weights: { 400: notoEmojiRegular },
   },
 ];

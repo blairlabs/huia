@@ -171,6 +171,7 @@ describe("badge layout", () => {
         ["Zoë Nguyễn", "geist-vietnamese-400"],
         ["Zoë 🎉", "noto-emoji-emoji"],
         ["山田太郎", "noto-sans-sc"],
+        ["ㄅㄆㄇ", "noto-sans-sc"],
         ["محمد", "noto-sans-arabic"],
       ] as const) {
         const added = (yield* fontsLoadedFor(text)).filter((src) => !latin.includes(src));

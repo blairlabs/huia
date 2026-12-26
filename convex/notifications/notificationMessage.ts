@@ -59,8 +59,22 @@ export type NotificationEventSummary = Pick<
   Doc<"events">,
   "name" | "waitlistCount" | "capacity" | "status"
 > &
-  Pick<RegistrationCounts, "registeredCount" | "heldCount"> &
+  Partial<Pick<RegistrationCounts, "registeredCount" | "heldCount">> &
   EventScheduleEdit & { location?: string | null };
+
+const COUNTED_KINDS: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>([
+  "registration.created",
+  "registration.deleted",
+  "registration.imported",
+  "payment.received",
+  "event.full",
+  "event.space_available",
+]);
+
+/** Report whether a kind's message shows Registration counts, so the Event summary for any other kind is built without reading them. */
+export function showsRegistrationCounts(kind: NotificationEventType): boolean {
+  return COUNTED_KINDS.has(kind);
+}
 
 /** Safe domain facts used to build a Notification message without exposing emails, Participant Field answers, or Ticket links. */
 export type NotificationFacts = {
@@ -102,7 +116,11 @@ function eventFields(event: NotificationEventSummary): NotificationMessageField[
 }
 
 function registrationFields(event: NotificationEventSummary): NotificationMessageField[] {
-  return [...eventFields(event), field("Registrations", String(event.registeredCount), true)];
+  const { registeredCount } = event;
+
+  if (registeredCount === undefined) return eventFields(event);
+
+  return [...eventFields(event), field("Registrations", String(registeredCount), true)];
 }
 
 function waitlistFields(event: NotificationEventSummary): NotificationMessageField[] {
@@ -128,11 +146,7 @@ function checkedInFields(
 }
 
 function fullFields(event: NotificationEventSummary): NotificationMessageField[] {
-  return [
-    ...eventFields(event),
-    field("Registrations", String(event.registeredCount), true),
-    field("Capacity", String(event.capacity), true),
-  ];
+  return [...registrationFields(event), field("Capacity", String(event.capacity), true)];
 }
 
 function spaceAvailableFields(event: NotificationEventSummary): NotificationMessageField[] {
@@ -140,7 +154,7 @@ function spaceAvailableFields(event: NotificationEventSummary): NotificationMess
     ...eventFields(event),
     field(
       "Spots left",
-      String(Math.max(0, event.capacity - event.registeredCount - event.heldCount)),
+      String(Math.max(0, event.capacity - (event.registeredCount ?? 0) - (event.heldCount ?? 0))),
       true,
     ),
     field("Capacity", String(event.capacity), true),

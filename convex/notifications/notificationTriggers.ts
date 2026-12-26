@@ -6,8 +6,11 @@ import {
   deliverableNotifications,
   scheduleNotificationEvent,
 } from "@/convex/notifications/notificationDelivery";
-import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
-import { buildNotificationMessage } from "@/convex/notifications/notificationMessage";
+import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
+import {
+  buildNotificationMessage,
+  showsRegistrationCounts,
+} from "@/convex/notifications/notificationMessage";
 import type { NotificationFacts } from "@/convex/notifications/notificationMessage";
 
 type EventDashboardSection = "participants" | "waitlist" | "settings" | "communications";
@@ -39,7 +42,7 @@ export function allowlistSettingsUrl(): string | undefined {
 
 /**
  * Builds a Notification message from Event facts and schedules delivery to every enabled, ready Notification for the organisation, returning the number of scheduled deliveries.
- * The Event's Registration counts are read only when a Notification will be delivered, so most writes don't read the Event's counts row.
+ * The Event's Registration counts are read only when a Notification that shows them will be delivered, so other writes don't conflict with Registrations.
  */
 export async function scheduleEventNotification(
   ctx: MutationCtx,
@@ -54,9 +57,14 @@ export async function scheduleEventNotification(
 ): Promise<number> {
   if ((await deliverableNotifications(ctx, orgId, facts.kind)).length === 0) return 0;
 
+  const counts =
+    event && showsRegistrationCounts(facts.kind)
+      ? await readRegistrationCounts(ctx, event._id)
+      : undefined;
+
   const message = buildNotificationMessage({
     ...facts,
-    event: event ? notificationEventSummary(await withRegistrationCounts(ctx, event)) : undefined,
+    event: event ? notificationEventSummary(event, counts) : undefined,
   });
 
   return await scheduleNotificationEvent(ctx, { orgId, kind: facts.kind, message });

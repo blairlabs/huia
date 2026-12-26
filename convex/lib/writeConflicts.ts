@@ -4,7 +4,7 @@ import { ConvexError } from "convex/values";
 export const WRITE_CONFLICT_MESSAGE =
   "Lots of people are registering right now, so we couldn't finish yours. Try again in a moment.";
 
-/** Longest a submission keeps retrying. No retry starts after this, so a person waits this long plus one attempt at most. */
+/** Longest one `retryWriteConflicts` call keeps retrying: its last pause ends within this, and then one attempt runs. An Allowlist submission makes two calls, so a slow Allowlist check never uses up the Registration's retries. */
 const WRITE_CONFLICT_RETRY_LIMIT_MS = 4_000;
 
 /** Pause before the first retry, before jitter; each later pause doubles. Convex has already retried the mutation a few times by then. */

@@ -18,7 +18,10 @@ import {
   NOTIFICATION_EVENT_KEYS,
 } from "@/shared/notification-events";
 import type { NotificationEventType } from "@/shared/notification-events";
-import { buildNotificationMessage } from "@/convex/notifications/notificationMessage";
+import {
+  buildNotificationMessage,
+  showsRegistrationCounts,
+} from "@/convex/notifications/notificationMessage";
 import type { NotificationEventSummary } from "@/convex/notifications/notificationMessage";
 import { casesHandled } from "@/shared/defects";
 import { formatEventSchedule } from "@/shared/event-schedule";
@@ -359,6 +362,23 @@ function eventSummary(overrides: Partial<NotificationEventSummary> = {}): Notifi
     ...overrides,
   };
 }
+
+function countedMessageFields(kind: NotificationEventType, registeredCount: number) {
+  return buildNotificationMessage({ kind, event: eventSummary({ registeredCount, capacity: 9 }) })
+    .fields;
+}
+
+test("counts are read for exactly the notifications whose message shows them", () => {
+  const showingCounts = NOTIFICATION_EVENT_KEYS.filter(
+    (kind) =>
+      JSON.stringify(countedMessageFields(kind, 1)) !==
+      JSON.stringify(countedMessageFields(kind, 2)),
+  );
+
+  expect(NOTIFICATION_EVENT_KEYS.filter((kind) => showsRegistrationCounts(kind))).toEqual(
+    showingCounts,
+  );
+});
 
 test("reversed Event dates do not stop a notification", () => {
   const start = Date.UTC(2026, 10, 18);

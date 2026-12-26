@@ -98,7 +98,7 @@ export async function readRegistrationCounts(
 }
 
 /**
- * Return each Event with its Registration counts, reading the stored Events by id as `readRegistrationCounts` does.
+ * Return each Event with its Registration counts. `events` must be documents as stored: their own counts are the base the rows are added to, so passing filled-in Events would count twice.
  * Reads the whole `eventRegistrationCounts` table in one range when it holds at most `rowLimit` rows, which is cheaper than one range per Event; otherwise reads per Event.
  */
 export async function withEachRegistrationCounts(
@@ -121,14 +121,10 @@ export async function withEachRegistrationCounts(
     rowsByEvent.set(row.eventId, rows);
   }
 
-  return await Promise.all(
-    events.map(async (event) => {
-      const stored = await ctx.db.get("events", event._id);
-      const counts = summedCounts(storedCounts(stored), rowsByEvent.get(event._id) ?? []);
-
-      return { ...event, ...flooredCounts(counts) };
-    }),
-  );
+  return events.map((event) => ({
+    ...event,
+    ...flooredCounts(summedCounts(storedCounts(event), rowsByEvent.get(event._id) ?? [])),
+  }));
 }
 
 /** Return `event` with its Registration counts read by `readRegistrationCounts`, replacing whatever counts `event` carries. */

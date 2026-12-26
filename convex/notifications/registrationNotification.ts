@@ -3,7 +3,7 @@ import { internalMutation } from "@/convex/_generated/server";
 import { scheduleRegistrationNotifications } from "@/convex/notifications/notificationTriggers";
 
 /**
- * Build and schedule the Registration and Payment Notifications for an unlimited Event with its current counts; every other fact is the one recorded at the Registration.
+ * Build and schedule the Registration and Payment Notifications for an unlimited Event with its current details and counts; the person, amount and time are the ones recorded at the Registration.
  * A Registration on an unlimited Event queues this rather than reading every count row itself, so concurrent Registrations do not conflict on them.
  * Does nothing when the Event is gone.
  */

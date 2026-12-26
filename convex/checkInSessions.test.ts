@@ -7,7 +7,6 @@ import { api, internal } from "@/convex/_generated/api";
 import { buildNotificationMessage } from "@/convex/notifications/notificationMessage";
 import { notificationEventSummary } from "@/convex/notifications/notificationEventSummary";
 import schema from "@/convex/schema";
-import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import {
   insertAdmin,
   insertEvent,
@@ -694,9 +693,7 @@ test("multi-session notifications and audit log include session names while sing
     { field: "Check-in: Evening", before: "checked-in", after: "not-checked-in" },
   ]);
 
-  const summary = notificationEventSummary(
-    await t.run(async (ctx) => await withRegistrationCounts(ctx, event)),
-  );
+  const summary = notificationEventSummary(event);
 
   const singleMessage = buildNotificationMessage({
     kind: "registration.checked_in",

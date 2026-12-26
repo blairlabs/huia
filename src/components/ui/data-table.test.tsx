@@ -1,10 +1,20 @@
 // @vitest-environment happy-dom
-import { act, createContext, use, useEffect, useMemo, useRef } from "react";
+import {
+  act,
+  createContext,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode, RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { useTable } from "@tanstack/react-table";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
-import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { Button } from "@/components/ui/button";
 import { DataTable, dataTableFeatures } from "@/components/ui/data-table";
 import type { DataTableFeatures } from "@/components/ui/data-table";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -60,13 +70,22 @@ let container: HTMLElement;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.useFakeTimers();
   container = document.createElement("div");
   document.body.append(container);
 });
 
 afterEach(() => {
   container.remove();
+  vi.useRealTimers();
 });
+
+/** Runs the stale row check, which waits for a task after the commit that skipped rows. */
+function runStaleRowCheck() {
+  act(() => {
+    vi.runAllTimers();
+  });
+}
 
 function mount(node: ReactNode) {
   const root = createRoot(container);
@@ -74,7 +93,10 @@ function mount(node: ReactNode) {
   act(() => root.render(node));
 
   return {
-    render: (next: ReactNode) => act(() => root.render(next)),
+    render: (next: ReactNode) => {
+      act(() => root.render(next));
+      runStaleRowCheck();
+    },
     unmount: () => act(() => root.unmount()),
   };
 }
@@ -164,6 +186,46 @@ function GreetingTable({ greeting, ...props }: HarnessProps & { greeting: string
     </Greeting>
   );
 }
+
+type MenuProps = { open: boolean; onClose: () => void };
+
+const Menu = createContext<MenuProps>({ open: false, onClose: () => {} });
+
+/** Settles its label a commit after it closes, as a Base UI menu does. */
+function MenuCell() {
+  const { open, onClose } = use(Menu);
+  const [label, setLabel] = useState("open");
+
+  useLayoutEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the late update is what this cell reproduces
+    if (!open) setLabel("closed");
+  }, [open]);
+
+  return <Button onClick={onClose}>{label}</Button>;
+}
+
+const menuColumns: ColumnDef<DataTableFeatures, Person>[] = [{ id: "menu", cell: MenuCell }];
+
+function MenuTable() {
+  const [open, setOpen] = useState(true);
+  const menu = useMemo(() => ({ open, onClose: () => setOpen(false) }), [open]);
+
+  return (
+    <Menu value={menu}>
+      <Harness columns={menuColumns} tick={Number(open)} />
+    </Menu>
+  );
+}
+
+test("the stale row check ignores state a cell sets for itself while the table renders", () => {
+  const table = mount(<MenuTable />);
+
+  act(() => container.querySelector("button")?.click());
+  runStaleRowCheck();
+
+  expect(rowText(0)).toBe("closed");
+  table.unmount();
+});
 
 test("rows whose cells read only row inputs and context stay current without tripping the check", () => {
   const table = mount(<GreetingTable greeting="Hello" columns={pureColumns} />);

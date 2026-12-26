@@ -10,6 +10,8 @@ export type StaleRowTracker = {
   readonly rowRendered: (id: string, element: HTMLTableRowElement | null) => () => void;
   /** Runs after each `DataTable` commit, once the rows' layout effects have run. */
   readonly afterCommit: () => void;
+  /** Cancels a check that has not started, when the table unmounts. */
+  readonly cancel: () => void;
   readonly subscribe: (listener: () => void) => () => void;
   /** Changes when every row must render again. */
   readonly version: () => number;
@@ -35,10 +37,27 @@ function verifySkippedRow(id: string, before: readonly string[], row: HTMLTableR
 
 function createTracker(): StaleRowTracker {
   const rows = new Map<string, HTMLTableRowElement>();
+  const skipped = new Set<string>();
   const rendered = new Set<string>();
   const listeners = new Set<() => void>();
-  let skipped: Map<string, readonly string[]> | null = null;
+  let verifying: Map<string, readonly string[]> | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let version = 0;
+
+  function renderSkippedRows() {
+    verifying = new Map();
+
+    for (const id of skipped) {
+      const row = rows.get(id);
+
+      if (row) verifying.set(id, cellMarkup(row));
+    }
+
+    skipped.clear();
+    version += 1;
+
+    for (const listener of listeners) listener();
+  }
 
   return {
     rowRendered: (id, element) => {
@@ -50,29 +69,28 @@ function createTracker(): StaleRowTracker {
       };
     },
     afterCommit: () => {
-      const verifying = skipped;
+      const before = verifying;
 
-      skipped = null;
+      verifying = null;
 
-      if (verifying) {
-        for (const [id, before] of verifying) {
-          const row = rows.get(id);
-
-          if (row) verifySkippedRow(id, before, row);
-        }
-      } else {
-        const unrendered = [...rows].filter(([id]) => !rendered.has(id));
-
-        if (unrendered.length > 0) {
-          skipped = new Map(unrendered.map(([id, row]) => [id, cellMarkup(row)]));
-          version += 1;
-
-          for (const listener of listeners) listener();
-        }
+      for (const id of rows.keys()) {
+        if (rendered.has(id)) skipped.delete(id);
+        else skipped.add(id);
       }
 
       rendered.clear();
+
+      for (const [id, markup] of before ?? []) {
+        const row = rows.get(id);
+
+        if (row) verifySkippedRow(id, markup, row);
+      }
+
+      clearTimeout(timer);
+
+      if (skipped.size > 0) timer = setTimeout(renderSkippedRows);
     },
+    cancel: () => clearTimeout(timer),
     subscribe: (listener) => {
       listeners.add(listener);
 
@@ -85,11 +103,11 @@ function createTracker(): StaleRowTracker {
 }
 
 /**
- * Proves in development that `DataTable`'s row skipping never shows a stale cell. After a commit that skipped rows, it
- * snapshots their cells' markup, re-renders every row once (`token` changes, which no row skips), and throws if a
- * skipped row's markup changed: one of its cells read something that is not a row input, such as a ref, module state
- * or `table.options`. Context updates reach skipped rows before the snapshot, so they never trip it. When not `enabled`,
- * as in production, it does nothing and `token` stays 0.
+ * Proves in development that `DataTable`'s row skipping never shows a stale cell. In a task after a commit that skipped
+ * rows, it snapshots their cells' markup, re-renders every row once (`token` changes, which no row skips), and throws if
+ * a skipped row's markup changed: one of its cells read something that is not a row input, such as a ref, module state
+ * or `table.options`. Context updates, and state a cell sets for itself such as a closing menu, reach skipped rows before
+ * the snapshot, so they never trip it. When not `enabled`, as in production, it does nothing and `token` stays 0.
  *
  * @throws {Error} A defect, from the layout effect, when rendering a skipped row again changes its markup.
  */
@@ -100,6 +118,8 @@ export function useStaleRowCheck({ enabled }: { enabled: boolean }): StaleRowChe
   useLayoutEffect(() => {
     if (enabled) tracker.afterCommit();
   });
+
+  useLayoutEffect(() => tracker.cancel, [tracker]);
 
   return { tracker, token };
 }

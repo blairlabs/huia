@@ -59,6 +59,7 @@ import {
   registerVerified,
   joinWaitlistVerified,
   prepareVerified,
+  eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
@@ -802,7 +803,7 @@ test("completing a checkout moves its Seat hold to a registration without a capa
   await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId });
   await t.finishAllScheduledFunctions(() => {});
 
-  const confirmed = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const confirmed = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
 
   expect(confirmed).toMatchObject({ registeredCount: 1, heldCount: 0 });
   expect(embedTitles(requests)).toEqual(["New registration"]);

@@ -1,6 +1,7 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { freeSeats } from "@/shared/seats";
+import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { applyCheckoutEventById } from "@/convex/checkouts/transitions";
 
 /** Maximum concurrent pending Checkouts for one email address on an Event that allows multiple Registrations per email. */
@@ -33,7 +34,8 @@ export async function reclaimLapsedHolds(
 }
 
 /**
- * Checks whether `seats` (default `1`) can fit in the Event's Capacity, reclaiming lapsed Seat holds if needed.
+ * Checks whether `seats` (default `1`) can fit in the Event's Capacity, reading its `eventRegistrationCounts` row and reclaiming lapsed Seat holds if needed.
+ * The read puts the row in the caller's read set, so a concurrent Registration or Seat hold on the Event makes Convex retry the caller, and seats are never oversold.
  * Returns the Event document when they fit (always for unlimited Capacity), or `null` when they do not or the Event is missing.
  */
 export async function reserveSeats(
@@ -46,11 +48,13 @@ export async function reserveSeats(
 
   const releasedHolds = options.releasedHolds ?? 0;
 
-  if (freeSeats(event) + releasedHolds >= seats) return event;
+  if (freeSeats(await withRegistrationCounts(ctx, event)) + releasedHolds >= seats) return event;
 
   const fresh = await reclaimLapsedHolds(ctx, event._id);
 
   if (!fresh) return null;
 
-  return freeSeats(fresh) + releasedHolds >= seats ? fresh : null;
+  return freeSeats(await withRegistrationCounts(ctx, fresh)) + releasedHolds >= seats
+    ? fresh
+    : null;
 }

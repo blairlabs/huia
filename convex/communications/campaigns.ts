@@ -1,4 +1,5 @@
 import { countRegistrations } from "@/shared/seats";
+import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { ConvexError, v } from "convex/values";
 import * as Match from "effect/Match";
 import * as Result from "effect/Result";
@@ -229,7 +230,7 @@ export const composeData = memberQuery({
 
     return {
       variables: availableVariables(fields),
-      recipientCount: countRegistrations(event),
+      recipientCount: countRegistrations(await readRegistrationCounts(ctx, event._id)),
       canSend: isPublicEventStatus(event.status),
     };
   },

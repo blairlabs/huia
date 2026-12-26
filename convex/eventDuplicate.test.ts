@@ -11,7 +11,7 @@ import {
   insertExpiredCheckout,
   insertOrganization,
   insertRegistration,
-  eventCheckInCounts,
+  eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
@@ -232,7 +232,7 @@ test("duplicating an event copies its reusable setup into a fresh draft", async 
     name: "  Autumn Meetup Copy  ",
   });
 
-  const duplicated = await t.run(async (ctx) => await ctx.db.get("events", duplicatedEventId));
+  const duplicated = await t.run(async (ctx) => await eventWithCounts(ctx, duplicatedEventId));
 
   if (!duplicated) throw new Error("Expected the duplicated event to exist");
 
@@ -243,10 +243,14 @@ test("duplicating an event copies its reusable setup into a fresh draft", async 
   expect(duplicated.previewToken).toBeTruthy();
   expect(duplicated.registeredCount).toBe(0);
   expect(duplicated.releasedRegistrationCount ?? 0).toBe(0);
-  expect(duplicated.checkedInCount).toBeUndefined();
-  expect(
-    (await t.run(async (ctx) => await eventCheckInCounts(ctx, duplicatedEventId))).checkedInCount,
-  ).toBe(0);
+  expect(duplicated.checkedInCount).toBe(0);
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("events", duplicatedEventId));
+
+  expect(stored?.registeredCount).toBeUndefined();
+  expect(stored?.heldCount).toBeUndefined();
+  expect(stored?.checkedInCount).toBeUndefined();
+  expect(stored?.releasedRegistrationCount).toBeUndefined();
   expect(duplicated.waitlistCount).toBe(0);
   expect(duplicated.heldCount).toBe(0);
   expect(duplicated.updatedAt).toBeGreaterThanOrEqual(seeded.event.updatedAt);
@@ -373,7 +377,7 @@ test("deleting a duplicate keeps the original event's banner and sponsor logos",
 
   await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: duplicatedEventId });
 
-  const original = await t.run(async (ctx) => await ctx.db.get("events", seeded.event._id));
+  const original = await t.run(async (ctx) => await eventWithCounts(ctx, seeded.event._id));
 
   expect(original?.bannerStorageId).toBe(seeded.bannerStorageId);
   expect((await eventChildren(t, duplicatedEventId)).template).toBeNull();

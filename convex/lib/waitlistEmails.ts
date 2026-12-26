@@ -6,6 +6,8 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { isOpenStatus, isWaitlistStatus } from "@/shared/event-status";
 import { isEventFull } from "@/shared/seats";
 import { WAITLIST_EMAIL_COUNT_LIMIT } from "@/shared/limits";
+import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
+import type { RegistrationCounts } from "@/convex/lib/registrationCounts";
 
 /** Convex validator for why a Waitlist notification batch was triggered (`registration-opened` or `spot-opened`). */
 export const waitlistEmailReason = v.union(
@@ -16,10 +18,8 @@ export const waitlistEmailReason = v.union(
 /** Reason a Waitlist notification batch was queued, inferred from `waitlistEmailReason`. */
 export type WaitlistEmailReason = Infer<typeof waitlistEmailReason>;
 
-type WaitlistEvent = Pick<
-  Doc<"events">,
-  "status" | "capacity" | "registeredCount" | "heldCount" | "deletingAt"
->;
+type WaitlistEvent = Pick<Doc<"events">, "status" | "capacity" | "deletingAt"> &
+  Pick<RegistrationCounts, "registeredCount" | "heldCount">;
 
 /** Report whether an Event currently accepts new Waitlist Entries (Waitlist status, or Open and Full). */
 export function canJoinWaitlist(event: WaitlistEvent): boolean {
@@ -37,7 +37,9 @@ export async function queueWaitlistEmails(
   event: Doc<"events">,
   reason: WaitlistEmailReason,
 ): Promise<void> {
-  if (event.waitlistCount === 0 || !canEmailWaitlist(event)) return;
+  if (event.waitlistCount === 0 || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) {
+    return;
+  }
 
   await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
     eventId: event._id,
@@ -51,7 +53,9 @@ export async function countWaitlistEmailsToQueue(
   event: Doc<"events">,
   countLimit = WAITLIST_EMAIL_COUNT_LIMIT,
 ): Promise<number> {
-  if (event.waitlistCount === 0 || !canEmailWaitlist(event)) return 0;
+  if (event.waitlistCount === 0 || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) {
+    return 0;
+  }
 
   const pending = await ctx.db
     .query("waitlistEntries")

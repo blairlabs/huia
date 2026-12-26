@@ -16,11 +16,11 @@ import { formatEventDates } from "@/lib/format";
 import { isEventFull } from "@/shared/seats";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
 import { cn } from "@/lib/utils";
-import type { Doc } from "@/convex/_generated/dataModel";
+import type { EventWithRegistrationCounts } from "@/convex/lib/registrationCounts";
 
 /** Event fields read by EventsTable to render dates, Capacity, counts, and status. */
 export type EventsTableEvent = Pick<
-  Doc<"events">,
+  EventWithRegistrationCounts,
   | "_id"
   | "name"
   | "status"

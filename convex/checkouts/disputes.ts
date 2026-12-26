@@ -1,3 +1,4 @@
+import { addRegistrationCounts, readIsEventFull } from "@/convex/lib/registrationCounts";
 import { paginationOptsValidator } from "convex/server";
 import { paginator } from "convex-helpers/server/pagination";
 import { zodToConvex } from "convex-helpers/server/zod4";
@@ -20,7 +21,6 @@ import { CURRENCY_CODE } from "@/shared/money";
 import { sortOrderSchema } from "@/shared/table-page";
 import { zonedWallClockToInstant } from "@/shared/time-zone";
 import { earliestTicketCheckInAt } from "@/shared/check-in-sessions";
-import { isEventFull } from "@/shared/seats";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -126,18 +126,13 @@ async function changeTicketValidity(
     if (registration && registration.capacityReleasedAt === undefined) {
       await ctx.db.patch("registrations", registration._id, { capacityReleasedAt: now });
 
-      const updated = {
-        ...event,
-        registeredCount: Math.max(0, event.registeredCount - 1),
-        updatedAt: now,
-      };
+      const wasFull = await readIsEventFull(ctx, event);
 
-      await ctx.db.patch("events", event._id, {
-        releasedRegistrationCount: (event.releasedRegistrationCount ?? 0) + 1,
-        registeredCount: updated.registeredCount,
-        updatedAt: now,
+      await addRegistrationCounts(ctx, event._id, {
+        registeredCount: -1,
+        releasedRegistrationCount: 1,
       });
-      await notifyCapacityChange(ctx, updated, isEventFull(event));
+      await notifyCapacityChange(ctx, event, wasFull);
     }
   }
 

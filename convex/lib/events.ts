@@ -88,21 +88,3 @@ export async function requireEventWithMembership(
 
   return event;
 }
-
-/** Computes clamped Event registration counters after bulk deletions. Check-in counts live in `eventCheckInCounts`; see `countCheckIns`. */
-export function eventCountsAfterDeletes(
-  event: Doc<"events">,
-  deleted: {
-    registrations: number;
-    releasedRegistrations?: number;
-  },
-) {
-  return {
-    registeredCount: Math.max(0, event.registeredCount - deleted.registrations),
-    releasedRegistrationCount: Math.max(
-      0,
-      (event.releasedRegistrationCount ?? 0) - (deleted.releasedRegistrations ?? 0),
-    ),
-    updatedAt: Date.now(),
-  };
-}

@@ -1,10 +1,11 @@
 import { Suspense, createContext, lazy, use, useEffect, useState } from "react";
 import type { ComponentProps, ComponentType } from "react";
-import { CatchBoundary } from "@tanstack/react-router";
+import { CatchBoundary, useHydrated } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { KeepServerHtml } from "@/features/public-event/keep-server-html";
 import {
   FormDownloadError,
   registrationFormLoader,
@@ -120,7 +121,26 @@ export function LazyRegistrationForm({
   return <LazyForm loader={registrationFormLoader} formProps={props} onShown={onShown} />;
 }
 
-/** The Waitlist form. The server renders it with the page, and it responds once its code has downloaded. */
+/**
+ * The Waitlist form, which the server renders with the page. The server's form stays on screen until
+ * its code has downloaded. A Suspense boundary alone would replace it with the spinner, because the
+ * signed-in state above it changes just after the page hydrates.
+ */
 export function LazyWaitlistForm(props: ComponentProps<typeof LoadedWaitlistForm>) {
-  return <LazyForm loader={waitlistFormLoader} formProps={props} />;
+  const hydrated = useHydrated();
+  const [keepServerForm, setKeepServerForm] = useState(!import.meta.env.SSR && !hydrated);
+
+  useEffect(() => {
+    const showForm = () => setKeepServerForm(false);
+
+    waitlistFormLoader.load().then(showForm, showForm);
+  }, []);
+
+  if (keepServerForm) return <KeepServerHtml />;
+
+  return (
+    <div>
+      <LazyForm loader={waitlistFormLoader} formProps={props} />
+    </div>
+  );
 }

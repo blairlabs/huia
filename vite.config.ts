@@ -746,6 +746,13 @@ const config = defineConfig({
         },
       },
       {
+        /** Passes a constant empty string, so React leaves the server's HTML alone. */
+        files: ["src/features/public-event/keep-server-html.tsx"],
+        rules: {
+          "react/no-danger": "off",
+        },
+      },
+      {
         files: ["src/features/registration/registration-success-page.tsx"],
         rules: {
           "react-you-might-not-need-an-effect/no-event-handler": "off",

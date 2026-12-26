@@ -85,13 +85,15 @@ function createTracker(): StaleRowTracker {
 }
 
 /**
- * Development-only proof that `DataTable`'s row skipping never shows a stale cell. After a commit that skipped rows, it
+ * Proves in development that `DataTable`'s row skipping never shows a stale cell. After a commit that skipped rows, it
  * snapshots their cells' markup, re-renders every row once (`token` changes, which no row skips), and throws if a
  * skipped row's markup changed: one of its cells read something that is not a row input, such as a ref, module state
- * or `table.options`. Context updates reach skipped rows before the snapshot, so they never trip it. In production it
- * does nothing and `token` stays 0.
+ * or `table.options`. Context updates reach skipped rows before the snapshot, so they never trip it. When not `enabled`,
+ * as in production, it does nothing and `token` stays 0.
+ *
+ * @throws {Error} A defect, from the layout effect, when rendering a skipped row again changes its markup.
  */
-export function useStaleRowCheck(enabled: boolean): StaleRowCheck {
+export function useStaleRowCheck({ enabled }: { enabled: boolean }): StaleRowCheck {
   const [tracker] = useState(createTracker);
   const token = useSyncExternalStore(tracker.subscribe, tracker.version, tracker.version);
 

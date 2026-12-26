@@ -30,7 +30,7 @@ export function tableStateKey(table: {
 }
 
 /**
- * True when a body row would render the same cells as before, so `DataTable` can skip it. Callers get the skip by
+ * Returns whether a body row would render the same cells as before, so `DataTable` can skip it. Callers get the skip by
  * keeping `columns` and row objects referentially stable (`useMemo`, TanStack Query's structural sharing); a new
  * column definition or row object re-renders the row.
  */

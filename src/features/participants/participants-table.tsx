@@ -324,7 +324,7 @@ function buildCheckInColumns(
   });
 }
 
-/** True when two session lists give the same check-in columns: their counts change on every check-in, the columns don't. */
+/** Returns whether two session lists give the same check-in columns: their counts change on every check-in, the columns don't. */
 function sameCheckInColumns(
   earlier: readonly CheckInSession[],
   next: readonly CheckInSession[],

@@ -8,7 +8,7 @@ const FINISHED_SEARCH_GC_TIME = 30_000;
 /**
  * Builds query options for the check-in screen's participant search; an empty term reads nothing.
  *
- * Each search is a live Convex subscription that every check-in can re-run, and a check-in desk makes
+ * Each search is a live Convex subscription that every new registration re-runs, and a check-in desk makes
  * hundreds of them, so a finished one is dropped sooner than TanStack Query's default five minutes.
  */
 export function checkInSearchQuery(eventId: Id<"events">, term: string) {

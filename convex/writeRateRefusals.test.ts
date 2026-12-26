@@ -153,7 +153,9 @@ test("someone registering while Convex refuses writes gets one registration, tic
     value: { kind: "registered" },
   });
 
-  await settle(t.finishAllScheduledFunctions(vi.runOnlyPendingTimers));
+  expect(await settle(t.finishAllScheduledFunctions(vi.runOnlyPendingTimers))).toMatchObject({
+    status: "fulfilled",
+  });
 
   expect(await stored()).toEqual({ registrations: 1, tickets: 1, registeredCount: 1 });
   expect(fetchMock).toHaveBeenCalledOnce();

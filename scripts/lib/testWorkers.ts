@@ -3,7 +3,7 @@
 const LOCAL_TEST_WORKERS = "50%";
 
 /**
- * Pick Vitest's `maxWorkers`: Vitest's own default in CI (`CI` set to anything but `false`), else half the cores. `VITEST_MAX_WORKERS` (a count) and a `--maxWorkers` flag still override it.
+ * Pick Vitest's `maxWorkers`: Vitest's own default in CI (`CI` set to anything but `false`), else half the cores. A `--maxWorkers` flag or `VITEST_MAX_WORKERS` (a count) overrides it. Vitest applies `VITEST_MAX_WORKERS` last, so while it is set it also beats `--maxWorkers` and `--no-file-parallelism`: unset it to run serially.
  */
 export function testMaxWorkers(env: NodeJS.ProcessEnv): string | undefined {
   const isCI = Boolean(env.CI) && env.CI !== "false";

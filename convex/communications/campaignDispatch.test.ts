@@ -1430,6 +1430,28 @@ test("handing off a batch again sends no email twice and counts none twice", asy
   expect(await readCampaign(t, campaignId)).toMatchObject({ dispatchedCount: 3 });
 });
 
+test("a batch that was sending during the deploy still hands off its emails one at a time", async () => {
+  useDevOutbox();
+  const { t, campaignId } = await setUpCampaign(2);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const [first, second] = renderedEmails(await deliveriesFor(t, campaignId));
+
+  if (!first || !second) throw new Error("Expected two rendered emails");
+
+  const { enqueueDelivery } = internal.communications.campaignDispatch;
+
+  expect(await t.mutation(enqueueDelivery, first)).toEqual({ kind: "done" });
+  expect(await t.mutation(enqueueDelivery, first)).toEqual({ kind: "done" });
+  expect(await t.mutation(enqueueDelivery, { ...second, toAddress: "old@example.com" })).toEqual({
+    kind: "stale",
+  });
+
+  expect(await outboxRecipients(t)).toEqual([first.toAddress]);
+  expect(await readCampaign(t, campaignId)).toMatchObject({ dispatchedCount: 1 });
+});
+
 test("webhooks for emails already handed off do not conflict with handing off the rest", async () => {
   useDevOutbox();
   const { t, campaignId } = await setUpCampaign(4);

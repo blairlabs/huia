@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
+import { itemAt } from "../shared/item-at-test-helper.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PACKAGES = ["effect", "@effect"] as const;
@@ -296,6 +297,51 @@ describe.concurrent("check:changed", () => {
 
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
+  });
+
+  it("a changed module runs only the tests related to it", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    repo.write("shared/json.ts", `${readFileSync(path.join(ROOT, "shared/json.ts"), "utf8")}\n`);
+
+    const result = await repo.run();
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(result.stdout).toContain("> test (tests related to 1 changed files)  pass");
+    expect(repo.logged()).toContain(
+      "--silent exec vp test related --run --passWithNoTests shared/json.ts",
+    );
+  });
+
+  it("a changed script also runs every script test, since they start scripts as processes", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    const budget = path.join(ROOT, "scripts/lib/stepBudget.ts");
+    repo.write("scripts/lib/stepBudget.ts", `${readFileSync(budget, "utf8")}\n`);
+
+    expect(await repo.run()).toMatchObject({ status: 0, stderr: "" });
+
+    const testRun = itemAt(
+      repo.logged().filter((line) => line.includes(" vp test ")),
+      0,
+    );
+
+    expect(testRun).toMatch(/^--silent exec vp test related --run --passWithNoTests /u);
+    expect(testRun.split(" ")).toEqual(
+      expect.arrayContaining([
+        "scripts/lib/stepBudget.ts",
+        "scripts/lib/stepBudget.test.ts",
+        "scripts/check-changed.test.ts",
+      ]),
+    );
+  });
+
+  it("a deleted file runs every test", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    rmSync(path.join(repo.root, "scripts/bench-qr-decoder.test.ts"));
+
+    const result = await repo.run();
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(repo.logged()).toContain("--silent exec vp test run");
   });
 
   it("a ref with no merge base says how to continue", async () => {

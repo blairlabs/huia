@@ -23,6 +23,10 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const CODE = /\.[cm]?[jt]sx?$/u;
 const FORMATTABLE = /\.[cm]?[jt]sx?$|\.jsonc?$|\.css$|\.md$|\.html$|\.ya?ml$/u;
 const DOCS = /(?:^|\/)(?:docs|\.agents|\.claude\/skills)\/|\.md$/u;
+const TEST_FILE = /\.test\.tsx?$/u;
+
+/** Tests here start the scripts they cover as child processes, so no import connects a changed script to them. */
+const SCRIPT_TESTS = /^(?:scripts|tools)\//u;
 
 const CONFIG =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json|doctor\.config\.jsonc)$/u;
@@ -362,6 +366,52 @@ const writeReactDoctorFiles = Effect.fn("writeReactDoctorFiles")(function* (
   );
 });
 
+/**
+ * Choose the test step. Every test runs when `runAll` is set: config can change any test, a deleted file can break a test no longer connected to it, and a new Convex module reaches tests through `import.meta.glob`. Otherwise only the tests that import a changed file run, with each changed file's sibling test and, when a script changed, every script test.
+ *
+ * @returns The step, or `CheckInputError` when git cannot list the script tests.
+ */
+const planTests = Effect.fn("planTests")(function* ({
+  present,
+  runAll,
+}: {
+  present: ReadonlyArray<string>;
+  runAll: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+
+  if (runAll) {
+    const step: Step = {
+      name: "test (all files; config changed, a file was deleted or a Convex module was added)",
+      args: ["vp", "test", "run"],
+    };
+
+    return step;
+  }
+
+  const code = present.filter((file) => CODE.test(file));
+
+  const siblings = yield* Effect.filter(
+    code
+      .filter((file) => !TEST_FILE.test(file))
+      .flatMap((file) => [".test.ts", ".test.tsx"].map((suffix) => file.replace(CODE, suffix))),
+    (file) => fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false)),
+  );
+
+  const scriptTests = code.some((file) => SCRIPT_TESTS.test(file))
+    ? (yield* gitLines("ls-files", "--", "scripts", "tools")).filter((file) => TEST_FILE.test(file))
+    : [];
+
+  const files = [...new Set([...code, ...siblings, ...scriptTests])].toSorted();
+
+  const step: Step = {
+    name: `test (tests related to ${code.length} changed files)`,
+    args: ["vp", "test", "related", "--run", "--passWithNoTests", ...files],
+  };
+
+  return step;
+});
+
 type CheckPlan = {
   header: string;
   base: string;
@@ -575,9 +625,10 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   const configChanged = files.some((file) => CONFIG.test(file));
   const docsOnly = files.every((file) => DOCS.test(file));
 
+  const deleted = statuses.some((line) => line.startsWith("D\t"));
+
   const addedOrDeleted =
-    untracked.length > 0 ||
-    statuses.some((line) => line.startsWith("A\t") || line.startsWith("D\t"));
+    untracked.length > 0 || deleted || statuses.some((line) => line.startsWith("A\t"));
 
   const steps: Step[] = [];
   const skipped: string[] = [];
@@ -611,10 +662,10 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
             "--report-unused-disable-directives-severity=error",
           ],
         },
-        {
-          name: "test (all files; a subset is not faster at this size)",
-          args: ["vp", "test", "run"],
-        },
+        yield* planTests({
+          present,
+          runAll: configChanged || deleted || convexFileAddedOrDeleted,
+        }),
         { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
       );
 

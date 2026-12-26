@@ -5,7 +5,9 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -178,6 +180,20 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
         },
       });
       expect(existsSync(path.join(root, notes))).toBe(true);
+    }),
+  );
+
+  it.effect("vendored files linked from the main checkout are never replaced", () =>
+    Effect.gen(function* () {
+      const shared = path.join(directory, "main-checkout-repos");
+      renameSync(path.join(root, ".repos"), shared);
+      symlinkSync(shared, path.join(root, ".repos"));
+
+      expect(yield* sync({ dryRun: false })).toMatchObject({
+        failure: { operation: "ensureOwnTarget", reason: "LinkedTarget", prefix: ".repos/effect" },
+      });
+      expect(readFileSync(path.join(shared, "effect/LLMS.md"), "utf8")).toBe("old docs\n");
+      expect(readdirSync(shared)).toEqual(["effect"]);
     }),
   );
 

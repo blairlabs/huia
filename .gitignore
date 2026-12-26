@@ -27,6 +27,9 @@ todos.json
 
 # agents
 .plans
+# a linked worktree's .repos symlink to the main checkout's copy, but not a real .repos
+/.repos
+!/.repos/
 
 # static landing page build output
 site/.astro

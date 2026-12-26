@@ -38,6 +38,13 @@ class SyncRepoDirtyError extends Data.TaggedError("SyncRepoDirtyError")<{
   readonly message: string;
 }> {}
 
+class SyncRepoLinkedError extends Data.TaggedError("SyncRepoLinkedError")<{
+  readonly operation: "ensureOwnTarget";
+  readonly reason: "LinkedTarget";
+  readonly prefix: string;
+  readonly message: string;
+}> {}
+
 class SyncRepoGitError extends Data.TaggedError("SyncRepoGitError")<{
   readonly operation: "runGit" | "verifyStagedTree";
   readonly reason: "MissingExecutable" | "CommandFailed" | "TreeMismatch";
@@ -49,7 +56,7 @@ class SyncRepoGitError extends Data.TaggedError("SyncRepoGitError")<{
 }> {}
 
 class SyncRepoFileSystemError extends Data.TaggedError("SyncRepoFileSystemError")<{
-  readonly operation: "createTempDir" | "replaceVendoredFiles" | "cleanupTempDir";
+  readonly operation: "inspectTarget" | "createTempDir" | "replaceVendoredFiles" | "cleanupTempDir";
   readonly reason: "FileSystemFailed";
   readonly prefix: string;
   readonly message: string;
@@ -276,7 +283,7 @@ function vendorSnapshot(root: string, repo: ReferenceRepo, cloneArgs: readonly s
 /**
  * Clone, stage, verify, and commit the snapshot of `repo` in the repository at `root`. With `dryRun` it only prints what it would do.
  *
- * @returns Nothing on success or dry run, `SyncRepoDirtyError` when the vendored files have local changes, `SyncRepoGitError` when git fails or the staged tree differs from upstream, or `SyncRepoFileSystemError` when the files cannot be replaced.
+ * @returns Nothing on success or dry run, `SyncRepoDirtyError` when the vendored files have local changes, `SyncRepoLinkedError` when `.repos` links to another checkout's copy, `SyncRepoGitError` when git fails or the staged tree differs from upstream, or `SyncRepoFileSystemError` when the files cannot be replaced.
  */
 const syncRepo = Effect.fn("syncRepo")(function* (
   root: string,
@@ -301,6 +308,24 @@ const syncRepo = Effect.fn("syncRepo")(function* (
     );
 
     return;
+  }
+
+  const fs = yield* FileSystem.FileSystem;
+  const reposDir = path.dirname(path.join(root, prefix));
+
+  const reposType = yield* fs.lstat(reposDir).pipe(
+    Effect.map((info) => info.type),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("Missing" as const)),
+    Effect.catchTag("PlatformError", fileSystemFailure("inspectTarget", prefix)),
+  );
+
+  if (reposType === "SymbolicLink") {
+    return yield* new SyncRepoLinkedError({
+      operation: "ensureOwnTarget",
+      reason: "LinkedTarget",
+      prefix,
+      message: `Refusing to replace ${prefix} because .repos links to the main checkout's copy, which setup-worktree.sh shares with linked worktrees. Run \`pnpm sync:repos\` in the main checkout, or run \`rm .repos && git sparse-checkout disable\` here and retry.`,
+    });
   }
 
   const localChanges = yield* runGit(repo, root, [
@@ -361,7 +386,7 @@ const syncRepo = Effect.fn("syncRepo")(function* (
 /**
  * Vendors each reference repository under `.repos` in the repository at `root`, one commit each. With `dryRun` it only prints what it would do.
  *
- * @returns Nothing on success or dry run, `SyncRepoInputError` when an installed version cannot be read, or the first repository's `SyncRepoDirtyError`, `SyncRepoGitError` or `SyncRepoFileSystemError`, which leaves the later ones as they were.
+ * @returns Nothing on success or dry run, `SyncRepoInputError` when an installed version cannot be read, or the first repository's `SyncRepoDirtyError`, `SyncRepoLinkedError`, `SyncRepoGitError` or `SyncRepoFileSystemError`, which leaves the later ones as they were.
  */
 export const syncRepos = Effect.fn("syncRepos")(function* (
   root: string,
@@ -394,6 +419,7 @@ if (import.meta.main) {
       Effect.catchTags({
         SyncRepoInputError: exitWith(1),
         SyncRepoDirtyError: exitWith(1),
+        SyncRepoLinkedError: exitWith(1),
         SyncRepoGitError: exitWith(1),
         SyncRepoFileSystemError: exitWith(1),
       }),

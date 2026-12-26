@@ -1,0 +1,8 @@
+base register slow3g_cpu6 hint=none WAIT=0 {"hydrated":12341,"formReady":12364,"KB":486}
+base waitlist slow3g_cpu6 hint=none WAIT=0 {"hydrated":12422,"formReady":12553,"KB":485}
+B2 register slow3g_cpu6 hint=none WAIT=0 {"hydrated":12702,"formReady":12847,"KB":488}
+B2 waitlist slow3g_cpu6 hint=none WAIT=0 {"hydrated":9567,"formReady":12993,"KB":482}
+base register slow3g_cpu6 hint=none WAIT=0 {"hydrated":12433,"formReady":12555,"KB":486}
+base waitlist slow3g_cpu6 hint=none WAIT=0 {"hydrated":12489,"formReady":12800,"KB":485}
+B2 register slow3g_cpu6 hint=none WAIT=0 {"hydrated":12683,"formReady":12947,"KB":488}
+B2 waitlist slow3g_cpu6 hint=none WAIT=0 {"hydrated":9618,"formReady":13097,"KB":482}

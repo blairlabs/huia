@@ -96,7 +96,9 @@ function PublicEventView({
   function focusFirstFormField(): boolean {
     const field = formRef.current?.querySelector("input");
 
-    (field ?? formRef.current?.querySelector("button"))?.focus({ preventScroll: true });
+    (field ?? formRef.current?.querySelector<HTMLElement>("[role=alert] button"))?.focus({
+      preventScroll: true,
+    });
 
     return field !== undefined && field !== null;
   }

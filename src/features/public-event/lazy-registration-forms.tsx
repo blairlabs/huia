@@ -8,13 +8,16 @@ import {
   useMemo,
   useState,
 } from "react";
-import type { ComponentProps, ComponentType, MouseEventHandler } from "react";
-import { CatchBoundary, useHydrated } from "@tanstack/react-router";
+import type { ComponentProps, ComponentType, MouseEventHandler, ReactNode } from "react";
+import { CatchBoundary, ClientOnly } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
+import { ArrowLeftIcon } from "lucide-react";
+import { Row, Stack } from "@/components/layout";
+import { Text } from "@/components/text";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { KeepServerHtml } from "@/features/public-event/keep-server-html";
 import {
   FormDownloadError,
   registrationFormLoader,
@@ -24,11 +27,72 @@ import type { FormLoader } from "@/features/public-event/registration-form-loade
 import type { RegistrationForm as LoadedRegistrationForm } from "@/features/registration/registration-form";
 import type { WaitlistForm as LoadedWaitlistForm } from "@/features/public-event/waitlist-form";
 
-function FormDownloading() {
+/** Renders the shape of a form while its code downloads, with a Back button where the form has one. */
+function FormOutline({
+  heading,
+  onBack,
+}: {
+  heading: string;
+  onBack?: MouseEventHandler<HTMLButtonElement>;
+}) {
   return (
-    <div className="flex min-h-48 items-center justify-center">
-      <Spinner className="size-5 text-muted-foreground" />
-    </div>
+    <Stack gap={onBack ? 6 : 4}>
+      <Row>
+        {onBack ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="-ms-2"
+            aria-label="Back"
+            onClick={onBack}
+          >
+            <ArrowLeftIcon />
+          </Button>
+        ) : null}
+        <Text variant="subheading" as="h2" className="me-auto">
+          {heading}
+        </Text>
+        <Spinner aria-label="Loading the form" className="size-4 text-muted-foreground" />
+      </Row>
+      <Stack gap={4}>
+        <FieldOutline />
+        <FieldOutline />
+      </Stack>
+      <Stack gap={onBack ? 3 : 4}>
+        <SlowDownloadHint />
+        <Skeleton className="h-10 rounded-lg sm:h-9" />
+      </Stack>
+    </Stack>
+  );
+}
+
+const SLOW_DOWNLOAD_MS = 5000;
+
+/** Says that a download is taking long, in space the outline already reserves for the spam check. */
+function SlowDownloadHint() {
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_DOWNLOAD_MS);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <output className="block h-[70px] content-center text-sm text-muted-foreground">
+      {slow
+        ? "The form is taking a while to load. Check your connection, or reload the page."
+        : null}
+    </output>
+  );
+}
+
+function FieldOutline() {
+  return (
+    <Stack gap={2}>
+      <Skeleton className="h-4.5 w-20 sm:h-4" />
+      <Skeleton className="h-9 rounded-lg sm:h-8" />
+    </Stack>
   );
 }
 
@@ -94,20 +158,20 @@ function lazyComponent<P extends object>(loader: FormLoader<P>) {
 }
 
 /**
- * Renders the loader's form, with a spinner while it downloads and an error with a retry button
+ * Renders the loader's form, with its outline while it downloads and an error with a retry button
  * if the download fails. A form that has already downloaded renders without suspending.
  */
 function LazyForm<P extends object>({
   loader,
   formProps,
-  earlierFailures = 0,
+  outline,
   onShown,
   onBack,
 }: {
   loader: FormLoader<P>;
   formProps: P;
-  /** Downloads of this form that failed before it rendered here. */
-  earlierFailures?: number;
+  /** Shown while the form downloads. */
+  outline: ReactNode;
   onShown?: () => void;
   onBack?: MouseEventHandler<HTMLButtonElement>;
 }) {
@@ -115,7 +179,7 @@ function LazyForm<P extends object>({
     () => loader.loaded() ?? lazyComponent(loader),
   );
 
-  const [failedDownloads, setFailedDownloads] = useState(earlierFailures);
+  const [failedDownloads, setFailedDownloads] = useState(0);
 
   const downloadState = useMemo(
     () => ({ failedDownloads, onShown, onBack }),
@@ -134,7 +198,7 @@ function LazyForm<P extends object>({
         }}
         errorComponent={FormDownloadFailed}
       >
-        <Suspense fallback={<FormDownloading />}>
+        <Suspense fallback={outline}>
           <Component {...formProps} />
           {onShown ? <OnShown onShown={onShown} /> : null}
         </Suspense>
@@ -155,6 +219,7 @@ export function LazyRegistrationForm({
     <LazyForm
       loader={registrationFormLoader}
       formProps={props}
+      outline={<FormOutline heading="Register" onBack={props.onBack} />}
       onShown={onShown}
       onBack={props.onBack}
     />
@@ -162,30 +227,15 @@ export function LazyRegistrationForm({
 }
 
 /**
- * Renders the Waitlist form, which is in the server render of the page. The server's form stays on
- * screen until its code has downloaded. A Suspense boundary alone would replace it with the spinner, because the
- * signed-in state above it changes just after the page hydrates.
- *
- * The server's form is inert, because the live form that replaces it would lose anything typed, and
- * submitting it would put the name and email in the URL.
+ * Renders the Waitlist form. The server renders its outline, because the form can't be used until its
+ * code has downloaded.
  */
 export function LazyWaitlistForm(props: ComponentProps<typeof LoadedWaitlistForm>) {
-  const hydrated = useHydrated();
-  const [keepServerForm, setKeepServerForm] = useState(!import.meta.env.SSR && !hydrated);
-  const [earlierFailures, setEarlierFailures] = useState(0);
-
-  useEffect(() => {
-    waitlistFormLoader
-      .load()
-      .catch(() => setEarlierFailures(1))
-      .finally(() => setKeepServerForm(false));
-  }, []);
-
-  if (keepServerForm) return <KeepServerHtml />;
+  const outline = <FormOutline heading="Join the waitlist" />;
 
   return (
-    <div inert={import.meta.env.SSR}>
-      <LazyForm loader={waitlistFormLoader} formProps={props} earlierFailures={earlierFailures} />
-    </div>
+    <ClientOnly fallback={outline}>
+      <LazyForm loader={waitlistFormLoader} formProps={props} outline={outline} />
+    </ClientOnly>
   );
 }

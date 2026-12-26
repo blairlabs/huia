@@ -31,7 +31,7 @@ import {
 } from "@/features/registration/checkout-attempt";
 import { setDiscountCodeRefusal } from "@/features/registration/discount-code-refusal";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
-import { WaitlistJoined } from "@/features/public-event/waitlist-form";
+import { WaitlistJoined } from "@/features/public-event/waitlist-joined";
 import { AltchaWidget } from "@/features/verification/altcha-widget";
 import { useVerificationCodeRequest } from "@/features/verification/use-verification-code-request";
 import type {

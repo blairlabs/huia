@@ -6,10 +6,10 @@ import {
   CheckboxField,
   PhoneField,
   SelectField,
-  SubmitButton,
   TextareaField,
-  TextField,
 } from "@/components/forms/form-fields";
+import { SubmitButton } from "@/components/forms/form-submit-button";
+import { TextField } from "@/components/forms/text-field";
 
 const fieldComponents = {
   TextField,

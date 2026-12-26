@@ -17,6 +17,9 @@ const createApp = () => convexTest(defineSchema({}), modules);
 
 let sharedApp: ReturnType<typeof createApp>;
 
+/** The jobs this file's tests scheduled, fewer than all when a filter skips some tests. */
+const scheduled: string[] = [];
+
 /** Fake timers keep the canceled functions' timers from outliving the file. */
 beforeAll(() => {
   vi.useFakeTimers();
@@ -36,9 +39,12 @@ async function scheduledStates(): Promise<string[]> {
 
 /** Runs after the cleanup that follows each test, while the app, which every test here shares, is still open. */
 afterAll(async () => {
-  // eslint-disable-next-line vitest/no-standalone-expect -- The cleanup under test runs after the test body, so only a later hook can see its result.
-  expect(await scheduledStates()).toEqual(["canceled", "canceled"]);
-  vi.useRealTimers();
+  try {
+    // eslint-disable-next-line vitest/no-standalone-expect -- The cleanup under test runs after the test body, so only a later hook can see its result.
+    expect(await scheduledStates()).toEqual(scheduled.map(() => "canceled"));
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test.each(["first", "second"])(
@@ -47,6 +53,8 @@ test.each(["first", "second"])(
     await sharedApp.run(async (ctx) => {
       await ctx.scheduler.runAfter(60_000, record, { name });
     });
+
+    scheduled.push(name);
 
     expect((await scheduledStates()).filter((state) => state === "pending")).toEqual(["pending"]);
   },

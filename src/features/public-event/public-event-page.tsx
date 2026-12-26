@@ -92,13 +92,17 @@ function PublicEventView({
   const formRef = useRef<HTMLDivElement>(null);
   const focusFormPending = useRef(false);
 
-  /** Focuses the form's first field, or the error's button if the form failed to download. */
+  /**
+   * Focuses the form's first field. Without one, focuses the outline of a form still downloading, or
+   * the button of a download error. Returns whether it found a field.
+   */
   function focusFirstFormField(): boolean {
-    const field = formRef.current?.querySelector("input");
+    const form = formRef.current;
+    const field = form?.querySelector("input");
 
-    (field ?? formRef.current?.querySelector<HTMLElement>("[role=alert] button"))?.focus({
-      preventScroll: true,
-    });
+    const target = field ?? form?.querySelector<HTMLElement>("section, [role=alert] button");
+
+    target?.focus({ preventScroll: true });
 
     return field !== undefined && field !== null;
   }

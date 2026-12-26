@@ -5,6 +5,7 @@ import {
   use,
   useEffect,
   useEffectEvent,
+  useId,
   useMemo,
   useState,
 } from "react";
@@ -27,7 +28,10 @@ import type { FormLoader } from "@/features/public-event/registration-form-loade
 import type { RegistrationForm as LoadedRegistrationForm } from "@/features/registration/registration-form";
 import type { WaitlistForm as LoadedWaitlistForm } from "@/features/public-event/waitlist-form";
 
-/** Renders the shape of a form while its code downloads, with a Back button where the form has one. */
+/**
+ * Renders the shape of a form while its code downloads, with a Back button where the form has one.
+ * With a Back button it can take focus, so opening the form announces its heading and that it is loading.
+ */
 function FormOutline({
   heading,
   onBack,
@@ -35,34 +39,47 @@ function FormOutline({
   heading: string;
   onBack?: MouseEventHandler<HTMLButtonElement>;
 }) {
+  const headingId = useId();
+  const loadingId = useId();
+
   return (
-    <Stack gap={onBack ? 6 : 4}>
-      <Row>
-        {onBack ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="-ms-2"
-            aria-label="Back"
-            onClick={onBack}
-          >
-            <ArrowLeftIcon />
-          </Button>
-        ) : null}
-        <Text variant="subheading" as="h2" className="me-auto">
-          {heading}
-        </Text>
-        <Spinner aria-label="Loading the form" className="size-4 text-muted-foreground" />
-      </Row>
-      <Stack gap={4}>
-        <FieldOutline />
-        <FieldOutline />
+    <section
+      aria-labelledby={headingId}
+      aria-describedby={loadingId}
+      tabIndex={onBack ? -1 : undefined}
+      className="outline-none"
+    >
+      <Stack gap={onBack ? 6 : 4}>
+        <Row>
+          {onBack ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="-ms-2"
+              aria-label="Back"
+              onClick={onBack}
+            >
+              <ArrowLeftIcon />
+            </Button>
+          ) : null}
+          <Text variant="subheading" as="h2" id={headingId} className="me-auto">
+            {heading}
+          </Text>
+          <Spinner aria-hidden className="size-4 text-muted-foreground" />
+          <span id={loadingId} className="sr-only">
+            Loading the form
+          </span>
+        </Row>
+        <Stack gap={4}>
+          <FieldOutline />
+          <FieldOutline />
+        </Stack>
+        <Stack gap={onBack ? 3 : 4}>
+          <SlowDownloadHint />
+          <Skeleton className="h-10 rounded-lg sm:h-9" />
+        </Stack>
       </Stack>
-      <Stack gap={onBack ? 3 : 4}>
-        <SlowDownloadHint />
-        <Skeleton className="h-10 rounded-lg sm:h-9" />
-      </Stack>
-    </Stack>
+    </section>
   );
 }
 
@@ -79,7 +96,7 @@ function SlowDownloadHint() {
   }, []);
 
   return (
-    <output className="block h-[70px] content-center text-sm text-muted-foreground">
+    <output className="block min-h-[70px] content-center text-sm text-muted-foreground">
       {slow
         ? "The form is taking a while to load. Check your connection, or reload the page."
         : null}
@@ -198,7 +215,14 @@ function LazyForm<P extends object>({
         }}
         errorComponent={FormDownloadFailed}
       >
-        <Suspense fallback={outline}>
+        <Suspense
+          fallback={
+            <>
+              {outline}
+              {onShown ? <OnShown onShown={onShown} /> : null}
+            </>
+          }
+        >
           <Component {...formProps} />
           {onShown ? <OnShown onShown={onShown} /> : null}
         </Suspense>
@@ -209,7 +233,7 @@ function LazyForm<P extends object>({
 
 /**
  * Renders the Registration form, downloaded on first render unless `preloadRegistrationForm` got it first.
- * `onShown` runs once the form, or the error that replaces it, is on screen.
+ * `onShown` runs each time the outline, the form or an error comes on screen.
  */
 export function LazyRegistrationForm({
   onShown,

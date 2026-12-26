@@ -14,7 +14,7 @@ import type { DatabaseAccess } from "@/convex/test/occ.testHelper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
-async function recorded(
+async function recordTransaction(
   t: TestConvex<typeof schema>,
   transaction: (ctx: MutationCtx) => Promise<void>,
 ): Promise<DatabaseAccess> {
@@ -50,7 +50,7 @@ test("a write conflicts with a read of its document or of an index range it ente
     };
   });
 
-  const reader = await recorded(t, async (ctx) => {
+  const reader = await recordTransaction(t, async (ctx) => {
     await ctx.db.get("emailCampaigns", scheduledId);
 
     await ctx.db
@@ -59,19 +59,19 @@ test("a write conflicts with a read of its document or of an index range it ente
       .take(10);
   });
 
-  const touchesReadDocument = await recorded(t, async (ctx) => {
+  const touchesReadDocument = await recordTransaction(t, async (ctx) => {
     await ctx.db.patch("emailCampaigns", scheduledId, { subject: "Changed" });
   });
 
-  const entersRange = await recorded(t, async (ctx) => {
+  const entersRange = await recordTransaction(t, async (ctx) => {
     await ctx.db.patch("emailCampaigns", otherId, { status: "sending" });
   });
 
-  const leavesRange = await recorded(t, async (ctx) => {
+  const leavesRange = await recordTransaction(t, async (ctx) => {
     await ctx.db.patch("emailCampaigns", otherId, { updatedAt: 20 });
   });
 
-  const outsideRange = await recorded(t, async (ctx) => {
+  const outsideRange = await recordTransaction(t, async (ctx) => {
     await ctx.db.patch("emailCampaigns", otherId, { status: "sent" });
   });
 

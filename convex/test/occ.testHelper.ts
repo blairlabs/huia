@@ -1,6 +1,7 @@
 import type { DefaultFunctionArgs, GenericDocument, RegisteredMutation } from "convex/server";
 import type { Value } from "convex/values";
 import type { MutationCtx } from "@/convex/_generated/server";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const INDEX_OPERATORS = ["eq", "gt", "gte", "lt", "lte"] as const;
 
@@ -81,9 +82,8 @@ function meetsCondition(actual: unknown, { operator, value }: IndexCondition): b
   }
 }
 
-function rangeContains(read: RangeRead, table: string, document: GenericDocument | null): boolean {
+function rangeContains(read: RangeRead, table: string, document: GenericDocument): boolean {
   return (
-    document !== null &&
     read.table === table &&
     read.conditions.every((condition) =>
       meetsCondition(fieldValue(document, condition.field), condition),
@@ -212,14 +212,15 @@ export function recordDatabaseAccess(ctx: MutationCtx): RecordedDatabaseAccess {
   return { ctx: { ...ctx, db: recordingDb }, access };
 }
 
-/** Writes in `writer` that touch a document or index range `reader` read: committed while `reader` ran, each would make it retry. */
+/** Returns the writes in `writer` that touch a document or index range `reader` read: committed while `reader` ran, each would make it retry. */
 export function conflictingWrites(reader: DatabaseAccess, writer: DatabaseAccess): DatabaseWrite[] {
   return writer.writes.filter((write) =>
     reader.reads.some((read) =>
       read.kind === "document"
         ? read.id === write.id
-        : rangeContains(read, write.table, write.before) ||
-          rangeContains(read, write.table, write.after),
+        : [write.before, write.after].some(
+            (document) => document !== null && rangeContains(read, write.table, document),
+          ),
     ),
   );
 }
@@ -227,7 +228,7 @@ export function conflictingWrites(reader: DatabaseAccess, writer: DatabaseAccess
 /**
  * Calls a registered mutation's handler with a context the test supplies, such as one from `recordDatabaseAccess`.
  *
- * @throws {TypeError} If `convex` no longer keeps the handler on the registered function.
+ * @throws {Error} A defect if `convex` no longer keeps the handler on the registered function, or whatever the handler itself throws.
  */
 export async function runMutationHandler<Args extends DefaultFunctionArgs>(
   mutation: RegisteredMutation<"internal", Args, unknown>,
@@ -236,7 +237,7 @@ export async function runMutationHandler<Args extends DefaultFunctionArgs>(
 ): Promise<void> {
   const handler: unknown = Reflect.get(mutation, "_handler");
 
-  if (typeof handler !== "function") throw new TypeError("Expected a registered mutation handler");
+  if (typeof handler !== "function") shouldNeverHappen("Expected a registered mutation handler");
 
   await Reflect.apply(handler, undefined, [ctx, args]);
 }

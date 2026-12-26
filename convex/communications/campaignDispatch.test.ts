@@ -256,13 +256,15 @@ test("webhooks for a batch's handed-off emails do not conflict with finishing th
   expect(conflictingWrites(finishing, webhooks)).toEqual([]);
 
   const settled = await deliveriesFor(t, campaignId);
-  const statusOf = new Map(settled.map((delivery) => [delivery._id, delivery]));
+  const deliveryById = new Map(settled.map((delivery) => [delivery._id, delivery]));
 
-  expect(stillPending.map((delivery) => statusOf.get(delivery._id))).toMatchObject([
+  expect(stillPending.map((delivery) => deliveryById.get(delivery._id))).toMatchObject([
     { status: "failed", error: "Send did not complete" },
     { status: "failed", error: "Send did not complete" },
   ]);
-  expect(handedOff.every((delivery) => statusOf.get(delivery._id)?.status !== "failed")).toBe(true);
+  expect(handedOff.every((delivery) => deliveryById.get(delivery._id)?.status !== "failed")).toBe(
+    true,
+  );
   expect((await readCampaign(t, campaignId))?.activeBatch).toBeUndefined();
 });
 

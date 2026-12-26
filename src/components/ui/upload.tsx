@@ -184,6 +184,7 @@ function useFilePreviews(files: File[]): FilePreview[] {
   useEffect(() => {
     const nextPreviews = files.map((file) => ({
       file,
+      // oxlint-disable-next-line react-doctor/no-create-object-url-without-revoke -- the effect's cleanup revokes it.
       url: isImageFile(file) ? URL.createObjectURL(file) : null,
     }));
 

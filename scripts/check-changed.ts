@@ -30,7 +30,7 @@ const SCRIPT_TESTS = /^(?:scripts|tools)\//u;
 const EXTENSION = /\.[^./]+$/u;
 
 const CONFIG =
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json|doctor\.config\.jsonc)$/u;
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json)$/u;
 
 const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/skills\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$|^site\/pnpm-lock\.yaml$/u;
@@ -53,8 +53,8 @@ type Outcome = "pass" | "FAIL" | "TIMEOUT";
 type StepResult = { name: string; outcome: Outcome; time: string; output: ReadonlyArray<string> };
 
 class CheckInputError extends Data.TaggedError("CheckInputError")<{
-  readonly operation: "mergeBase" | "git" | "inputKey" | "writeReactDoctorFiles";
-  readonly reason: "NoMergeBase" | "GitFailed" | "FileReadFailed" | "FileWriteFailed";
+  readonly operation: "mergeBase" | "git" | "inputKey";
+  readonly reason: "NoMergeBase" | "GitFailed" | "FileReadFailed";
   readonly detail: string;
   readonly message: string;
   readonly cause?: unknown;
@@ -150,21 +150,6 @@ const mergeBase = Effect.fn("mergeBase")(function* (ref: string) {
   return stdout.trim();
 });
 
-type ReactDoctorScope = "changed" | "files";
-
-/**
- * Choose whether react doctor can diff against the base or must scan the changed files, which happens when `.repos` differs from the base.
- *
- * @returns The scope, or `CheckInputError` when `.repos` cannot be compared with the base.
- */
-const resolveReactDoctorScope = Effect.fn("resolveReactDoctorScope")(function* (base: string) {
-  const tracked = yield* gitLines("diff", "--name-only", base, "--", ".repos");
-  const untracked = yield* gitLines("ls-files", "--others", "--exclude-standard", "--", ".repos");
-  const scope: ReactDoctorScope = tracked.length + untracked.length > 0 ? "files" : "changed";
-
-  return scope;
-});
-
 /** Read `absolute`, or return `undefined` when nothing is there or it is not a regular file. */
 const readRegularFile = Effect.fnUntraced(function* (absolute: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -186,11 +171,7 @@ const readRegularFile = Effect.fnUntraced(function* (absolute: string) {
  *
  * @returns The hex digest, or `CheckInputError` when the diff cannot be produced or a changed file cannot be read.
  */
-const inputKey = Effect.fn("inputKey")(function* (
-  base: string,
-  files: ReadonlyArray<string>,
-  reactDoctorScope: ReactDoctorScope,
-) {
+const inputKey = Effect.fn("inputKey")(function* (base: string, files: ReadonlyArray<string>) {
   const diff = yield* gitOutput([
     "diff",
     "--binary",
@@ -201,9 +182,7 @@ const inputKey = Effect.fn("inputKey")(function* (
     ...REPO_FILES_PATHSPEC,
   ]);
 
-  const hash = createHash("sha256")
-    .update(`${base}\0${process.version}\0${reactDoctorScope}\0`)
-    .update(diff);
+  const hash = createHash("sha256").update(`${base}\0${process.version}\0`).update(diff);
 
   for (const file of [...files, ...INSTALL_STATE]) {
     hash.update(`\0${file}\0`);
@@ -335,36 +314,6 @@ const runStep = Effect.fn("runStep")(function* (step: Step, timeoutSeconds: numb
   const result: StepResult = { name: step.name, outcome, time, output };
 
   return result;
-});
-
-/**
- * Write the list of files react doctor reads, removing it when the scope closes.
- *
- * @returns Nothing once the list is written, or `CheckInputError` when it cannot be.
- */
-const writeReactDoctorFiles = Effect.fn("writeReactDoctorFiles")(function* (
-  file: string,
-  files: ReadonlyArray<string>,
-) {
-  const fs = yield* FileSystem.FileSystem;
-
-  yield* Effect.acquireRelease(fs.writeFileString(file, `${files.join("\n")}\n`), () =>
-    Effect.ignore(fs.remove(file, { force: true })),
-  ).pipe(
-    Effect.catchTag(
-      "PlatformError",
-      failWithErrno(
-        ({ errorCode, cause }) =>
-          new CheckInputError({
-            operation: "writeReactDoctorFiles",
-            reason: "FileWriteFailed",
-            detail: file,
-            message: `${file} could not be written (${errorCode ?? "unknown error"}). Check free disk space and TMPDIR, then retry.`,
-            cause,
-          }),
-      ),
-    ),
-  );
 });
 
 /**
@@ -568,8 +517,8 @@ const uncacheableReason = Effect.fnUntraced(function* (
 ) {
   if (results.some((result) => result.outcome === "TIMEOUT")) return "a step timed out";
 
-  const finalKey = yield* Effect.all([listChangedFiles(base), resolveReactDoctorScope(base)]).pipe(
-    Effect.flatMap(([{ files }, scope]) => inputKey(base, files, scope)),
+  const finalKey = yield* listChangedFiles(base).pipe(
+    Effect.flatMap(({ files }) => inputKey(base, files)),
     Effect.result,
   );
 
@@ -643,8 +592,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   if (files.length === 0)
     return yield* Console.log(`check:changed: no changes since ${shortBase}.`);
 
-  const reactDoctorScope = yield* resolveReactDoctorScope(base);
-
   const cache = force
     ? undefined
     : yield* readCache(CACHE).pipe(
@@ -653,7 +600,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
         ),
       );
 
-  const key = yield* inputKey(base, files, reactDoctorScope);
+  const key = yield* inputKey(base, files);
 
   if (cache?.key === key) return yield* replayRun(cache);
 
@@ -704,8 +651,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
     });
   }
 
-  const reactDoctorFilesPath = path.join(tmpdir(), `huia-react-doctor-files-${process.pid}.txt`);
-
   if (docsOnly) {
     skipped.push("lint, typecheck and fallow: documentation only");
   } else {
@@ -729,38 +674,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
         ...(tests === undefined ? [] : [tests]),
         { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
       );
-
-      if (reactDoctorScope === "changed") {
-        steps.push({
-          name: "react doctor (new issues since the base)",
-          args: [
-            "react-doctor",
-            "--scope",
-            "changed",
-            "--base",
-            base,
-            "--include-untracked",
-            "--blocking",
-            "warning",
-            "--no-score",
-          ],
-        });
-      } else if (present.length > 0) {
-        yield* writeReactDoctorFiles(reactDoctorFilesPath, present);
-        steps.push({
-          name: "react doctor (changed files, excluding .repos)",
-          args: [
-            "react-doctor",
-            "--scope",
-            "files",
-            "--changed-files-from",
-            reactDoctorFilesPath,
-            "--blocking",
-            "warning",
-            "--no-score",
-          ],
-        });
-      }
     } else {
       skipped.push("lint and typecheck: no code or config changed");
 

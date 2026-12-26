@@ -405,7 +405,6 @@ case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac
       "  FAIL  lint",
       "  pass  test",
       "  pass  typecheck",
-      "  pass  react",
       "  pass  fallow",
     ]);
     expect(repo.cached()).toBe(true);
@@ -418,7 +417,7 @@ case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac
       peak = Math.max(peak, running);
     }
 
-    expect(repo.logged()).toHaveLength(12);
+    expect(repo.logged()).toHaveLength(10);
     expect(peak).toBe(2);
   });
 

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
@@ -9,7 +9,7 @@ import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
 import { Text } from "@/components/text";
 import { ComposeForm } from "@/features/communications/compose-form";
-import { eventByIdQuery } from "@/lib/convex-queries";
+import { eventByIdQuery, organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";
@@ -26,6 +26,7 @@ export const Route = createFileRoute("/dashboard/events/$event/communications/ne
 
         await Promise.all([
           query(eventByIdQuery(eventId)),
+          query(organizationQuery()),
           query(convexQuery(api.communications.campaigns.composeData, { eventId })),
         ]);
       }),
@@ -36,17 +37,22 @@ export const Route = createFileRoute("/dashboard/events/$event/communications/ne
 
 function NewEmail() {
   const { eventId } = useEvent();
+  const { org } = useOrg();
 
   const { data: composeData } = useQuery(
     convexQuery(api.communications.campaigns.composeData, { eventId }),
   );
 
-  if (composeData === undefined) return <PageLoading label="Loading email composer" />;
+  if (composeData === undefined || org === undefined) {
+    return <PageLoading label="Loading email composer" />;
+  }
+
+  if (org === null) throw notFound();
 
   return (
     <Stack gap={6}>
       <Text variant="title">New email</Text>
-      <NewEmailBody eventId={eventId} composeData={composeData} />
+      <NewEmailBody eventId={eventId} composeData={composeData} timeZone={org.timeZone} />
     </Stack>
   );
 }
@@ -54,9 +60,11 @@ function NewEmail() {
 function NewEmailBody({
   eventId,
   composeData,
+  timeZone,
 }: {
   eventId: Id<"events">;
   composeData: FunctionReturnType<typeof api.communications.campaigns.composeData>;
+  timeZone: string;
 }) {
   const { isAdmin } = useOrg();
 
@@ -73,6 +81,7 @@ function NewEmailBody({
       eventId={eventId}
       variables={composeData.variables}
       recipientCount={composeData.recipientCount}
+      timeZone={timeZone}
     />
   );
 }

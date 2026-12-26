@@ -13,6 +13,7 @@ import { eventByIdQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";
+import { useOrg } from "@/lib/use-org";
 import { EmptyState } from "@/components/empty-state";
 
 /** Dashboard Event settings route for creating and managing Discount Codes. */
@@ -36,10 +37,11 @@ export const Route = createFileRoute("/dashboard/events/$event/settings/discount
 
 function Discounts() {
   const { eventId, event } = useEvent();
+  const { org } = useOrg();
 
   const { data: codes } = useQuery(convexQuery(api.discountCodes.listForEvent, { eventId }));
 
-  const isLoading = codes === undefined || event === undefined;
+  const isLoading = codes === undefined || event === undefined || !org;
 
   if (isLoading) return <PageLoading label="Loading discount codes" />;
 
@@ -58,6 +60,7 @@ function Discounts() {
           eventId={eventId}
           ticketPriceCents={ticketPriceCents}
           list={codes}
+          timeZone={org.timeZone}
         />
       ) : (
         <EmptyState

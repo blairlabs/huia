@@ -31,7 +31,6 @@ import { BULK_ACTION_BATCH_SIZE, batchedRunProgress, runBatched } from "@/lib/ru
 import { runClientEffect } from "@/lib/run-client-effect";
 import { formatDateTime } from "@/lib/format";
 import { centsToPrice, formatPrice, NZD_INPUT_FORMAT } from "@/shared/money";
-import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import type { CappedList } from "@/shared/capped-list";
 import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
 import { DeleteDiscountCodeDialog } from "@/features/discount-codes/delete-discount-code-dialog";
@@ -67,8 +66,14 @@ function formatWindow(code: DiscountCode, timeZone: string): string {
   return `Until ${formatDateTime(code.validUntil ?? 0, timeZone)}`;
 }
 
-function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number }) {
-  const form = useAppFormContext({ defaultValues: formStateForCode() });
+function DiscountCodeFormFields({
+  ticketPriceCents,
+  timeZone,
+}: {
+  ticketPriceCents: number;
+  timeZone: string;
+}) {
+  const form = useAppFormContext({ defaultValues: formStateForCode(timeZone) });
 
   return (
     <>
@@ -180,19 +185,21 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
 function DiscountCodeDialog({
   eventId,
   ticketPriceCents,
+  timeZone,
   code,
   open,
   onOpenChange,
 }: {
   eventId: Id<"events">;
   ticketPriceCents: number;
+  timeZone: string;
   code?: DiscountCode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const create = useMutation(api.discountCodes.create);
   const update = useMutation(api.discountCodes.update);
-  const schema = discountCodeFormSchema(ticketPriceCents, code);
+  const schema = discountCodeFormSchema(ticketPriceCents, timeZone, code);
 
   return (
     <FormDialog<DiscountCodeFormValues>
@@ -203,8 +210,8 @@ function DiscountCodeDialog({
       submitLabel={code ? "Save changes" : "Create code"}
       errorLabel="Could not save discount. Try again."
       requireDirty={Boolean(code)}
-      defaultValues={formStateForCode(code)}
-      getDefaultValues={() => formStateForCode(code)}
+      defaultValues={formStateForCode(timeZone, code)}
+      getDefaultValues={() => formStateForCode(timeZone, code)}
       validators={{ onSubmit: schema }}
       onSubmit={async ({ value }) => {
         const parsed = parseValidated(schema, value);
@@ -224,7 +231,7 @@ function DiscountCodeDialog({
         toast.success(code ? "Discount updated" : "Discount created");
       }}
     >
-      <DiscountCodeFormFields ticketPriceCents={ticketPriceCents} />
+      <DiscountCodeFormFields ticketPriceCents={ticketPriceCents} timeZone={timeZone} />
     </FormDialog>
   );
 }
@@ -233,10 +240,12 @@ function ActionsCell({
   code,
   eventId,
   ticketPriceCents,
+  timeZone,
 }: {
   code: DiscountCode;
   eventId: Id<"events">;
   ticketPriceCents: number;
+  timeZone: string;
 }) {
   return (
     <RowActionsCell
@@ -244,6 +253,7 @@ function ActionsCell({
         <DiscountCodeDialog
           eventId={eventId}
           ticketPriceCents={ticketPriceCents}
+          timeZone={timeZone}
           code={code}
           open={open}
           onOpenChange={onOpenChange}
@@ -309,27 +319,33 @@ function buildColumns(
       enableHiding: false,
       enableSorting: false,
       cell: ({ row }) => (
-        <ActionsCell code={row.original} eventId={eventId} ticketPriceCents={ticketPriceCents} />
+        <ActionsCell
+          code={row.original}
+          eventId={eventId}
+          ticketPriceCents={ticketPriceCents}
+          timeZone={timeZone}
+        />
       ),
     },
   ];
 }
 
-/** Renders an Event's Discount Codes with create, edit, delete, activation toggles and batched bulk actions over a capped list. */
+/** Renders an Event's Discount Codes with create, edit, delete, activation toggles and batched bulk actions over a capped list, showing and reading validity windows in the Organisation's `timeZone`. */
 export function DiscountCodesDataTable({
   eventId,
   ticketPriceCents,
   list,
+  timeZone,
 }: {
   eventId: Id<"events">;
   ticketPriceCents: number;
   list: CappedList<DiscountCode>;
+  timeZone: string;
 }) {
   const convex = useConvex();
   const toggleActive = useMutation(api.discountCodes.toggleActive);
   const setActiveMany = useMutation(api.discountCodes.setActiveMany);
   const removeMany = useMutation(api.discountCodes.removeMany);
-  const timeZone = useOrgTimeZone();
   const [createOpen, setCreateOpen] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkPending, setBulkPending] = useState(false);
@@ -461,6 +477,7 @@ export function DiscountCodesDataTable({
       <DiscountCodeDialog
         eventId={eventId}
         ticketPriceCents={ticketPriceCents}
+        timeZone={timeZone}
         open={createOpen}
         onOpenChange={setCreateOpen}
       />

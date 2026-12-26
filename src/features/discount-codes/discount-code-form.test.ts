@@ -6,13 +6,28 @@ import {
   discountCodeFormSchema,
   formStateForCode,
 } from "@/features/discount-codes/discount-code-form";
+import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 import { DISCOUNT_CODE_MIN_LENGTH, generateDiscountCode } from "@/shared/discount-codes";
+import { asId } from "@/shared/ids";
 
 const TICKET_PRICE_CENTS = 2_500;
+const TIME_ZONE = "Pacific/Auckland";
+
+const SAVED_CODE: DiscountCode = {
+  _id: asId<"discountCodes">("code"),
+  _creationTime: 0,
+  eventId: asId<"events">("event"),
+  code: "SUMMERSALE",
+  type: "percent",
+  value: 20,
+  usedCount: 0,
+  active: true,
+  updatedAt: 0,
+};
 
 function issuesFor(values: Partial<ReturnType<typeof formStateForCode>>) {
-  const result = discountCodeFormSchema(TICKET_PRICE_CENTS).safeParse({
-    ...formStateForCode(),
+  const result = discountCodeFormSchema(TICKET_PRICE_CENTS, TIME_ZONE).safeParse({
+    ...formStateForCode(TIME_ZONE),
     code: "SUMMERSALE",
     value: "20",
     ...values,
@@ -40,8 +55,8 @@ describe("discountCodeFormSchema", () => {
 
   it("parses the form into the create mutation's arguments", () => {
     expect(
-      discountCodeFormSchema(TICKET_PRICE_CENTS).parse({
-        ...formStateForCode(),
+      discountCodeFormSchema(TICKET_PRICE_CENTS, TIME_ZONE).parse({
+        ...formStateForCode(TIME_ZONE),
         code: " summer_sale ",
         type: "amount",
         value: "5.00",
@@ -77,8 +92,8 @@ describe("discountCodeFormSchema", () => {
 
   it("saves an amount of 0.4 as 40 cents", () => {
     expect(
-      discountCodeFormSchema(TICKET_PRICE_CENTS).parse({
-        ...formStateForCode(),
+      discountCodeFormSchema(TICKET_PRICE_CENTS, TIME_ZONE).parse({
+        ...formStateForCode(TIME_ZONE),
         code: "summersale",
         type: "amount",
         value: "0.4",
@@ -105,6 +120,31 @@ describe("discountCodeFormSchema", () => {
       { path: ["validUntil"], message: "The validity window must end after it starts" },
     ]);
   });
+
+  it.each([
+    ["Pacific/Auckland", "2026-10-31T20:00:00Z", "2026-11-01T11:30:00Z"],
+    ["America/New_York", "2026-11-01T14:00:00Z", "2026-11-02T05:30:00Z"],
+  ])(
+    "reads the validity window in the organisation's zone and shows it back, %s",
+    (timeZone, from, until) => {
+      const typed = { validFrom: "2026-11-01T09:00", validUntil: "2026-11-02T00:30" };
+
+      const { validFrom, validUntil } = discountCodeFormSchema(TICKET_PRICE_CENTS, timeZone).parse({
+        ...formStateForCode(timeZone),
+        code: "SUMMERSALE",
+        value: "20",
+        ...typed,
+      });
+
+      expect({ validFrom, validUntil }).toEqual({
+        validFrom: Date.parse(from),
+        validUntil: Date.parse(until),
+      });
+      expect(formStateForCode(timeZone, { ...SAVED_CODE, validFrom, validUntil })).toMatchObject(
+        typed,
+      );
+    },
+  );
 
   it("produces arguments the create mutation accepts", () => {
     expectTypeOf<z.output<ReturnType<typeof discountCodeFormSchema>>>().toExtend<

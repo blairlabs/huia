@@ -20,6 +20,7 @@ import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates } from "@/lib/format";
 import { formatTicketPrice } from "@/shared/money";
 import { orgPageQuery, publicEventsQuery } from "@/features/organization/queries";
+import { todayInTimeZone, zonedWallClockToInstant } from "@/shared/time-zone";
 import { useToday } from "@/features/organization/use-today";
 import { coverHeights } from "@/components/public/public-cover-styles";
 import { cn } from "@/lib/utils";
@@ -167,18 +168,33 @@ function publicEventsStatus(lastPage: PublicEventsPage | undefined, loadingMore:
   return lastPage.isDone ? ("Exhausted" as const) : ("CanLoadMore" as const);
 }
 
-function usePublicEventPages(today: number) {
-  const { data: firstPage } = useQuery(publicEventsQuery(today, null));
+const NOON_MS = 12 * 60 * 60_000;
 
-  const [more, setMore] = useState<{ today: number; cursors: string[] }>({
-    today,
+/**
+ * Returns the `now` argument for the public Events query: the loader's `eventsNow` while it falls in
+ * the Organisation's current day, so the first page reuses the server-rendered query, then noon of
+ * each later day once local midnight passes.
+ */
+function usePublicEventsNow(timeZone: string, eventsNow: number) {
+  const today = useToday(timeZone);
+
+  return todayInTimeZone(timeZone, eventsNow) === today
+    ? eventsNow
+    : zonedWallClockToInstant(today + NOON_MS, timeZone);
+}
+
+function usePublicEventPages(now: number) {
+  const { data: firstPage } = useQuery(publicEventsQuery(now, null));
+
+  const [more, setMore] = useState<{ now: number; cursors: string[] }>({
+    now,
     cursors: [],
   });
 
-  const cursors = more.today === today ? more.cursors : [];
+  const cursors = more.now === now ? more.cursors : [];
 
   const extraPages = useQueries({
-    queries: cursors.map((cursor) => publicEventsQuery(today, cursor)),
+    queries: cursors.map((cursor) => publicEventsQuery(now, cursor)),
   });
 
   const pages: PublicEventsPage[] = firstPage ? [firstPage] : [];
@@ -193,7 +209,7 @@ function usePublicEventPages(today: number) {
   function loadMore() {
     if (!lastPage || loadingMore || lastPage.isDone) return;
 
-    setMore({ today, cursors: [...cursors, lastPage.continueCursor] });
+    setMore({ now, cursors: [...cursors, lastPage.continueCursor] });
   }
 
   return {
@@ -248,22 +264,27 @@ function UpcomingEvents({
   );
 }
 
-/** Public Organisation page showing the Organisation's branding and links with its paginated upcoming public Events, throwing `notFound()` when no Organisation exists. */
-export function OrganizationPage() {
+/**
+ * Public Organisation page showing the Organisation's branding and links with its paginated upcoming
+ * public Events, throwing `notFound()` when no Organisation exists. `eventsNow` is the instant the
+ * loader passed to `publicEventsQuery`.
+ */
+export function OrganizationPage({ eventsNow }: { eventsNow: number }) {
   const { data: page } = useSuspenseQuery(orgPageQuery);
 
   if (page === null) throw notFound();
 
-  return <OrgPageContent page={page} />;
+  return <OrgPageContent page={page} eventsNow={eventsNow} />;
 }
 
 function OrgPageContent({
   page,
+  eventsNow,
 }: {
   page: NonNullable<FunctionReturnType<typeof api.organizations.getPublicPage>>;
+  eventsNow: number;
 }) {
-  const today = useToday(page.org.timeZone);
-  const events = usePublicEventPages(today);
+  const events = usePublicEventPages(usePublicEventsNow(page.org.timeZone, eventsNow));
 
   return (
     <>

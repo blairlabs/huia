@@ -3,7 +3,7 @@ import { useState } from "react";
 import { fetchExportBatches, fetchExportPages } from "@/lib/export-fetch";
 import type { ExportPageFetcher } from "@/lib/export-fetch";
 import { runClientEffect } from "@/lib/run-client-effect";
-import { downloadCsv } from "@/lib/csv";
+import { CSV_LINE_ENDING, downloadCsv } from "@/lib/csv";
 import { toastError } from "@/lib/toast";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 
@@ -52,7 +52,7 @@ export function useCsvExport<TRow, TId>({
         }
 
         if (csvChunks.length === 0) csvChunks.push(buildCsv([], { includeHeader: true }));
-        downloadCsv(csvChunks.join("\n"), filename);
+        downloadCsv(csvChunks.join(CSV_LINE_ENDING), filename);
       } catch (cause) {
         toastError(cause, errorMessages.all);
       } finally {

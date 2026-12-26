@@ -56,13 +56,7 @@ export type NotificationMessageField = NotificationMessage["fields"][number];
 /** Subset of Event fields and schedule metadata used to populate Notification messages. */
 export type NotificationEventSummary = Pick<
   Doc<"events">,
-  | "name"
-  | "registeredCount"
-  | "waitlistCount"
-  | "checkedInCount"
-  | "heldCount"
-  | "capacity"
-  | "status"
+  "name" | "registeredCount" | "waitlistCount" | "heldCount" | "capacity" | "status"
 > &
   EventScheduleEdit & { location?: string | null };
 
@@ -74,6 +68,7 @@ export type NotificationFacts = {
   person?: string;
   count?: number;
   amountCents?: number;
+  checkedInCount?: number;
   checkInSession?: { name: string; checkedInCount: number };
   dispute?: { status: DisputeStatus; checkedInAt: number | null; stripeUrl: string };
   campaign?: { subject: string; recipientCount: number };
@@ -114,6 +109,7 @@ function waitlistFields(event: NotificationEventSummary): NotificationMessageFie
 
 function checkedInFields(
   event: NotificationEventSummary,
+  checkedInCount: number | undefined,
   session?: { name: string; checkedInCount: number },
 ): NotificationMessageField[] {
   if (session) {
@@ -124,7 +120,9 @@ function checkedInFields(
     ];
   }
 
-  return [...eventFields(event), field("Checked in", String(event.checkedInCount), true)];
+  if (checkedInCount === undefined) return eventFields(event);
+
+  return [...eventFields(event), field("Checked in", String(checkedInCount), true)];
 }
 
 function fullFields(event: NotificationEventSummary): NotificationMessageField[] {
@@ -176,14 +174,14 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       summary = facts.checkInSession
         ? `checked in to ${safeText(facts.checkInSession.name, 80)}.`
         : "checked in.";
-      fields = event ? checkedInFields(event, facts.checkInSession) : fields;
+      fields = event ? checkedInFields(event, facts.checkedInCount, facts.checkInSession) : fields;
       break;
     case "registration.check_in_undone":
       title = "Check-in undone";
       summary = facts.checkInSession
         ? `had their check-in undone for ${safeText(facts.checkInSession.name, 80)}.`
         : "had their check-in undone.";
-      fields = event ? checkedInFields(event, facts.checkInSession) : fields;
+      fields = event ? checkedInFields(event, facts.checkedInCount, facts.checkInSession) : fields;
       break;
     case "registration.imported":
       title = "Registrations imported";

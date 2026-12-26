@@ -67,7 +67,7 @@ export const organizationOutputSchema = z.object({
   updatedAt: z.number(),
 });
 
-/** Zod output schema for Event summaries with schedule fields, capacity and counts, and epoch-millisecond timestamps. */
+/** Zod output schema for Event summaries with schedule fields, capacity and Registration counts, and epoch-millisecond timestamps. The Check-in count is only in `eventDetailOutputSchema`. */
 export const eventSummaryOutputSchema = z.object({
   id: z.string(),
   slug: z.string(),
@@ -85,15 +85,15 @@ export const eventSummaryOutputSchema = z.object({
   capacity: z.number(),
   spotsRemaining: z.number().nullable(),
   registeredCount: z.number(),
-  checkedInCount: z.number(),
   waitlistCount: z.number(),
   heldCount: z.number(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
 
-/** Zod output schema extending the Event summary with public-page details, coordinates, registration options, image, and Check-in sessions. */
+/** Zod output schema extending the Event summary with public-page details, coordinates, registration options, image, the Check-in count, and Check-in sessions. */
 export const eventDetailOutputSchema = eventSummaryOutputSchema.extend({
+  checkedInCount: z.number(),
   description: z.string().nullable(),
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),
@@ -296,7 +296,6 @@ export function eventSummaryFromDoc(event: Doc<"events">) {
     capacity: event.capacity,
     spotsRemaining: spotsRemaining(event),
     registeredCount: event.registeredCount,
-    checkedInCount: event.checkedInCount,
     waitlistCount: event.waitlistCount,
     heldCount: event.heldCount,
     createdAt: event._creationTime,

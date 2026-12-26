@@ -1,3 +1,4 @@
+import { readCheckInCounts, sessionCheckedInCount } from "@/convex/lib/checkInCounts";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -117,6 +118,8 @@ export const getEvent = memberQuery({
 
     if (!event) return null;
 
+    const checkIns = await readCheckInCounts(ctx, event);
+
     return {
       id: event._id,
       slug: event.slug,
@@ -141,12 +144,12 @@ export const getEvent = memberQuery({
       checkInSessions: event.checkInSessions.map((session) => ({
         id: session.id,
         name: session.name,
-        checkedInCount: session.checkedInCount,
+        checkedInCount: sessionCheckedInCount(checkIns, session.id),
         deletingAt: session.deletingAt ?? null,
       })),
       activeCheckInSessionId: event.activeCheckInSessionId,
       registeredCount: event.registeredCount,
-      checkedInCount: event.checkedInCount,
+      checkedInCount: checkIns.checkedInCount,
       waitlistCount: event.waitlistCount,
       heldCount: event.heldCount,
       createdAt: event._creationTime,

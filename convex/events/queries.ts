@@ -6,6 +6,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
 import { getEventWithMembership, getPublicEventBySlug } from "@/convex/lib/events";
+import { readCheckInCounts } from "@/convex/lib/checkInCounts";
 import { assertTablePageSize, emptyPage, paginateToExactEnd } from "@/convex/lib/tablePages";
 import schema from "@/convex/schema";
 import { eventStatus } from "@/convex/tables/events";
@@ -164,7 +165,7 @@ export const workingSetForOrg = memberQuery({
   },
 });
 
-/** Returns an Organisation Event with banner preview metadata, or `null` when missing or a Draft invisible to the member, stripping `previewToken` without `events:read-drafts`. */
+/** Returns an Organisation Event with banner preview metadata, or `null` when missing or a Draft invisible to the member, stripping `previewToken` without `events:read-drafts`. Check-in counts come from `checkInCounts`. */
 export const getById = memberQuery({
   permission: "events:read",
   args: { eventId: v.id("events") },
@@ -173,14 +174,31 @@ export const getById = memberQuery({
 
     if (!event) return null;
 
-    const visibleEvent = ctx.can("events:read-drafts") ? event : withoutPreviewToken(event);
+    const { checkedInCount: _legacyCheckedInCount, ...countless } = event;
+    const visibleEvent = ctx.can("events:read-drafts") ? countless : withoutPreviewToken(countless);
     const image = await imageStoragePreview(ctx, event.bannerStorageId, event.name, "Event image");
 
     return { ...visibleEvent, imageUrl: image.url, imagePreview: image.preview };
   },
 });
 
-function withoutPreviewToken(event: Doc<"events">) {
+/**
+ * Returns an Event's unique Check-in count and each Check-in session's count, or `null` when missing or a Draft invisible to the member.
+ * Kept apart from `getById` so a Check-in re-runs only the pages that show counts, not every page that reads the Event.
+ */
+export const checkInCounts = memberQuery({
+  permission: "events:read",
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    const event = await getEventWithMembership(ctx, eventId);
+
+    if (!event) return null;
+
+    return await readCheckInCounts(ctx, event);
+  },
+});
+
+function withoutPreviewToken<T extends Pick<Doc<"events">, "previewToken">>(event: T): T {
   const publicEvent = { ...event };
 
   delete publicEvent.previewToken;
@@ -191,6 +209,7 @@ function withoutPreviewToken(event: Doc<"events">) {
 function toPublicEvent(event: Doc<"events">) {
   const {
     previewToken: _preview,
+    checkedInCount: _legacyCheckedInCount,
     checkInSessions: _sessions,
     activeCheckInSessionId: _active,
     ...rest

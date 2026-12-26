@@ -56,7 +56,7 @@ import {
   participantsCsvFilename,
 } from "@/features/participants/participant-csv";
 import type { CsvRegistration } from "@/features/participants/participant-csv";
-import { participantsListQuery } from "@/features/events/event-table-queries";
+import { checkInCountsQuery, participantsListQuery } from "@/features/events/event-table-queries";
 import { SessionCheckInFilterPopover } from "@/features/participants/session-check-in-filter";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 import {
@@ -439,6 +439,7 @@ function emptyMatchCopy(canNext: boolean, pageNumber: number) {
 
 function participantPageTotal(
   event: Doc<"events">,
+  checkedInCount: number | undefined,
   checkIn: CheckInFilter | undefined,
   sessionCheckIn: SessionCheckInFilter | undefined,
 ): number | null {
@@ -450,11 +451,11 @@ function participantPageTotal(
 
   if (sessionRules.length > 0) return null;
 
-  if (checkIn === "checked-in") return event.checkedInCount;
+  if (checkIn === undefined) return registered;
 
-  if (checkIn === "not-checked-in") return Math.max(0, registered - event.checkedInCount);
+  if (checkedInCount === undefined) return null;
 
-  return registered;
+  return checkIn === "checked-in" ? checkedInCount : Math.max(0, registered - checkedInCount);
 }
 
 function ParticipantsCheckInFilter({
@@ -657,7 +658,15 @@ export function ParticipantsDataTable({
       },
     });
 
-  const total = participantPageTotal(event, queryState.checkIn, queryState.sessionCheckIn);
+  const { data: checkInCounts } = useQuery(checkInCountsQuery(eventId));
+
+  const total = participantPageTotal(
+    event,
+    checkInCounts?.checkedInCount,
+    queryState.checkIn,
+    queryState.sessionCheckIn,
+  );
+
   const registered = countRegistrations(event);
   const noMatchCopy = emptyMatchCopy(pages.canNext, pages.pageNumber);
 

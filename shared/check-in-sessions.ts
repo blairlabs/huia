@@ -38,13 +38,12 @@ export const renameCheckInSessionArgs = z.object({
 });
 
 /**
- * An Event's attendance slot with its own Check-in count, not the Event-wide unique count.
+ * An Event's attendance slot. Its Check-in count lives in `eventCheckInCounts`, not here.
  * `deletingAt` is a Unix timestamp in milliseconds, present while deletion is in progress.
  */
 export type CheckInSession = {
   readonly id: string;
   readonly name: string;
-  readonly checkedInCount: number;
   readonly deletingAt?: number;
 };
 
@@ -79,7 +78,7 @@ export function createDefaultCheckInSessions(): EventCheckInSessions {
   const id = createCheckInSessionId();
 
   return {
-    checkInSessions: [{ id, name: DEFAULT_CHECK_IN_SESSION_NAME, checkedInCount: 0 }],
+    checkInSessions: [{ id, name: DEFAULT_CHECK_IN_SESSION_NAME }],
     activeCheckInSessionId: id,
   };
 }

@@ -10,7 +10,6 @@ export function notificationEventSummary(event: Doc<"events">): NotificationEven
     location: event.location,
     registeredCount: event.registeredCount,
     waitlistCount: event.waitlistCount,
-    checkedInCount: event.checkedInCount,
     heldCount: event.heldCount,
     capacity: event.capacity,
     status: event.status,

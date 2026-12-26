@@ -11,6 +11,7 @@ import {
   insertExpiredCheckout,
   insertOrganization,
   insertRegistration,
+  eventCheckInCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
@@ -242,7 +243,10 @@ test("duplicating an event copies its reusable setup into a fresh draft", async 
   expect(duplicated.previewToken).toBeTruthy();
   expect(duplicated.registeredCount).toBe(0);
   expect(duplicated.releasedRegistrationCount ?? 0).toBe(0);
-  expect(duplicated.checkedInCount).toBe(0);
+  expect(duplicated.checkedInCount).toBeUndefined();
+  expect(
+    (await t.run(async (ctx) => await eventCheckInCounts(ctx, duplicatedEventId))).checkedInCount,
+  ).toBe(0);
   expect(duplicated.waitlistCount).toBe(0);
   expect(duplicated.heldCount).toBe(0);
   expect(duplicated.updatedAt).toBeGreaterThanOrEqual(seeded.event.updatedAt);

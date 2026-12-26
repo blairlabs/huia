@@ -1,10 +1,9 @@
 import { Data, Match, Result } from "effect";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
-import {
-  eventDashboardUrl,
-  scheduleEventNotification,
-} from "@/convex/notifications/notificationTriggers";
+import { internal } from "@/convex/_generated/api";
+import { countCheckIns } from "@/convex/lib/checkInCounts";
+import { deliverableNotifications } from "@/convex/notifications/notificationDelivery";
 import {
   findCheckInSession,
   getActiveCheckInSession,
@@ -240,18 +239,6 @@ function usableSession(
   );
 }
 
-function updateSessionCheckInCount(
-  sessions: readonly CheckInSession[],
-  sessionId: string,
-  delta: number,
-): CheckInSession[] {
-  return sessions.map((session) =>
-    session.id === sessionId
-      ? { ...session, checkedInCount: Math.max(0, session.checkedInCount + delta) }
-      : session,
-  );
-}
-
 async function applyTicketCheckInEvent(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
@@ -287,13 +274,13 @@ async function applyTicketCheckInEvent(
         hasCheckIn: true,
         updatedAt: now,
       });
-      await ctx.db.patch("events", event._id, {
-        checkedInCount: transition.becameUniqueAttendee
-          ? event.checkedInCount + 1
-          : event.checkedInCount,
-        checkInSessions: updateSessionCheckInCount(event.checkInSessions, session.id, 1),
-        updatedAt: now,
-      });
+      await countCheckIns(ctx, event._id, [
+        {
+          ticketId: ticket._id,
+          attendees: transition.becameUniqueAttendee ? 1 : 0,
+          sessions: { [session.id]: 1 },
+        },
+      ]);
 
       if (notify) await notifyCheckIn(ctx, ticket, event, session.id, "registration.checked_in");
 
@@ -306,13 +293,13 @@ async function applyTicketCheckInEvent(
         hasCheckIn: !transition.lostLastCheckIn,
         updatedAt: now,
       });
-      await ctx.db.patch("events", event._id, {
-        checkedInCount: transition.lostLastCheckIn
-          ? Math.max(0, event.checkedInCount - 1)
-          : event.checkedInCount,
-        checkInSessions: updateSessionCheckInCount(event.checkInSessions, session.id, -1),
-        updatedAt: now,
-      });
+      await countCheckIns(ctx, event._id, [
+        {
+          ticketId: ticket._id,
+          attendees: transition.lostLastCheckIn ? -1 : 0,
+          sessions: { [session.id]: -1 },
+        },
+      ]);
 
       if (notify) {
         await notifyCheckIn(ctx, ticket, event, session.id, "registration.check_in_undone");
@@ -349,8 +336,8 @@ function restrictedTicket(
 }
 
 /**
- * Checks a non-restricted Ticket into the resolved Check-in session, updating Ticket and Event Check-in counts.
- * Schedules a Notification unless `options.notify` is `false` or the Ticket was already checked in for that session.
+ * Checks a non-restricted Ticket into the resolved Check-in session, updating the Ticket and its Event's Check-in counts.
+ * Queues a Notification unless `options.notify` is `false` or the Ticket was already checked in for that session.
  *
  * @returns `TicketRestrictedError` when the Ticket is void or suspended, or `CheckInSessionUnavailableError` when the session does not exist or is being deleted. Nothing is written on failure.
  */
@@ -386,7 +373,7 @@ export async function checkInTicket(
 
 /**
  * Undoes a Ticket's Check-in for the resolved Check-in session.
- * Updates Ticket and Event Check-in counts and schedules a Notification unless `options.notify` is `false` or no Check-in existed.
+ * Updates the Ticket and its Event's Check-in counts and queues a Notification unless `options.notify` is `false` or no Check-in existed.
  *
  * @returns `CheckInSessionUnavailableError` when the session does not exist or is being deleted, or `TicketRestrictedError` when a void or suspended Ticket is checked into that session. Nothing is written on failure.
  */
@@ -416,6 +403,10 @@ export async function undoTicketCheckIn(
   );
 }
 
+/**
+ * Queue a Check-in Notification when any Notification subscribes to `kind`.
+ * The counts the message shows are read in the queued mutation: reading every count shard here would make concurrent Check-ins conflict again.
+ */
 async function notifyCheckIn(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
@@ -423,25 +414,12 @@ async function notifyCheckIn(
   sessionId: string,
   kind: "registration.checked_in" | "registration.check_in_undone",
 ): Promise<void> {
-  const [registration, updated] = await Promise.all([
-    ctx.db.get("registrations", ticket.registrationId),
-    ctx.db.get("events", event._id),
-  ]);
+  if ((await deliverableNotifications(ctx, event.orgId, kind)).length === 0) return;
 
-  if (!registration || !updated) return;
-
-  const session = isMultiSessionEvent(updated)
-    ? findCheckInSession(updated.checkInSessions, sessionId)
-    : undefined;
-
-  await scheduleEventNotification(ctx, {
-    orgId: event.orgId,
+  await ctx.scheduler.runAfter(0, internal.notifications.checkInNotification.send, {
+    eventId: event._id,
+    registrationId: ticket.registrationId,
+    sessionId,
     kind,
-    event: updated,
-    person: registration.attendeeName,
-    checkInSession: session
-      ? { name: session.name, checkedInCount: session.checkedInCount }
-      : undefined,
-    url: eventDashboardUrl(event._id, "participants"),
   });
 }

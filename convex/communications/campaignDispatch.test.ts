@@ -35,8 +35,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function setUpCampaign(recipientCount: number) {
-  const t = convexTest(schema, modules);
+async function setUpCampaign(recipientCount: number, options?: Parameters<typeof convexTest>[2]) {
+  const t = convexTest(schema, modules, options);
 
   const { event, campaignId, user } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
@@ -81,6 +81,15 @@ function deliveriesFor(t: TestConvex<typeof schema>, campaignId: Doc<"emailCampa
         .withIndex("by_campaign", (q) => q.eq("campaignId", campaignId))
         .collect(),
   );
+}
+
+/** Cancels the queued `sendBatch`, as if the action had died, so only recovery can finish the batch. */
+async function killScheduledSend(t: TestConvex<typeof schema>) {
+  await t.run(async (ctx) => {
+    for await (const job of ctx.db.system.query("_scheduled_functions")) {
+      if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+    }
+  });
 }
 
 function resendEvent(type: "email.sent" | "email.delivered"): EmailEvent {
@@ -163,6 +172,100 @@ test("delivery statuses only move forward", async () => {
   expect(afterLateSent?.status).toBe("delivered");
 });
 
+test("stalled-batch recovery reaches a stalled batch behind 100 stalled campaigns without one", async () => {
+  const { t, event, user, campaignId } = await setUpCampaign(1);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+  await killScheduledSend(t);
+
+  const stalledAt = Date.now() - STALLED_BATCH_MS - 60_000;
+
+  await t.run(async (ctx) => {
+    for (let index = 0; index < 100; index += 1) {
+      await ctx.db.insert("emailCampaigns", {
+        eventId: event._id,
+        subject: "Never dispatched",
+        fields: [],
+        status: "sending",
+        createdByUserId: user._id,
+        recipientCount: 0,
+        batchesStarted: 0,
+        updatedAt: stalledAt - 1000 - index,
+      });
+    }
+
+    await ctx.db.patch("emailCampaigns", campaignId, { updatedAt: stalledAt });
+  });
+  captureLogLines();
+
+  await t.mutation(internal.communications.campaignDispatch.recoverStalledCampaigns, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  expect((await readCampaign(t, campaignId))?.activeBatch).toBeUndefined();
+  expect(await deliveriesFor(t, campaignId)).toMatchObject([
+    { status: "failed", error: "Send did not complete" },
+  ]);
+});
+
+test("stalled-batch recovery settles more full batches than one transaction can hold", async () => {
+  const { t, event, user } = await setUpCampaign(1, { transactionLimits: true });
+  const stalledAt = Date.now() - STALLED_BATCH_MS - 60_000;
+
+  /** Settling a full batch reads 200 documents, so 25 of them exceed Convex's 4,096 reads per transaction. */
+  const campaignIds = await t.run(async (ctx) => {
+    const registration = await ctx.db.query("registrations").first();
+
+    if (!registration) throw new Error("Expected a registration");
+
+    const inserted: Id<"emailCampaigns">[] = [];
+
+    for (let index = 0; index < 25; index += 1) {
+      const campaignId = await ctx.db.insert("emailCampaigns", {
+        eventId: event._id,
+        subject: "Stalled",
+        fields: [],
+        status: "sending",
+        dispatchStartedAt: stalledAt,
+        createdByUserId: user._id,
+        recipientCount: 100,
+        batchesStarted: 1,
+        updatedAt: stalledAt,
+      });
+
+      const deliveryIds: Id<"emailDeliveries">[] = [];
+
+      for (let delivery = 0; delivery < 100; delivery += 1) {
+        deliveryIds.push(
+          await ctx.db.insert("emailDeliveries", {
+            campaignId,
+            eventId: event._id,
+            registrationId: registration._id,
+            toAddress: registration.attendeeEmail,
+            status: "pending",
+            updatedAt: stalledAt,
+          }),
+        );
+      }
+
+      await ctx.db.patch("emailCampaigns", campaignId, {
+        activeBatch: { number: 1, deliveryIds, nextCursor: null },
+      });
+      inserted.push(campaignId);
+    }
+
+    return inserted;
+  });
+
+  captureLogLines();
+
+  await t.mutation(internal.communications.campaignDispatch.recoverStalledCampaigns, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  for (const campaignId of campaignIds) {
+    expect((await readCampaign(t, campaignId))?.status).toBe("sent");
+  }
+});
+
 test("a stalled batch fails pending deliveries and advances the campaign", async () => {
   const { t, campaignId } = await setUpCampaign(2);
 
@@ -170,6 +273,7 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
     campaignId,
     cursor: null,
   });
+  await killScheduledSend(t);
   await t.run(
     async (ctx) =>
       await ctx.db.patch("emailCampaigns", campaignId, {
@@ -180,6 +284,7 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
   const logs = captureLogLines();
 
   await t.mutation(internal.communications.campaignDispatch.recoverStalledCampaigns, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(logs()).toEqual([
     {
       level: "error",
@@ -187,7 +292,7 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
       campaignId,
       emailsNotSent: 2,
     },
-    { level: "info", message: "Recovered stalled campaigns", campaignsRecovered: 1 },
+    { level: "info", message: "Scheduled recovery of stalled campaigns", campaignsScheduled: 1 },
   ]);
 
   const deliveries = await deliveriesFor(t, campaignId);

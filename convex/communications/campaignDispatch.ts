@@ -746,33 +746,44 @@ export const reconcileQueuedDeliveries = internalMutation({
   },
 });
 
-/** Finish active Campaign batches whose `sending` state has not updated within the stall window so dispatch can resume. */
+/**
+ * Finish active Campaign batches whose `sending` state has not updated within the stall window so dispatch can resume.
+ *
+ * Pages through every stalled Campaign, scheduling itself for the next page, so Campaigns it skips because they have no active batch cannot hide the ones behind them. Each batch is finished in its own transaction, because a page of full batches exceeds Convex's transaction limits and one that fails must not stop the others.
+ */
 export const recoverStalledCampaigns = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const cutoff = Date.now() - STALLED_BATCH_MS;
+  args: { cutoff: v.optional(v.number()), cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const cutoff = args.cutoff ?? Date.now() - STALLED_BATCH_MS;
 
     const sending = await ctx.db
       .query("emailCampaigns")
       .withIndex("by_status_and_updated_at", (q) =>
         q.eq("status", "sending").lt("updatedAt", cutoff),
       )
-      .take(RECONCILE_BATCH);
+      .paginate({ numItems: RECONCILE_BATCH, cursor: args.cursor ?? null });
 
-    let campaignsRecovered = 0;
+    let campaignsScheduled = 0;
 
-    for (const campaign of sending) {
+    for (const campaign of sending.page) {
       if (!campaign.activeBatch) continue;
 
-      const transition = await applyCampaignEvent(ctx, campaign, {
-        type: "batch-finished",
-        now: Date.now(),
-        batch: campaign.activeBatch,
-      });
-
-      if (transition.outcome === "applied") campaignsRecovered += 1;
+      await ctx.scheduler.runAfter(
+        0,
+        internal.communications.campaignDispatch.finishCampaignBatch,
+        { campaignId: campaign._id, batchNumber: campaign.activeBatch.number },
+      );
+      campaignsScheduled += 1;
     }
 
-    logSweep("Recovered stalled campaigns", { campaignsRecovered });
+    logSweep("Scheduled recovery of stalled campaigns", { campaignsScheduled });
+
+    if (!sending.isDone) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.communications.campaignDispatch.recoverStalledCampaigns,
+        { cutoff, cursor: sending.continueCursor },
+      );
+    }
   },
 });

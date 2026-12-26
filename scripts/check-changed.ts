@@ -23,6 +23,11 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const CODE = /\.[cm]?[jt]sx?$/u;
 const FORMATTABLE = /\.[cm]?[jt]sx?$|\.jsonc?$|\.css$|\.md$|\.html$|\.ya?ml$/u;
 const DOCS = /(?:^|\/)(?:docs|\.agents|\.claude\/skills)\/|\.md$/u;
+const TEST_FILE = /\.test\.tsx?$/u;
+
+/** Tests here start the scripts they cover as child processes, so no import connects a changed script, or a module it imports, to them. */
+const SCRIPT_TESTS = /^(?:scripts|tools)\//u;
+const EXTENSION = /\.[^./]+$/u;
 
 const CONFIG =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json|doctor\.config\.jsonc)$/u;
@@ -362,6 +367,106 @@ const writeReactDoctorFiles = Effect.fn("writeReactDoctorFiles")(function* (
   );
 });
 
+/**
+ * Find the files in `pathspecs` that name a changed file: by its path for code and for a file without an extension, which a test reads as `convex/betterAuth/schema.ts` or `.githooks/pre-commit` and a script imports as `../../../convex/lib/stripeApiVersion.ts`, and by its file name otherwise, which a test reads relative to itself as `../../styles.css`. A file at the root without an extension, such as `LICENSE`, has no name distinctive enough to search for.
+ *
+ * @returns The files, none when `git grep` exits 1 because nothing matches, or `CheckInputError` when git cannot search them.
+ */
+const filesNaming = Effect.fn("filesNaming")(function* (
+  files: ReadonlyArray<string>,
+  pathspecs: ReadonlyArray<string>,
+) {
+  const names = files.flatMap((file) => {
+    if (CODE.test(file)) return [file];
+
+    if (EXTENSION.test(file)) return [path.posix.basename(file)];
+
+    return file.includes("/") ? [file] : [];
+  });
+
+  if (names.length === 0) return [];
+
+  const args = ["grep", "-l", "-F", ...names.flatMap((name) => ["-e", name]), "--", ...pathspecs];
+
+  const { code, stdout } = yield* runCommand("git", args, { cwd: ROOT }).pipe(
+    Effect.catchTag("CommandSpawnError", (error) =>
+      Effect.fail(gitFailure(args, undefined, error)),
+    ),
+  );
+
+  if (code === 1) return [];
+
+  if (code !== 0) return yield* gitFailure(args, undefined);
+
+  return stdout.split("\n").filter((line) => line !== "");
+});
+
+/**
+ * Choose the test step. Every test runs when `runAll` is set: config can change any test, a deleted file can break a test no longer connected to it, and a new Convex module reaches tests through `import.meta.glob`. Otherwise only the tests that import a changed file run, with each changed file's sibling test, every test that names a changed file (they read it from disk, as `src/styles.test.ts` reads the stylesheet) and, when a script or a module a script names changed, every script test.
+ *
+ * @returns The step, none when no test is related to the change, or `CheckInputError` when git cannot list or search the tests.
+ */
+const planTests = Effect.fn("planTests")(function* ({
+  present,
+  runAll,
+}: {
+  present: ReadonlyArray<string>;
+  runAll: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+
+  if (runAll) {
+    const step: Step = {
+      name: "test (all files; config changed, a file was deleted or a Convex module was added)",
+      args: ["vp", "test", "run"],
+    };
+
+    return step;
+  }
+
+  const code = present.filter((file) => CODE.test(file));
+
+  const withExtension = present.filter((file) => EXTENSION.test(file));
+
+  const siblings = yield* Effect.filter(
+    withExtension
+      .filter((file) => !TEST_FILE.test(file))
+      .flatMap((file) =>
+        [".test.ts", ".test.tsx"].map((suffix) => file.replace(EXTENSION, suffix)),
+      ),
+    (file) => fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false)),
+  );
+
+  const readers = yield* filesNaming(present, ["*.test.ts", "*.test.tsx", ":(exclude).repos"]);
+
+  const scriptImports = yield* filesNaming(code, [
+    "scripts",
+    "tools",
+    ":(exclude)*.test.ts",
+    ":(exclude)*.test.tsx",
+  ]);
+
+  const scriptTests =
+    code.some((file) => SCRIPT_TESTS.test(file)) || scriptImports.length > 0
+      ? (yield* gitLines("ls-files", "--", "scripts", "tools")).filter((file) =>
+          TEST_FILE.test(file),
+        )
+      : [];
+
+  const files = [
+    ...new Set([...withExtension, ...siblings, ...readers, ...scriptTests]),
+  ].toSorted();
+
+  if (files.length === 0) return undefined;
+
+  const step: Step = {
+    name: `test (tests related to ${present.length} changed files)`,
+    args: ["vp", "test", "related", "--run", "--passWithNoTests", ...files],
+  };
+
+  return step;
+});
+
 type CheckPlan = {
   header: string;
   base: string;
@@ -575,9 +680,14 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   const configChanged = files.some((file) => CONFIG.test(file));
   const docsOnly = files.every((file) => DOCS.test(file));
 
+  const deleted = statuses.some((line) => line.startsWith("D\t"));
+
+  const nonDocDeleted = statuses.some(
+    (line) => line.startsWith("D\t") && !DOCS.test(line.slice(2)),
+  );
+
   const addedOrDeleted =
-    untracked.length > 0 ||
-    statuses.some((line) => line.startsWith("A\t") || line.startsWith("D\t"));
+    untracked.length > 0 || deleted || statuses.some((line) => line.startsWith("A\t"));
 
   const steps: Step[] = [];
   const skipped: string[] = [];
@@ -599,6 +709,11 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   if (docsOnly) {
     skipped.push("lint, typecheck and fallow: documentation only");
   } else {
+    const tests = yield* planTests({
+      present,
+      runAll: configChanged || nonDocDeleted || (codeChanged && convexFileAddedOrDeleted),
+    });
+
     if (codeChanged || configChanged) {
       steps.push(
         {
@@ -611,10 +726,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
             "--report-unused-disable-directives-severity=error",
           ],
         },
-        {
-          name: "test (all files; a subset is not faster at this size)",
-          args: ["vp", "test", "run"],
-        },
+        ...(tests === undefined ? [] : [tests]),
         { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
       );
 
@@ -651,6 +763,10 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
       }
     } else {
       skipped.push("lint and typecheck: no code or config changed");
+
+      if (tests === undefined)
+        skipped.push("tests: no code or config changed, and no test reads the changed files");
+      else steps.push(tests);
     }
 
     if (addedOrDeleted || configChanged) {
@@ -660,9 +776,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
     }
   }
 
-  if (!codeChanged && !configChanged) {
-    skipped.push("tests: no code or config changed");
-  }
+  if (docsOnly) skipped.push("tests: documentation only");
 
   const landingChanged = files.some(
     (file) =>

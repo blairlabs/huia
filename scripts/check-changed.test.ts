@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
+import { itemAt } from "../shared/item-at-test-helper.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PACKAGES = ["effect", "@effect"] as const;
@@ -34,8 +35,8 @@ afterAll(() => {
   rmSync(FIXTURES, { recursive: true });
 });
 
-/** Copies the script into its own repository, with its own temporary directory for the lock, so no test meets a real run. Inherited `GIT_*` variables are dropped, because a Git hook sets `GIT_DIR` to the caller's repository. */
-function createRepo(pnpm: string) {
+/** Copies the script, and any `base` files, into its own repository, with its own temporary directory for the lock, so no test meets a real run. Inherited `GIT_*` variables are dropped, because a Git hook sets `GIT_DIR` to the caller's repository. */
+function createRepo(pnpm: string, base: Readonly<Record<string, string>> = {}) {
   const root = mkdtempSync(path.join(FIXTURES, "case-"));
   const repo = path.join(root, "repo");
   const bin = path.join(root, "bin");
@@ -60,6 +61,11 @@ function createRepo(pnpm: string) {
   writeFileSync(path.join(bin, "pnpm"), `#!/bin/sh\n${pnpm}\n`);
   chmodSync(path.join(bin, "pnpm"), 0o755);
   writeFileSync(log, "");
+
+  for (const [file, content] of Object.entries(base)) {
+    mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    writeFileSync(path.join(repo, file), content);
+  }
 
   const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"));
 
@@ -164,7 +170,7 @@ describe.concurrent("check:changed", () => {
     expect(first).toMatchObject({ status: 0, stderr: "" });
     expect(first.stdout).toContain("check:changed: 1 files since ");
     expect(first.stdout).toMatch(/^> format \(1 files\) {2}pass {2}\d+\.\ds$/mu);
-    expect(first.stdout).toContain("  skipped  tests: no code or config changed");
+    expect(first.stdout).toContain("  skipped  tests: documentation only");
     expect(repo.logged()).toEqual(["vp fmt"]);
     expect(repo.cached()).toBe(true);
 
@@ -296,6 +302,74 @@ describe.concurrent("check:changed", () => {
 
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
+  });
+
+  it("a changed module that a script imports also runs every script test, since they start the script as a process", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    repo.write("shared/json.ts", `${readFileSync(path.join(ROOT, "shared/json.ts"), "utf8")}\n`);
+
+    const result = await repo.run();
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(result.stdout).toContain("> test (tests related to 1 changed files)  pass");
+
+    const testRun = itemAt(
+      repo.logged().filter((line) => line.includes(" vp test ")),
+      0,
+    );
+
+    expect(testRun).toMatch(/^--silent exec vp test related --run --passWithNoTests /u);
+    expect(testRun.split(" ")).toEqual(
+      expect.arrayContaining(["shared/json.ts", "scripts/pre-commit.test.ts"]),
+    );
+  });
+
+  it("a stylesheet-only change runs the tests that import it, its sibling test and every test that reads it", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"', {
+      "src/styles.css": ".a {}\n",
+      "src/styles.test.ts": "export {};\n",
+      "src/theme.test.ts": 'export const read = "../styles.css";\n',
+      "src/other.test.ts": "export {};\n",
+    });
+
+    repo.write("src/styles.css", ".b {}\n");
+
+    expect(await repo.run()).toMatchObject({ status: 0, stderr: "" });
+    expect(repo.logged()).toContain(
+      "--silent exec vp test related --run --passWithNoTests scripts/check-changed.test.ts src/styles.css src/styles.test.ts src/theme.test.ts",
+    );
+  });
+
+  it("a changed script also runs every script test, since they start scripts as processes", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    const budget = path.join(ROOT, "scripts/lib/stepBudget.ts");
+    repo.write("scripts/lib/stepBudget.ts", `${readFileSync(budget, "utf8")}\n`);
+
+    expect(await repo.run()).toMatchObject({ status: 0, stderr: "" });
+
+    const testRun = itemAt(
+      repo.logged().filter((line) => line.includes(" vp test ")),
+      0,
+    );
+
+    expect(testRun).toMatch(/^--silent exec vp test related --run --passWithNoTests /u);
+    expect(testRun.split(" ")).toEqual(
+      expect.arrayContaining([
+        "scripts/lib/stepBudget.ts",
+        "scripts/lib/stepBudget.test.ts",
+        "scripts/pre-commit.test.ts",
+      ]),
+    );
+  });
+
+  it("a deleted file, even an asset, runs every test", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"', { "public/logo.svg": "<svg/>\n" });
+    rmSync(path.join(repo.root, "public/logo.svg"));
+
+    const result = await repo.run();
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(repo.logged()).toContain("--silent exec vp test run");
   });
 
   it("a ref with no merge base says how to continue", async () => {

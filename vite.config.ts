@@ -236,6 +236,10 @@ const config = defineConfig({
           considerDefaultExhaustiveForUnions: false,
         },
       ],
+      "typescript/ban-ts-comment": [
+        "error",
+        { "ts-expect-error": { descriptionFormat: String.raw`[^\s:-]` } },
+      ],
       "regexp/confusing-quantifier": "error",
       "regexp/control-character-escape": "error",
       "regexp/match-any": "error",

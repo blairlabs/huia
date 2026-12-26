@@ -39,6 +39,27 @@ function sentryPlugins() {
  */
 const HANG_TIMEOUT_MS = 60_000;
 
+/**
+ * Test files that share one module graph per worker (`isolate: false`), which skips re-importing modules for every file: import was about 40% of suite time.
+ * A file here must leave no state behind: no module mocks, `vi.resetModules`, or stubbed environment it does not restore.
+ */
+const SHARED_MODULE_TESTS = ["src/**/*.test.{ts,tsx}", "shared/**/*.test.ts", "tools/**/*.test.ts"];
+
+/** Test files under `SHARED_MODULE_TESTS` that still need a fresh module graph each, because they reload modules, need env stubbed before a module reads it once on load, or fail when another file ran first in their worker. */
+const ISOLATED_TESTS = [
+  "src/features/mcp/**/*.test.{ts,tsx}",
+  "src/lib/server-env.test.ts",
+  "src/lib/auth-server.test.ts",
+  "src/lib/worker-handler.test.ts",
+  "src/features/registration/checkout-attempt.test.ts",
+];
+
+/**
+ * Directories whose test files get a fresh module graph each, as Vitest gives by default. Convex tests fail when they share modules with an earlier file in their worker.
+ * A test file matched neither here nor by `SHARED_MODULE_TESTS` does not run, so add a new top-level test directory to one of them.
+ */
+const ISOLATED_DIRECTORY_TESTS = ["{convex,deploy,scripts,site}/**/*.test.{ts,tsx}"];
+
 /** Ends a failed run with the command that repeats its test order. Vitest prints the seed only at the start, far above the failures, and reports a run that failed only on an unhandled error as `passed`. */
 function shuffleSeedReporter(): Reporter {
   let vitest: Vitest | undefined;
@@ -803,6 +824,21 @@ const config = defineConfig({
     sequence: { shuffle: true },
     retry: 0,
     reporters: [...configDefaults.reporters, shuffleSeedReporter()],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "shared-modules",
+          include: SHARED_MODULE_TESTS,
+          exclude: ISOLATED_TESTS,
+          isolate: false,
+        },
+      },
+      {
+        extends: true,
+        test: { name: "isolated", include: [...ISOLATED_DIRECTORY_TESTS, ...ISOLATED_TESTS] },
+      },
+    ],
   },
 });
 

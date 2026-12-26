@@ -10,7 +10,7 @@ import { readCache } from "./lib/checkCache.ts";
 import { CliExit, exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { checkConvexGeneratedModules } from "./lib/convexGeneratedModules.ts";
 import { errnoCode, failWithErrno } from "./lib/errno.ts";
-import { acquireMachineLock } from "./lib/machineLock.ts";
+import { MACHINE_LOCK_HELD_ENV, MACHINE_LOCK_PATH, acquireMachineLock } from "./lib/machineLock.ts";
 import { runCommand } from "./lib/runCommand.ts";
 import {
   defaultConcurrency,
@@ -31,7 +31,6 @@ const FORMAT_IGNORED =
 
 const ANTI_SLOP_TSCONFIG = "tools/oxlint/tsconfig.anti-slop.json";
 const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
-const LOCK = path.join(tmpdir(), "huia-check-changed.lock");
 const REPO_FILES_PATHSPEC = ["--", ".", ":(exclude).repos"] as const;
 
 type Step = { name: string; args: ReadonlyArray<string> };
@@ -254,6 +253,8 @@ const runStepProcess = Effect.fnUntraced(function* (step: Step, write: (chunk: s
   const child = yield* spawner.spawn(
     ChildProcess.make("pnpm", ["--silent", "exec", ...step.args], {
       cwd: ROOT,
+      env: { [MACHINE_LOCK_HELD_ENV]: "1" },
+      extendEnv: true,
       detached: true,
       killSignal: "SIGKILL",
     }),
@@ -594,9 +595,9 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
     });
   }
 
-  yield* acquireMachineLock(LOCK, ROOT, (holder) => {
+  yield* acquireMachineLock(MACHINE_LOCK_PATH, `check:changed in ${ROOT}`, (holder) => {
     console.log(
-      `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
+      `check:changed: waiting for ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
     );
   });
 

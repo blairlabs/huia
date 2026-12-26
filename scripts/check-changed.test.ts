@@ -204,13 +204,16 @@ describe.concurrent("check:changed", () => {
   it("a run waits for the one holding the lock, then checks", async () => {
     const repo = createRepo("exit 0");
     repo.write("NOTES.md", "one\n");
-    writeFileSync(repo.lock, JSON.stringify({ pid: process.pid, label: "/other/worktree" }));
+    writeFileSync(
+      repo.lock,
+      JSON.stringify({ pid: process.pid, label: "vp test run in /other/worktree" }),
+    );
 
     const run = repo.start();
-    await vi.waitFor(() => expect(run.output()).toContain("waiting for the run in"), WAIT);
+    await vi.waitFor(() => expect(run.output()).toContain("check:changed: waiting for"), WAIT);
 
     expect(run.output()).toContain(
-      `check:changed: waiting for the run in /other/worktree (pid ${process.pid}); two at once exhaust memory.\n`,
+      `check:changed: waiting for vp test run in /other/worktree (pid ${process.pid}); two at once exhaust memory.\n`,
     );
     expect(run.output()).not.toContain("> format");
 

@@ -1,9 +1,17 @@
 /// <reference types="node" />
 import { randomUUID } from "node:crypto";
 import { readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Data, Effect, FileSystem, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
 import { errnoCode, failWithErrno } from "./errno.ts";
+
+/** Lock shared by `pnpm check:changed`, `pnpm test` and `pnpm lint`, so only one of them runs on the machine at a time; two at once exhaust memory. It keeps the name it had when only `check:changed` took it, so worktrees on older commits still share it. */
+export const MACHINE_LOCK_PATH = path.join(tmpdir(), "huia-check-changed.lock");
+
+/** Environment variable set for a command that runs while its parent holds the machine lock, so a nested heavy command runs at once instead of waiting for its own parent. */
+export const MACHINE_LOCK_HELD_ENV = "HUIA_MACHINE_LOCK_HELD";
 
 const POLL_MS = 500;
 const STALE_GUARD_MS = 10_000;

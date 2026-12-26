@@ -17,6 +17,7 @@ import { countWaitlistEmailsToQueue, queueWaitlistEmails } from "@/convex/lib/wa
 import { cancelEmail } from "@/convex/lib/resend";
 import { writeLog } from "@/convex/lib/log";
 import { errorLogFields } from "@/shared/error-log-fields";
+import { deleteCheckInCounts } from "@/convex/lib/checkInCounts";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { eventStatus } from "@/convex/tables/events";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
@@ -319,6 +320,7 @@ export const cascadeDelete = internalMutation({
       return;
     }
 
+    await deleteCheckInCounts(ctx, eventId);
     await ctx.db.delete("events", eventId);
 
     await deleteUnusedEventImage(ctx, event);

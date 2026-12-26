@@ -1,5 +1,5 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type schema from "@/convex/schema";
 import type { TestConvex } from "convex-test";
 import type { FunctionArgs } from "convex/server";
@@ -14,6 +14,8 @@ import type { RichTextContent } from "@/shared/rich-text";
 import { createDefaultCheckInSessions } from "@/shared/check-in-sessions";
 import type { CheckInSession } from "@/shared/check-in-sessions";
 import { shouldNeverHappen } from "@/shared/defects";
+import { readCheckInCounts } from "@/convex/lib/checkInCounts";
+import type { CheckInCounts } from "@/convex/lib/checkInCounts";
 
 /** Build a minimal rich-text document containing a single paragraph with the given text. */
 export function richTextDoc(text: string): RichTextContent {
@@ -95,13 +97,43 @@ export async function insertEvent(
     activeCheckInSessionId,
     lastDaySort: 0,
     registeredCount: 0,
-    checkedInCount: 0,
     waitlistCount: 0,
     heldCount: 0,
     updatedAt: Date.now(),
   });
 
   return requireInserted(await ctx.db.get("events", id), "event");
+}
+
+/** Read an Event's Check-in counts as the dashboard shows them, failing when the Event is missing. */
+export async function eventCheckInCounts(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+): Promise<CheckInCounts> {
+  return await readCheckInCounts(
+    ctx,
+    requireInserted(await ctx.db.get("events", eventId), "event"),
+  );
+}
+
+/** Read an Event with its Check-in counts filled in from `eventCheckInCounts`, the shape it had when the counts lived on the Event, or `null` when missing. */
+export async function eventWithCheckInCounts(ctx: QueryCtx, eventId: Id<"events">) {
+  const event = await ctx.db.get("events", eventId);
+
+  if (!event) return null;
+
+  const counts = await readCheckInCounts(ctx, event);
+
+  const checkInSessions = [];
+
+  for (const session of event.checkInSessions) {
+    checkInSessions.push({
+      ...session,
+      checkedInCount: counts.sessionCheckedInCounts[session.id] ?? 0,
+    });
+  }
+
+  return { ...event, checkedInCount: counts.checkedInCount, checkInSessions };
 }
 
 /** Insert a test user and an active Membership with the given role for an Organisation. */

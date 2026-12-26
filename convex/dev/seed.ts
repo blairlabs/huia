@@ -499,7 +499,6 @@ async function seedEvent(
   const sessions = fixture.checkInSessions?.map((name) => ({
     id: createCheckInSessionId(),
     name,
-    checkedInCount: 0,
   }));
 
   await ctx.db.patch("events", eventId, {

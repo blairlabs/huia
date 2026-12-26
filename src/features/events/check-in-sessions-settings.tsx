@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { useMutation } from "convex/react";
+import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { BadgeCheckIcon, PlusIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -20,6 +21,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
+import { checkInCountsQuery } from "@/features/events/event-table-queries";
 import type { EventDoc } from "@/lib/convex-queries";
 import { toast, toastError } from "@/lib/toast";
 import {
@@ -213,9 +215,11 @@ function RenameCheckInSessionDialog({
 function DeleteCheckInSessionButton({
   event,
   session,
+  checkedInCount,
 }: {
   event: EventDoc;
   session: CheckInSession;
+  checkedInCount: number | undefined;
 }) {
   const removeSession = useMutation(api.events.checkInSessions.remove);
   const [deleting, setDeleting] = useState(false);
@@ -224,7 +228,7 @@ function DeleteCheckInSessionButton({
   const liveSessions = liveCheckInSessions(event.checkInSessions);
   const sessionDeleting = isCheckInSessionDeleting(session);
   const remainingLive = liveSessions.filter((entry) => entry.id !== session.id);
-  const disabled = sessionDeleting || liveSessions.length <= 1;
+  const disabled = sessionDeleting || liveSessions.length <= 1 || checkedInCount === undefined;
   const willReturnToSingle = remainingLive.length === 1;
   const isActive = event.activeCheckInSessionId === session.id;
   const nextActive = remainingLive[0];
@@ -246,7 +250,7 @@ function DeleteCheckInSessionButton({
     }
   }
 
-  const displayedCount = confirmCount ?? session.checkedInCount;
+  const displayedCount = confirmCount ?? checkedInCount ?? 0;
   const checkInWord = displayedCount === 1 ? "check-in" : "check-ins";
 
   return (
@@ -255,8 +259,8 @@ function DeleteCheckInSessionButton({
         label="Delete session"
         disabled={disabled || deleting}
         onClick={() => {
-          if (session.checkedInCount === 0) void handleImmediateDelete();
-          else setConfirmCount(session.checkedInCount);
+          if (checkedInCount === 0) void handleImmediateDelete();
+          else if (checkedInCount !== undefined) setConfirmCount(checkedInCount);
         }}
       />
       <ActionConfirmationDialog
@@ -278,7 +282,7 @@ function DeleteCheckInSessionButton({
         confirmVariant="destructive"
         errorLabel="Could not delete check-in session. Try again."
         onConfirm={async () => {
-          const expectedCheckedInCount = confirmCount ?? session.checkedInCount;
+          const expectedCheckedInCount = confirmCount ?? checkedInCount ?? 0;
 
           try {
             await removeSession({
@@ -299,11 +303,13 @@ function DeleteCheckInSessionButton({
 
 function SessionRow({
   session,
+  checkedInCount,
   isActive,
   handle,
   actions,
 }: {
   session: CheckInSession;
+  checkedInCount: number | undefined;
   isActive: boolean;
   handle?: ReactNode;
   actions: ReactNode;
@@ -320,7 +326,7 @@ function SessionRow({
             as="span"
             className="mr-2 inline-block min-w-20 text-right tabular-nums"
           >
-            {session.checkedInCount} checked in
+            {checkedInCount === undefined ? "…" : `${checkedInCount} checked in`}
           </Text>
           {actions}
         </>
@@ -336,6 +342,10 @@ function SessionRow({
 /** Event settings page for Check-in sessions: adding the first extra session enables multi-session Check-in, and the page handles renaming, reordering, deletion, and active-session selection. */
 export function EventCheckInSettings({ event }: { event: EventDoc }) {
   const reorder = useMutation(api.events.checkInSessions.reorder);
+  const { data: counts } = useQuery(checkInCountsQuery(event._id));
+
+  const sessionCount = (sessionId: string) =>
+    counts ? (counts.sessionCheckedInCounts[sessionId] ?? 0) : undefined;
 
   const multiSession = isMultiSessionEvent(event);
   const activeSession = getActiveCheckInSession(event);
@@ -379,6 +389,7 @@ export function EventCheckInSettings({ event }: { event: EventDoc }) {
             renderItem={(session, handle) => (
               <SessionRow
                 session={session}
+                checkedInCount={sessionCount(session.id)}
                 isActive={session.id === activeSession.id}
                 handle={anyDeleting ? undefined : handle}
                 actions={
@@ -388,7 +399,11 @@ export function EventCheckInSettings({ event }: { event: EventDoc }) {
                       session={session}
                       disabled={isCheckInSessionDeleting(session)}
                     />
-                    <DeleteCheckInSessionButton event={event} session={session} />
+                    <DeleteCheckInSessionButton
+                      event={event}
+                      session={session}
+                      checkedInCount={sessionCount(session.id)}
+                    />
                   </>
                 }
               />
@@ -396,6 +411,7 @@ export function EventCheckInSettings({ event }: { event: EventDoc }) {
             renderOverlay={(session, handle) => (
               <SessionRow
                 session={session}
+                checkedInCount={sessionCount(session.id)}
                 isActive={session.id === activeSession.id}
                 handle={handle}
                 actions={

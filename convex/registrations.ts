@@ -33,6 +33,8 @@ import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import type { MemberContext } from "@/convex/lib/auth";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
+import { countCheckIns } from "@/convex/lib/checkInCounts";
+import type { TicketCheckInCountChange } from "@/convex/lib/checkInCounts";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import {
   assertOrgOwnership,
@@ -76,6 +78,7 @@ import type { CheckInFilter, ParticipantSort } from "@/shared/table-page";
 import {
   activeSessionCheckInRules,
   findCheckInSession,
+  hasAnyTicketCheckIn,
   isCheckInSessionDeleting,
   isMultiSessionEvent,
   isTicketCheckedInForSession,
@@ -988,20 +991,13 @@ export const remove = memberMutation({
   handler: async (ctx, { registrationId }) => {
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
     const wasFull = isEventFull(event);
-    const checkedInSessions = await deleteRegistration(ctx, reg);
-    const sessionCheckIns = new Map<string, number>();
 
-    for (const sessionId of checkedInSessions) {
-      sessionCheckIns.set(sessionId, (sessionCheckIns.get(sessionId) ?? 0) + 1);
-    }
-
+    await countCheckIns(ctx, event._id, await deleteRegistration(ctx, reg));
     await countRegistrationDays(ctx, event.orgId, [reg.createdDay], -1);
 
     const counts = eventCountsAfterDeletes(event, {
       registrations: reg.capacityReleasedAt === undefined ? 1 : 0,
       releasedRegistrations: reg.capacityReleasedAt === undefined ? 0 : 1,
-      checkedIn: checkedInSessions.length > 0 ? 1 : 0,
-      sessionCheckIns,
     });
 
     await ctx.db.patch("events", event._id, counts);
@@ -1048,22 +1044,17 @@ export const removeMany = bulkMemberMutation({
 
     const event = await requireEventWithMembership(ctx, firstRegistration.eventId);
     const wasFull = isEventFull(event);
-    let checkedInDeleted = 0;
-    const sessionCheckIns = new Map<string, number>();
+    const removedCheckIns: TicketCheckInCountChange[] = [];
 
     for (const reg of registrations) {
       if (reg.eventId !== event._id) {
         throw new ConvexError("Registrations must belong to the same event");
       }
 
-      const checkedInSessions = await deleteRegistration(ctx, reg);
-
-      if (checkedInSessions.length > 0) checkedInDeleted += 1;
-
-      for (const sessionId of checkedInSessions) {
-        sessionCheckIns.set(sessionId, (sessionCheckIns.get(sessionId) ?? 0) + 1);
-      }
+      removedCheckIns.push(...(await deleteRegistration(ctx, reg)));
     }
+
+    await countCheckIns(ctx, event._id, removedCheckIns);
 
     await countRegistrationDays(
       ctx,
@@ -1076,8 +1067,6 @@ export const removeMany = bulkMemberMutation({
       registrations: registrations.filter((reg) => reg.capacityReleasedAt === undefined).length,
       releasedRegistrations: registrations.filter((reg) => reg.capacityReleasedAt !== undefined)
         .length,
-      checkedIn: checkedInDeleted,
-      sessionCheckIns,
     });
 
     await ctx.db.patch("events", event._id, counts);
@@ -1556,15 +1545,26 @@ async function registrationsForTickets(ctx: QueryCtx, tickets: Doc<"tickets">[])
   return rows.filter((row) => row !== null);
 }
 
+/** Delete a Registration and its Ticket, returning the Check-in count change the Ticket's Check-ins leave behind. */
 async function deleteRegistration(
   ctx: MutationCtx,
   reg: Pick<Doc<"registrations">, "_id" | "fieldValues">,
-): Promise<string[]> {
+): Promise<TicketCheckInCountChange[]> {
   const ticket = await ticketForRegistration(ctx, reg._id);
   await decrementFieldAnswerCountsFromValues(ctx, reg.fieldValues);
 
   if (ticket) await ctx.db.delete("tickets", ticket._id);
   await ctx.db.delete("registrations", reg._id);
 
-  return ticket ? Object.keys(ticket.checkIns) : [];
+  if (!ticket || !hasAnyTicketCheckIn(ticket.checkIns)) return [];
+
+  return [
+    {
+      ticketId: ticket._id,
+      attendees: -1,
+      sessions: Object.fromEntries(
+        Object.keys(ticket.checkIns).map((sessionId) => [sessionId, -1]),
+      ),
+    },
+  ];
 }

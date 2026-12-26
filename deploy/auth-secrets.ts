@@ -55,7 +55,6 @@ const keepSiteSecret = Effect.fnUntraced(function* (
     return yield* new AuthSecretError({
       operation: "keepSiteSecret",
       reason: "DiffersFromConvex",
-      variable,
       message: `${variable} is already set for this site on Convex, and this deploy would replace it with another, which would break sign-in. Copy the value from the Convex dashboard into ${variable} in .env, then deploy again.`,
     });
   }
@@ -64,7 +63,6 @@ const keepSiteSecret = Effect.fnUntraced(function* (
     return yield* new AuthSecretError({
       operation: "keepSiteSecret",
       reason: "DiffersFromSaved",
-      variable,
       message: `${variable} in your settings is not the one this site was set up with, and a site cannot change it. Remove it from your settings, then deploy again.`,
     });
   }

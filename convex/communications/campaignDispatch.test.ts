@@ -105,6 +105,16 @@ async function killScheduledSend(t: TestConvex<typeof schema>) {
   });
 }
 
+/** Backdates the Campaign's last update past the stall window. */
+async function stallCampaign(t: TestConvex<typeof schema>, campaignId: Id<"emailCampaigns">) {
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch("emailCampaigns", campaignId, {
+        updatedAt: Date.now() - STALLED_BATCH_MS - 60_000,
+      }),
+  );
+}
+
 function resendEvent(type: "email.sent" | "email.delivered"): EmailEvent {
   const timestamp = new Date().toISOString();
 
@@ -186,6 +196,7 @@ test("delivery statuses only move forward", async () => {
 });
 
 test("stalled-batch recovery reaches a stalled batch behind 100 stalled campaigns without one", async () => {
+  useDevOutbox();
   const { t, event, user, campaignId } = await setUpCampaign(1);
 
   await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
@@ -215,9 +226,7 @@ test("stalled-batch recovery reaches a stalled batch behind 100 stalled campaign
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 
   expect((await readCampaign(t, campaignId))?.activeBatch).toBeUndefined();
-  expect(await deliveriesFor(t, campaignId)).toMatchObject([
-    { status: "failed", error: "Send did not complete" },
-  ]);
+  expect(await outboxRecipients(t)).toEqual(["participant0@example.com"]);
 });
 
 test("stalled-batch recovery settles more full batches than one transaction can hold", async () => {
@@ -261,7 +270,7 @@ test("stalled-batch recovery settles more full batches than one transaction can 
       }
 
       await ctx.db.patch("emailCampaigns", campaignId, {
-        activeBatch: { number: 1, deliveryIds, nextCursor: null },
+        activeBatch: { number: 1, deliveryIds, nextCursor: null, resumed: true },
       });
       inserted.push(campaignId);
     }
@@ -279,7 +288,7 @@ test("stalled-batch recovery settles more full batches than one transaction can 
   }
 });
 
-test("a stalled batch fails pending deliveries and advances the campaign", async () => {
+test("a batch that stalls again after being resumed fails its pending deliveries and advances the campaign", async () => {
   const { t, campaignId } = await setUpCampaign(2);
 
   await t.mutation(internal.communications.campaignDispatch.dispatch, {
@@ -287,12 +296,13 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
     cursor: null,
   });
   await killScheduledSend(t);
-  await t.run(
-    async (ctx) =>
-      await ctx.db.patch("emailCampaigns", campaignId, {
-        updatedAt: Date.now() - STALLED_BATCH_MS - 60_000,
-      }),
-  );
+  await stallCampaign(t, campaignId);
+  await t.mutation(internal.communications.campaignDispatch.recoverCampaignBatch, {
+    campaignId,
+    batchNumber: 1,
+  });
+  await killScheduledSend(t);
+  await stallCampaign(t, campaignId);
 
   const logs = captureLogLines();
 
@@ -1606,49 +1616,54 @@ test("webhooks for emails already handed off do not conflict with handing off th
   expect(conflictingWrites(handOff, webhooks)).toEqual([]);
 });
 
-test("recovering a stalled batch mid-send fails that batch once and sends every other participant exactly once", async () => {
+/** The first send is still scheduled when recovery runs, so it and the resumed one both run. */
+test("recovery during a late send emails every participant exactly once", async () => {
   useDevOutbox();
   const { t, campaignId } = await setUpCampaign(250);
 
   await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
-
-  const firstBatch = new Set((await deliveriesFor(t, campaignId)).map((delivery) => delivery._id));
-
-  await t.run(
-    async (ctx) =>
-      await ctx.db.patch("emailCampaigns", campaignId, {
-        updatedAt: Date.now() - STALLED_BATCH_MS - 60_000,
-      }),
-  );
+  await stallCampaign(t, campaignId);
   captureLogLines();
+
   await t.mutation(internal.communications.campaignDispatch.recoverStalledCampaigns, {});
-  await t.mutation(internal.communications.campaignDispatch.reconcileQueuedDeliveries, {});
+  await t.mutation(internal.communications.campaignDispatch.recoverStalledCampaigns, {});
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 
-  const deliveries = await deliveriesFor(t, campaignId);
   const recipients = await outboxRecipients(t);
 
-  expect(deliveries).toHaveLength(250);
-  expect(
-    deliveries.every((delivery) =>
-      firstBatch.has(delivery._id)
-        ? delivery.status === "failed" && delivery.error === "Send did not complete"
-        : ["queued", "sent", "delivered"].includes(delivery.status),
-    ),
-  ).toBe(true);
-  expect(recipients).toHaveLength(150);
-  expect(new Set(recipients).size).toBe(150);
-  expect(new Set(recipients)).toEqual(
-    new Set(
-      deliveries
-        .filter((delivery) => !firstBatch.has(delivery._id))
-        .map((delivery) => delivery.toAddress),
-    ),
-  );
+  expect(recipients).toHaveLength(250);
+  expect(new Set(recipients).size).toBe(250);
   expect(await readCampaign(t, campaignId)).toMatchObject({
     status: "sent",
-    dispatchedCount: 150,
+    dispatchedCount: 250,
   });
+});
+
+test("recovery sends the rest of a batch whose sender died partway, without repeating an email", async () => {
+  useDevOutbox();
+  const { t, campaignId } = await setUpCampaign(3);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const handedOff = itemAt(await deliveriesFor(t, campaignId), 0);
+
+  await t.mutation(internal.communications.campaignDispatch.enqueueDeliveries, {
+    campaignId,
+    emails: renderedEmails([handedOff]),
+  });
+  await killScheduledSend(t);
+  await stallCampaign(t, campaignId);
+  captureLogLines();
+
+  await t.mutation(internal.communications.campaignDispatch.recoverStalledCampaigns, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  expect((await outboxRecipients(t)).toSorted((a, b) => a.localeCompare(b))).toEqual([
+    "participant0@example.com",
+    "participant1@example.com",
+    "participant2@example.com",
+  ]);
+  expect(await readCampaign(t, campaignId)).toMatchObject({ status: "sent", dispatchedCount: 3 });
 });
 
 /** Seeds a sending Campaign whose body repeats a text Participant Field's answer `repeats` times, with one Participant per answer. */

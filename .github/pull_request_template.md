@@ -33,6 +33,6 @@ demonstrate the change. Upload evidence to GitHub and embed or link it here.
 Never commit PR-only assets.
 
 For UI changes on the `/dashboard` route, run `pnpm screenshots` and commit the
-regenerated images. -->
+regenerated image. -->
 
 <!-- If you used an agent, end with the model and harness that did the work. -->

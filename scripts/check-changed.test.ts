@@ -271,6 +271,7 @@ describe.concurrent("check:changed", () => {
     ["a script", "scripts/example.ts", "export const value = 1;\n"],
     ["a test helper", "src/example-test-helper.ts", "export const value = 1;\n"],
     ["deployment code", "deploy/example.ts", "export const value = 1;\n"],
+    ["code a spawned script imports", "shared/example.ts", "export const value = 1;\n"],
     ["a file tests read from disk", "src/styles.css", "body {}\n"],
   ])("a change to %s runs every test", async (_, file, content) => {
     const repo = createRepo('echo "$*" >> "$LOG"');

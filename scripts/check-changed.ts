@@ -27,10 +27,10 @@ const CONFIG =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json|doctor\.config\.jsonc)$/u;
 
 /**
- * Files outside the module graph `vp test related` walks: test setup, generated Convex code, the schema every Convex test loads, and code that tests reach by spawning a process or reading from disk. A change to one runs every test, as does a change to any file that is neither code nor docs, because a test can read it from disk, as tests read `src/styles.css` and the workflows.
+ * Files outside the module graph `vp test related` walks: test setup, generated Convex code, the schema every Convex test loads, and code that tests reach by spawning a process or reading from disk. A spawned script's imports are outside the graph too, so `shared/`, `convex/dev/` and `convex/lib/stripeApiVersion.ts`, which the scripts import, also run every test. A change to one runs every test, as does a change to any file that is neither code nor docs, because a test can read it from disk, as tests read `src/styles.css` and the workflows.
  */
 const TESTS_ALL =
-  /^(?:convex\/test\/|convex\/_generated\/|convex\/schema\.ts$|scripts\/|deploy\/|tools\/)|(?:testHelper|test-helper)[^/]*$/u;
+  /^(?:convex\/test\/|convex\/_generated\/|convex\/schema\.ts$|convex\/dev\/|convex\/lib\/stripeApiVersion\.ts$|shared\/|scripts\/|deploy\/|tools\/)|(?:testHelper|test-helper)[^/]*$/u;
 
 const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/skills\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$|^site\/pnpm-lock\.yaml$/u;

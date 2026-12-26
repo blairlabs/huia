@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { internalQuery } from "@/convex/_generated/server";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { canEmailWaitlist } from "@/convex/lib/waitlistEmails";
@@ -59,7 +60,7 @@ export const waitlistOpenData = internalQuery({
 
     const event = await ctx.db.get("events", entry.eventId);
 
-    if (!event || !canEmailWaitlist(event)) return null;
+    if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) return null;
     const org = await ctx.db.get("organizations", event.orgId);
 
     if (!org) return null;

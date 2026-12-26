@@ -5,6 +5,7 @@ import {
   verifiedSubmissionAction,
   zMemberMutation,
 } from "@/convex/lib/functions";
+import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { z } from "zod";
@@ -234,7 +235,7 @@ async function queueEntryEmails(
 ): Promise<Set<Id<"waitlistEntries">>> {
   const queued = new Set<Id<"waitlistEntries">>();
 
-  if (!canEmailWaitlist(event)) return queued;
+  if (!canEmailWaitlist(await withRegistrationCounts(ctx, event))) return queued;
 
   const now = Date.now();
 
@@ -302,7 +303,7 @@ export const completeJoin = zInternalMutation({
   handler: async (ctx, { allowlistRevision, ...args }) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
-    if (!canJoinWaitlist(event)) {
+    if (!canJoinWaitlist(await withRegistrationCounts(ctx, event))) {
       throw new ConvexError(
         isOpenStatus(event.status)
           ? "A spot is available. Register now."
@@ -754,7 +755,7 @@ export const queueNotificationBatch = internalMutation({
   handler: async (ctx, { eventId, reason }) => {
     const event = await ctx.db.get("events", eventId);
 
-    if (!event || !canEmailWaitlist(event)) return;
+    if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) return;
 
     const now = Date.now();
 

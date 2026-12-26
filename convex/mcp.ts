@@ -1,4 +1,5 @@
 import { readCheckInCounts, sessionCheckedInCount } from "@/convex/lib/checkInCounts";
+import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -118,7 +119,10 @@ export const getEvent = memberQuery({
 
     if (!event) return null;
 
-    const checkIns = await readCheckInCounts(ctx, event._id);
+    const [checkIns, counted] = await Promise.all([
+      readCheckInCounts(ctx, event._id),
+      withRegistrationCounts(ctx, event),
+    ]);
 
     return {
       id: event._id,
@@ -136,7 +140,7 @@ export const getEvent = memberQuery({
       ticketPriceCents: event.ticketPriceCents,
       currency: CURRENCY_CODE,
       capacity: event.capacity,
-      spotsRemaining: spotsRemaining(event),
+      spotsRemaining: spotsRemaining(counted),
       allowMultipleRegistrationsPerEmail: event.allowMultipleRegistrationsPerEmail,
       allowlistOnly: event.allowlistOnly,
       waitlistConfirmationText: event.waitlistConfirmationText ?? null,
@@ -148,10 +152,10 @@ export const getEvent = memberQuery({
         deletingAt: session.deletingAt ?? null,
       })),
       activeCheckInSessionId: event.activeCheckInSessionId,
-      registeredCount: event.registeredCount,
+      registeredCount: counted.registeredCount,
       checkedInCount: checkIns.checkedInCount,
       waitlistCount: event.waitlistCount,
-      heldCount: event.heldCount,
+      heldCount: counted.heldCount,
       createdAt: event._creationTime,
       updatedAt: event.updatedAt,
     };

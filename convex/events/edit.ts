@@ -1,3 +1,4 @@
+import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
@@ -121,9 +122,7 @@ export async function insertEvent(
     capacity,
     allowMultipleRegistrationsPerEmail,
     allowlistOnly: false,
-    registeredCount: 0,
     waitlistCount: 0,
-    heldCount: 0,
     lastDaySort: eventLastDaySort(fields),
     updatedAt: now,
   });
@@ -192,10 +191,10 @@ export const duplicate = zMemberMutation({
       imageUploadId: undefined,
       releasedRegistrationCount: undefined,
       deletingAt: undefined,
-      registeredCount: 0,
+      registeredCount: undefined,
       checkedInCount: undefined,
       waitlistCount: 0,
-      heldCount: 0,
+      heldCount: undefined,
       updatedAt: now,
     });
 
@@ -404,9 +403,12 @@ export const update = zMemberMutation({
 
     if (ticketPriceCents !== undefined) patch.ticketPriceCents = ticketPriceCents;
 
-    if (capacity !== undefined) {
+    /** Only a Capacity change can change whether the Event is Full, so other edits don't read its counts. */
+    const counted = capacity === undefined ? null : await withRegistrationCounts(ctx, event);
+
+    if (capacity !== undefined && counted) {
       const next = capacity;
-      const committed = event.registeredCount + event.heldCount;
+      const committed = counted.registeredCount + counted.heldCount;
 
       if (next > 0 && next < committed) {
         throw new ConvexError(
@@ -416,8 +418,6 @@ export const update = zMemberMutation({
 
       patch.capacity = next;
     }
-
-    const wasFull = isEventFull(event);
 
     await ctx.db.patch("events", eventId, patch);
 
@@ -433,7 +433,7 @@ export const update = zMemberMutation({
       });
     }
 
-    await notifyCapacityChange(ctx, updated, wasFull);
+    if (counted) await notifyCapacityChange(ctx, updated, isEventFull(counted));
   },
 });
 

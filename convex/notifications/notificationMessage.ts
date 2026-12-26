@@ -1,4 +1,5 @@
 import { disputeStatusLabels } from "@/shared/payment-disputes";
+import type { RegistrationCounts } from "@/convex/lib/registrationCounts";
 import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { v } from "convex/values";
@@ -56,8 +57,9 @@ export type NotificationMessageField = NotificationMessage["fields"][number];
 /** Subset of Event fields and schedule metadata used to populate Notification messages. */
 export type NotificationEventSummary = Pick<
   Doc<"events">,
-  "name" | "registeredCount" | "waitlistCount" | "heldCount" | "capacity" | "status"
+  "name" | "waitlistCount" | "capacity" | "status"
 > &
+  Pick<RegistrationCounts, "registeredCount" | "heldCount"> &
   EventScheduleEdit & { location?: string | null };
 
 /** Safe domain facts used to build a Notification message without exposing emails, Participant Field answers, or Ticket links. */

@@ -1,6 +1,10 @@
 import type { Doc } from "@/convex/_generated/dataModel";
 
-type CountedEvent = Pick<Doc<"events">, "capacity" | "registeredCount" | "heldCount">;
+/** An Event's Capacity with its occupied and held seat counts, as `readRegistrationCounts` returns them. */
+type CountedEvent = Pick<Doc<"events">, "capacity"> & {
+  readonly registeredCount: number;
+  readonly heldCount: number;
+};
 
 /** Returns the raw seat balance for limited Capacity, subtracting occupied and held seats without clamping. */
 export function freeSeats(event: CountedEvent): number {
@@ -20,8 +24,9 @@ export function isEventFull(event: CountedEvent): boolean {
 }
 
 /** Counts all retained Registrations, including those whose seats have been released. */
-export function countRegistrations(
-  event: Pick<Doc<"events">, "registeredCount" | "releasedRegistrationCount">,
-): number {
+export function countRegistrations(event: {
+  readonly registeredCount: number;
+  readonly releasedRegistrationCount?: number;
+}): number {
   return event.registeredCount + (event.releasedRegistrationCount ?? 0);
 }

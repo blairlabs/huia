@@ -10,6 +10,7 @@ import { badgeConfigSchema, normalizeBadgeConfig } from "@/shared/badge-config";
 import type { BadgeConfig } from "@/shared/badge-config";
 import { DELETE_BATCH_SIZE, deleteTableBatch } from "@/convex/lib/batch";
 import { checkInTicket } from "@/convex/lib/checkIn";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { normalizeHexColor } from "@/shared/color";
 import { seedEvents } from "@/convex/dev/seedEvents";
 import type { SeedCampaign, SeedEvent } from "@/convex/dev/seedEvents";
@@ -354,10 +355,7 @@ async function insertRegistrations(
     }
   }
 
-  await ctx.db.patch("events", event._id, {
-    registeredCount: seeded.length,
-    updatedAt: Date.now(),
-  });
+  await addRegistrationCounts(ctx, event._id, { registeredCount: seeded.length });
 
   for (const { registrationId, sessionId, at } of checkIns) {
     const ticket = await ctx.db

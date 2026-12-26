@@ -8,6 +8,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
 import { readCheckInCounts } from "@/convex/lib/checkInCounts";
+import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 import {
   insertAdmin,
@@ -52,15 +53,12 @@ type Counts = {
 
 /** Read an Event's counts the way the app reads them. */
 async function countsAsRead(ctx: QueryCtx, event: Doc<"events">): Promise<Counts> {
-  const checkIns = await readCheckInCounts(ctx, event._id);
+  const [registrations, checkIns] = await Promise.all([
+    readRegistrationCounts(ctx, event._id),
+    readCheckInCounts(ctx, event._id),
+  ]);
 
-  return {
-    registeredCount: event.registeredCount,
-    heldCount: event.heldCount,
-    releasedRegistrationCount: event.releasedRegistrationCount ?? 0,
-    waitlistCount: event.waitlistCount,
-    ...checkIns,
-  };
+  return { ...registrations, waitlistCount: event.waitlistCount, ...checkIns };
 }
 
 /** Recount an Event's counts from the source documents: Registrations, Checkouts, Waitlist Entries and Tickets. */
@@ -107,12 +105,18 @@ async function countsFromSource(ctx: QueryCtx, event: Doc<"events">): Promise<Co
 
 /** Rows that must go when their Event does. */
 async function leftoverCountRows(ctx: QueryCtx, eventId: Id<"events">): Promise<number> {
-  const rows = await ctx.db
-    .query("eventCheckInCounts")
-    .withIndex("by_event_and_shard", (q) => q.eq("eventId", eventId))
-    .take(ROW_BOUND);
+  const [checkIns, registrations] = await Promise.all([
+    ctx.db
+      .query("eventCheckInCounts")
+      .withIndex("by_event_and_shard", (q) => q.eq("eventId", eventId))
+      .take(ROW_BOUND),
+    ctx.db
+      .query("eventRegistrationCounts")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(ROW_BOUND),
+  ]);
 
-  return rows.length;
+  return checkIns.length + registrations.length;
 }
 
 /** A small deterministic PRNG (mulberry32), so a failing seed replays exactly. */

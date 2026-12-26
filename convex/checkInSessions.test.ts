@@ -7,6 +7,7 @@ import { api, internal } from "@/convex/_generated/api";
 import { buildNotificationMessage } from "@/convex/notifications/notificationMessage";
 import { notificationEventSummary } from "@/convex/notifications/notificationEventSummary";
 import schema from "@/convex/schema";
+import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import {
   insertAdmin,
   insertEvent,
@@ -14,7 +15,7 @@ import {
   insertOrganization,
   insertRegistration,
   nextSubmissionKey,
-  eventWithCheckInCounts,
+  eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { MAX_CHECK_IN_SESSIONS } from "@/shared/limits";
 
@@ -69,7 +70,7 @@ test("session lifecycle preserves single-session check-ins, enforces limits and 
     eventId: event._id,
   });
 
-  let current = await t.run(async (ctx) => await eventWithCheckInCounts(ctx, event._id));
+  let current = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(current?.checkInSessions).toEqual([
     { id: session1Id, name: "Session 1", checkedInCount: 1 },
     { id: session2Id, name: "Session 2", checkedInCount: 0 },
@@ -107,7 +108,7 @@ test("session lifecycle preserves single-session check-ins, enforces limits and 
     sessionIds: [session2Id, session1Id],
   });
 
-  current = await t.run(async (ctx) => await eventWithCheckInCounts(ctx, event._id));
+  current = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(current?.checkInSessions.map((session) => session.name)).toEqual(["Day 2", "Day 1"]);
 
   await asAdmin.mutation(api.events.checkInSessions.setActive, {
@@ -121,7 +122,7 @@ test("session lifecycle preserves single-session check-ins, enforces limits and 
     expectedCheckedInCount: 0,
   });
 
-  current = await t.run(async (ctx) => await eventWithCheckInCounts(ctx, event._id));
+  current = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(current?.checkInSessions).toEqual([{ id: session1Id, name: "Day 1", checkedInCount: 1 }]);
   expect(current?.activeCheckInSessionId).toBe(session1Id);
   expect(current?.checkedInCount).toBe(1);
@@ -175,7 +176,7 @@ test("deleting a session with recorded check-ins purges them and preserves check
     ticketId: onlySecond.ticket._id,
   });
 
-  const updatedEvent = await t.run(async (ctx) => await eventWithCheckInCounts(ctx, event._id));
+  const updatedEvent = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(updatedEvent?.checkedInCount).toBe(2);
   expect(updatedEvent?.checkInSessions).toEqual([
     { id: session1Id, name: "Session 1", checkedInCount: 1 },
@@ -205,7 +206,7 @@ test("deleting a session with recorded check-ins purges them and preserves check
   });
 
   const state = await t.run(async (ctx) => ({
-    event: await eventWithCheckInCounts(ctx, event._id),
+    event: await eventWithCounts(ctx, event._id),
     bothTicket: await ctx.db.get("tickets", both.ticket._id),
     onlySecondTicket: await ctx.db.get("tickets", onlySecond.ticket._id),
   }));
@@ -262,7 +263,7 @@ test("deleting a session with over 200 checked-in tickets stays pending until cl
     expectedCheckedInCount: 210,
   });
 
-  const midPurge = await t.run(async (ctx) => await eventWithCheckInCounts(ctx, event._id));
+  const midPurge = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(midPurge?.activeCheckInSessionId).toBe(session1Id);
   expect(midPurge?.checkInSessions).toHaveLength(2);
   expect(midPurge?.checkInSessions[1]?.deletingAt).toBeDefined();
@@ -292,7 +293,7 @@ test("deleting a session with over 200 checked-in tickets stays pending until cl
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 
   const after = await t.run(async (ctx) => ({
-    event: await eventWithCheckInCounts(ctx, event._id),
+    event: await eventWithCounts(ctx, event._id),
     remainingCheckedIn: await ctx.db
       .query("tickets")
       .withIndex("by_event_and_has_check_in", (q) =>
@@ -340,7 +341,7 @@ test("duplicating an event copies sessions with 0 check-ins and activates the fi
     name: "Duplicated Event",
   });
 
-  const copy = await t.run(async (ctx) => await eventWithCheckInCounts(ctx, copyId));
+  const copy = await t.run(async (ctx) => await eventWithCounts(ctx, copyId));
 
   expect(
     copy?.checkInSessions.map(({ name, checkedInCount }) => ({ name, checkedInCount })),
@@ -492,7 +493,7 @@ test("helpers cannot manage or switch sessions, but can scan and undo in the act
   });
 
   const afterUndoS2 = await t.run(async (ctx) => ({
-    event: await eventWithCheckInCounts(ctx, event._id),
+    event: await eventWithCounts(ctx, event._id),
     ticket: await ctx.db.get("tickets", ticket._id),
   }));
 
@@ -618,7 +619,7 @@ test("multi-session table filtering supports AND rules, presets, and pagination"
     registrationId: regs.both.registration._id,
   });
 
-  const afterRemove = await t.run(async (ctx) => await eventWithCheckInCounts(ctx, event._id));
+  const afterRemove = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(afterRemove?.checkedInCount).toBe(2);
   expect(afterRemove?.checkInSessions).toEqual([
     { id: s1, name: "Session 1", checkedInCount: 1 },
@@ -629,7 +630,7 @@ test("multi-session table filtering supports AND rules, presets, and pagination"
     registrationIds: [regs.only1.registration._id, regs.only2.registration._id],
   });
 
-  const afterRemoveMany = await t.run(async (ctx) => await eventWithCheckInCounts(ctx, event._id));
+  const afterRemoveMany = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(afterRemoveMany?.checkedInCount).toBe(0);
   expect(afterRemoveMany?.checkInSessions).toEqual([
     { id: s1, name: "Session 1", checkedInCount: 0 },
@@ -693,7 +694,9 @@ test("multi-session notifications and audit log include session names while sing
     { field: "Check-in: Evening", before: "checked-in", after: "not-checked-in" },
   ]);
 
-  const summary = notificationEventSummary(event);
+  const summary = notificationEventSummary(
+    await t.run(async (ctx) => await withRegistrationCounts(ctx, event)),
+  );
 
   const singleMessage = buildNotificationMessage({
     kind: "registration.checked_in",
@@ -906,7 +909,7 @@ test("editing participant details without sessionCheckIns preserves concurrent d
   });
 
   const afterDetailsEdit = await t.run(async (ctx) => ({
-    event: await eventWithCheckInCounts(ctx, event._id),
+    event: await eventWithCounts(ctx, event._id),
     ticket: await ctx.db.get("tickets", ticket._id),
   }));
 
@@ -922,7 +925,7 @@ test("editing participant details without sessionCheckIns preserves concurrent d
   });
 
   const afterToggle = await t.run(async (ctx) => ({
-    event: await eventWithCheckInCounts(ctx, event._id),
+    event: await eventWithCounts(ctx, event._id),
     ticket: await ctx.db.get("tickets", ticket._id),
   }));
 

@@ -103,6 +103,7 @@ import type * as lib_protectedHttpsTransport from "../lib/protectedHttpsTranspor
 import type * as lib_protectedImageFetch from "../lib/protectedImageFetch.js";
 import type * as lib_publicSubmissions from "../lib/publicSubmissions.js";
 import type * as lib_receiptLookup from "../lib/receiptLookup.js";
+import type * as lib_registrationCounts from "../lib/registrationCounts.js";
 import type * as lib_registrationDays from "../lib/registrationDays.js";
 import type * as lib_registrations from "../lib/registrations.js";
 import type * as lib_reorder from "../lib/reorder.js";
@@ -267,6 +268,7 @@ declare const fullApi: ApiFromModules<{
   "lib/protectedImageFetch": typeof lib_protectedImageFetch;
   "lib/publicSubmissions": typeof lib_publicSubmissions;
   "lib/receiptLookup": typeof lib_receiptLookup;
+  "lib/registrationCounts": typeof lib_registrationCounts;
   "lib/registrationDays": typeof lib_registrationDays;
   "lib/registrations": typeof lib_registrations;
   "lib/reorder": typeof lib_reorder;

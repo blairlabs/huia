@@ -1,4 +1,5 @@
 import { act, createContext, isValidElement, use } from "react";
+import type { EventWithRegistrationCounts } from "@/convex/lib/registrationCounts";
 import type { JSXElementConstructor, PropsWithChildren, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -13,7 +14,6 @@ import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import type { Doc } from "@/convex/_generated/dataModel";
 import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { DataTablePage } from "@/components/data-table/data-table-page";
@@ -31,7 +31,7 @@ const IDS = Array.from({ length: BULK_ACTION_BATCH_SIZE + 2 }, (_, index) => `ro
 const FIRST_BATCH = IDS.slice(0, BULK_ACTION_BATCH_SIZE);
 const SECOND_BATCH = IDS.slice(BULK_ACTION_BATCH_SIZE);
 
-const EVENT: Doc<"events"> = {
+const EVENT: EventWithRegistrationCounts = {
   _id: asId<"events">("event"),
   _creationTime: 0,
   orgId: asId<"organizations">("org"),
@@ -49,6 +49,7 @@ const EVENT: Doc<"events"> = {
   registeredCount: IDS.length,
   waitlistCount: IDS.length,
   heldCount: 0,
+  releasedRegistrationCount: 0,
   updatedAt: 0,
 };
 

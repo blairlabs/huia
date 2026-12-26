@@ -9,6 +9,7 @@ import {
   insertOrganization,
   insertRegistration,
   eventCheckInCounts,
+  eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -107,7 +108,7 @@ test.each(["anonymous", "unrecognised", "revoked", "other-organisation"] as cons
     const remaining = await t.run(async (ctx) => ({
       registration: await ctx.db.get("registrations", registration._id),
       ticket: await ctx.db.get("tickets", ticket._id),
-      event: await ctx.db.get("events", event._id),
+      event: await eventWithCounts(ctx, event._id),
       counts: await eventCheckInCounts(ctx, event._id),
     }));
 
@@ -182,7 +183,7 @@ test("several organisers can list and check in a multi-page event without losing
   }
 
   const updated = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
     counts: await eventCheckInCounts(ctx, event._id),
   }));
 
@@ -203,7 +204,7 @@ test("cloud deployments block development mailbox and destructive seed operation
     await expect(t.action(internal.dev.seed.reset, {})).rejects.toThrow(
       "Dev seed functions only run on a local Convex backend",
     );
-    await expect(t.run((ctx) => ctx.db.get("events", event._id))).resolves.not.toBeNull();
+    await expect(t.run((ctx) => eventWithCounts(ctx, event._id))).resolves.not.toBeNull();
   } finally {
     vi.unstubAllEnvs();
   }

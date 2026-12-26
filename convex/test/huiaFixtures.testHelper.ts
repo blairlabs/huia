@@ -15,6 +15,7 @@ import { createDefaultCheckInSessions } from "@/shared/check-in-sessions";
 import type { CheckInSession } from "@/shared/check-in-sessions";
 import { shouldNeverHappen } from "@/shared/defects";
 import { readCheckInCounts } from "@/convex/lib/checkInCounts";
+import { addRegistrationCounts, withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import type { CheckInCounts } from "@/convex/lib/checkInCounts";
 
 /** Build a minimal rich-text document containing a single paragraph with the given text. */
@@ -96,9 +97,7 @@ export async function insertEvent(
     checkInSessions,
     activeCheckInSessionId,
     lastDaySort: 0,
-    registeredCount: 0,
     waitlistCount: 0,
-    heldCount: 0,
     updatedAt: Date.now(),
   });
 
@@ -115,12 +114,13 @@ export async function eventCheckInCounts(
   return await readCheckInCounts(ctx, eventId);
 }
 
-/** Read an Event with its Check-in counts filled in from `eventCheckInCounts`, the shape it had when the counts lived on the Event, or `null` when missing. */
-export async function eventWithCheckInCounts(ctx: QueryCtx, eventId: Id<"events">) {
-  const event = await ctx.db.get("events", eventId);
+/** Read an Event with its Check-in and Registration counts filled in from `eventCheckInCounts` and `eventRegistrationCounts`, the shape it had when the counts lived on the Event, or `null` when missing. */
+export async function eventWithCounts(ctx: QueryCtx, eventId: Id<"events">) {
+  const stored = await ctx.db.get("events", eventId);
 
-  if (!event) return null;
+  if (!stored) return null;
 
+  const event = await withRegistrationCounts(ctx, stored);
   const counts = await readCheckInCounts(ctx, event._id);
 
   const checkInSessions = [];
@@ -216,12 +216,7 @@ export async function insertRegistration(
 
   const event = await ctx.db.get("events", args.event._id);
 
-  if (event) {
-    await ctx.db.patch("events", event._id, {
-      registeredCount: event.registeredCount + 1,
-      updatedAt: now,
-    });
-  }
+  if (event) await addRegistrationCounts(ctx, event._id, { registeredCount: 1 });
 
   return {
     registration: requireInserted(

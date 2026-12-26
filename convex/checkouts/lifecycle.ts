@@ -1,4 +1,5 @@
 import { v, ConvexError } from "convex/values";
+import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import type { Infer } from "convex/values";
 import { Data, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
@@ -885,7 +886,9 @@ export const complete = internalMutation({
     const seatHeld = state.kind === "pending" && state.seatHeld;
 
     const heldSeatOverbooked =
-      seatHeld && event.capacity > 0 && event.registeredCount >= event.capacity;
+      seatHeld &&
+      event.capacity > 0 &&
+      (await readRegistrationCounts(ctx, event._id)).registeredCount >= event.capacity;
 
     const reserved = seatHeld ? event : await reserveSeats(ctx, event);
 

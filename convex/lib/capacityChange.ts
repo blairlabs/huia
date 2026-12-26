@@ -5,10 +5,10 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
-import { isEventFull } from "@/shared/seats";
+import { readIsEventFull } from "@/convex/lib/registrationCounts";
 
 /**
- * Schedules a Full or space-available Notification when an Event's Full status changes from `wasFull`,
+ * Schedules a Full or space-available Notification when an Event's Full status, read from its stored counts, changes from `wasFull`,
  * and queues Waitlist emails when seats open up on an Open Event; ignores Events being deleted.
  */
 export async function notifyCapacityChange(
@@ -17,7 +17,7 @@ export async function notifyCapacityChange(
   wasFull: boolean,
 ): Promise<void> {
   if (event.deletingAt !== undefined) return;
-  const isFull = isEventFull(event);
+  const isFull = await readIsEventFull(ctx, event);
 
   if (wasFull === isFull) return;
 

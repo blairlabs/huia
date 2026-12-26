@@ -28,7 +28,7 @@ import type { ConvexValidationIssue } from "@/shared/convex-error";
 import { shouldNeverHappen } from "@/shared/defects";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "@/shared/random-token";
-import { isEventFull } from "@/shared/seats";
+import { addRegistrationCounts, readIsEventFull } from "@/convex/lib/registrationCounts";
 import { countRegistrationDays, registrationDayAt } from "@/convex/lib/registrationDays";
 import {
   eventDashboardUrl,
@@ -392,7 +392,7 @@ export async function withTickets(
 }
 
 /**
- * Finalise a Registration by relabelling field snapshots, inserting the Registration and Ticket, updating Event counts (`registeredCount` and optional `heldCount`), syncing field answer counts, and scheduling confirmation, Event, and Capacity notifications.
+ * Finalise a Registration by relabelling field snapshots, inserting the Registration and Ticket, adding to the Event's `eventRegistrationCounts` row (`registeredCount`, and `heldCount` when it fills a Seat hold) without writing the Event, syncing field answer counts, and scheduling confirmation, Event, and Capacity notifications.
  *
  * @throws {Error} A defect when `args.event` no longer exists; every caller reads it earlier in the same transaction.
  */
@@ -412,8 +412,10 @@ export async function confirmRegistration(
   if (!event)
     return shouldNeverHappen("confirmRegistration runs on an Event read in the same transaction");
 
-  const wasFull = isEventFull(event);
-  const fieldValues = await relabelledFieldValues(ctx, event, args.fieldValues);
+  const [wasFull, fieldValues] = await Promise.all([
+    readIsEventFull(ctx, event),
+    relabelledFieldValues(ctx, event, args.fieldValues),
+  ]);
 
   const { accessToken, registrationId } = await insertRegistrationWithTicket(ctx, {
     event,
@@ -423,21 +425,16 @@ export async function confirmRegistration(
     sendConfirmationEmail: true,
   });
 
-  const counts = {
-    registeredCount: event.registeredCount + 1,
-    heldCount: args.fromHold ? Math.max(0, event.heldCount - 1) : event.heldCount,
-    updatedAt: Date.now(),
-  };
-
-  await ctx.db.patch("events", event._id, counts);
+  await addRegistrationCounts(ctx, event._id, {
+    registeredCount: 1,
+    heldCount: args.fromHold ? -1 : 0,
+  });
   await incrementFieldAnswerCountsFromValues(ctx, fieldValues);
-
-  const updated = { ...event, ...counts };
 
   await scheduleEventNotification(ctx, {
     orgId: event.orgId,
     kind: "registration.created",
-    event: updated,
+    event,
     person: args.name,
     url: eventDashboardUrl(event._id, "participants"),
   });
@@ -446,14 +443,14 @@ export async function confirmRegistration(
     await scheduleEventNotification(ctx, {
       orgId: event.orgId,
       kind: "payment.received",
-      event: updated,
+      event,
       person: args.name,
       amountCents: args.amountCents,
       url: eventDashboardUrl(event._id, "participants"),
     });
   }
 
-  await notifyCapacityChange(ctx, updated, wasFull);
+  await notifyCapacityChange(ctx, event, wasFull);
 
   return { accessToken, registrationId };
 }

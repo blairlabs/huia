@@ -1,4 +1,5 @@
 import { countRegistrations } from "@/shared/seats";
+import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { v } from "convex/values";
 import { getEventWithMembership } from "@/convex/lib/events";
 import { readCheckInCounts } from "@/convex/lib/checkInCounts";
@@ -14,7 +15,7 @@ export const forEvent = memberQuery({
 
     if (!event) return null;
 
-    const registrations = countRegistrations(event);
+    const registrations = countRegistrations(await readRegistrationCounts(ctx, event._id));
     const { checkedInCount: checkedIn } = await readCheckInCounts(ctx, event._id);
 
     return {

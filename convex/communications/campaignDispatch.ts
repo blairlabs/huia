@@ -267,21 +267,12 @@ type PendingDeliveryFailure = {
   missingRegistrationError?: string;
 };
 
-/** Fails the deliveries still pending, and returns how many of them had a Registration to email. */
-async function settlePendingDeliveries(
+/** Fails `pending` deliveries, and returns how many of them had a Registration to email. */
+async function failPendingDeliveries(
   ctx: MutationCtx,
-  deliveryIds: Id<"emailDeliveries">[],
+  pending: Doc<"emailDeliveries">[],
   failure: PendingDeliveryFailure,
 ): Promise<number> {
-  const deliveries = await Promise.all(
-    deliveryIds.map((deliveryId) => ctx.db.get("emailDeliveries", deliveryId)),
-  );
-
-  const pending = deliveries.filter(
-    (delivery): delivery is Doc<"emailDeliveries"> =>
-      delivery !== null && delivery.status === "pending",
-  );
-
   const missingRegistrationError = failure.missingRegistrationError;
 
   const registrations = missingRegistrationError
@@ -312,6 +303,29 @@ async function settlePendingDeliveries(
   return emailsNotSent;
 }
 
+/**
+ * Loads the deliveries of a finished batch that are still pending.
+ *
+ * Reads the Campaign's pending range of `by_campaign_and_status`, not each delivery, so a webhook updating a delivery that was handed off does not touch this read and make the mutation retry. Only the active batch has pending deliveries, so the range holds at most the batch.
+ */
+async function pendingBatchDeliveries(
+  ctx: MutationCtx,
+  campaignId: Id<"emailCampaigns">,
+  deliveryIds: Id<"emailDeliveries">[],
+): Promise<Doc<"emailDeliveries">[]> {
+  const batch = new Set(deliveryIds);
+
+  const pending = await ctx.db
+    .query("emailDeliveries")
+    .withIndex("by_campaign_and_status", (q) =>
+      q.eq("campaignId", campaignId).eq("status", "pending"),
+    )
+    .order("desc")
+    .take(deliveryIds.length);
+
+  return pending.filter((delivery) => batch.has(delivery._id));
+}
+
 async function runCampaignEffect(
   ctx: MutationCtx,
   campaign: Doc<"emailCampaigns">,
@@ -330,7 +344,9 @@ async function runCampaignEffect(
 
       return;
     case "settleBatch": {
-      const emailsNotSent = await settlePendingDeliveries(ctx, effect.deliveryIds, {
+      const pending = await pendingBatchDeliveries(ctx, campaign._id, effect.deliveryIds);
+
+      const emailsNotSent = await failPendingDeliveries(ctx, pending, {
         error: SEND_INCOMPLETE_ERROR,
         missingRegistrationError: "Participant no longer registered",
       });
@@ -583,7 +599,16 @@ export const enqueueDelivery = internalMutation({
 export const failDeliveries = internalMutation({
   args: { deliveryIds: v.array(v.id("emailDeliveries")), error: v.string() },
   handler: async (ctx, { deliveryIds, error }) => {
-    await settlePendingDeliveries(ctx, deliveryIds, { error });
+    const deliveries = await Promise.all(
+      deliveryIds.map((deliveryId) => ctx.db.get("emailDeliveries", deliveryId)),
+    );
+
+    const pending = deliveries.filter(
+      (delivery): delivery is Doc<"emailDeliveries"> =>
+        delivery !== null && delivery.status === "pending",
+    );
+
+    await failPendingDeliveries(ctx, pending, { error });
   },
 });
 

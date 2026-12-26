@@ -514,6 +514,61 @@ test("a removed option cannot answer a new registration", async () => {
   ).rejects.toThrow("is not one of the Size options");
 });
 
+test("the public Event and its preview return only what the registration form needs from each Participant Field", async () => {
+  const { t, event, asAdmin, checkboxId, textId, selectId } = await setUpEventWithFields();
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [selectId]: shirt("s") },
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId: selectId,
+    options: SHIRT_OPTIONS.slice(1),
+    optionsRevision: 0,
+  });
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("participantFields", selectId));
+
+  expect(stored).toMatchObject({
+    answerCount: 1,
+    optionAnswerCounts: { s: 1 },
+    options: expect.arrayContaining([{ id: "s", label: "S", removedAt: expect.any(Number) }]),
+  });
+
+  const formFields = [
+    { _id: checkboxId, label: "Photos", type: "checkbox", required: false, options: [] },
+    { _id: textId, label: "Dietary", type: "text", required: false, options: [] },
+    {
+      _id: selectId,
+      label: "Shirt",
+      type: "select",
+      required: false,
+      options: [
+        { id: "m", label: "M" },
+        { id: "l", label: "L" },
+      ],
+    },
+  ];
+
+  const publicEvent = await t.query(api.events.queries.getPublic, { eventSlug: event.slug });
+
+  expect(publicEvent?.fields).toEqual(formFields);
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { status: "draft", previewToken: "preview-token" });
+  });
+
+  const preview = await t.query(api.events.queries.getPreview, {
+    eventSlug: event.slug,
+    token: "preview-token",
+  });
+
+  expect(preview?.fields).toEqual(formFields);
+});
+
 test("re-adding a removed label keeps the answers on the option", async () => {
   const { t, event, asAdmin } = await setUpEventWithFields();
 

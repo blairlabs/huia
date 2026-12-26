@@ -18,6 +18,7 @@ import { LIST_LIMIT } from "@/shared/limits";
 import { spotsRemaining } from "@/shared/seats";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
+import { activeParticipantFieldOptions } from "@/shared/participant-fields";
 import { OVERVIEW_WORKING_SET_LIMIT, selectOverviewWorkingSet } from "@/convex/lib/orgOverview";
 import { sortOrderSchema } from "@/shared/table-page";
 import { todayInTimeZone } from "@/shared/time-zone";
@@ -232,6 +233,16 @@ function toPublicEvent(event: Doc<"events">) {
   return rest;
 }
 
+function toPublicField(field: Doc<"participantFields">) {
+  return {
+    _id: field._id,
+    label: field.label,
+    type: field.type,
+    required: field.required,
+    options: activeParticipantFieldOptions(field.options).map(({ id, label }) => ({ id, label })),
+  };
+}
+
 async function publicEventPayload(
   ctx: QueryCtx,
   {
@@ -240,9 +251,9 @@ async function publicEventPayload(
     submissionKey,
   }: { org: Doc<"organizations">; event: Doc<"events">; submissionKey?: string },
 ) {
-  const fields = (await listActiveParticipantFields(ctx, event._id)).filter(
-    (field) => field.filledBy !== "admin",
-  );
+  const fields = (await listActiveParticipantFields(ctx, event._id))
+    .filter((field) => field.filledBy !== "admin")
+    .map(toPublicField);
 
   const remaining = spotsRemaining(event);
   const ownSeatHolds = await countOwnSeatHolds(ctx, event._id, submissionKey);

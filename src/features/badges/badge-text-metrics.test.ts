@@ -111,7 +111,7 @@ it.effect("fontkit parse failures return a typed invalid-font error with the cau
   }),
 );
 
-it.effect("the font reader starts downloading before a font has arrived", () =>
+it.live("the font reader starts downloading before a font has arrived", () =>
   Effect.gen(function* () {
     const events: string[] = [];
 
@@ -138,7 +138,7 @@ it.effect("the font reader starts downloading before a font has arrived", () =>
 
     yield* Effect.flip(loadMeasurer(requests()));
 
-    expect(events.indexOf("reader requested")).toBeLessThan(events.indexOf("font arrived"));
+    expect(events[0]).toBe("reader requested");
   }),
 );
 

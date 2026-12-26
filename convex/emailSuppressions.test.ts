@@ -259,13 +259,13 @@ test("Ticket status and refund emails to a suppressed address are skipped and lo
 test("a campaign skips a suppressed participant without reporting a campaign failure", async () => {
   const t = convexTest(schema, modules);
 
-  const { deliveryId } = await t.run(async (ctx) => {
+  const { campaignId, deliveryId } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
     const event = await insertEvent(ctx, { orgId: organization._id });
     const { user } = await insertAdmin(ctx, organization._id);
     const { registration } = await insertRegistration(ctx, { event, email: "ana@example.com" });
 
-    const campaignId = await ctx.db.insert("emailCampaigns", {
+    const insertedCampaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
       subject: "Event update",
       fields: [],
@@ -277,7 +277,7 @@ test("a campaign skips a suppressed participant without reporting a campaign fai
     });
 
     await ctx.db.insert("emailCampaignBodies", {
-      campaignId,
+      campaignId: insertedCampaignId,
       eventId: event._id,
       body: {
         type: "doc",
@@ -286,8 +286,9 @@ test("a campaign skips a suppressed participant without reporting a campaign fai
     });
 
     return {
+      campaignId: insertedCampaignId,
       deliveryId: await ctx.db.insert("emailDeliveries", {
-        campaignId,
+        campaignId: insertedCampaignId,
         eventId: event._id,
         registrationId: registration._id,
         toAddress: "ana@example.com",
@@ -299,12 +300,17 @@ test("a campaign skips a suppressed participant without reporting a campaign fai
 
   await suppress(t, "ana@example.com", "hard_bounce");
 
-  await t.mutation(internal.communications.campaignDispatch.enqueueDelivery, {
-    deliveryId,
-    toAddress: "ana@example.com",
-    subject: "Event update",
-    html: "<p>Hello</p>",
-    replyTo: null,
+  await t.mutation(internal.communications.campaignDispatch.enqueueDeliveries, {
+    campaignId,
+    emails: [
+      {
+        deliveryId,
+        toAddress: "ana@example.com",
+        subject: "Event update",
+        html: "<p>Hello</p>",
+        replyTo: null,
+      },
+    ],
   });
 
   const delivery = await t.run(async (ctx) => await ctx.db.get("emailDeliveries", deliveryId));

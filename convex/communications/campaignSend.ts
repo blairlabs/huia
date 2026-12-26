@@ -10,6 +10,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { internalAction } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { renderBroadcastEmail } from "@/convex/communications/emails/broadcast";
+import { handOffChunker } from "@/convex/communications/campaignHandOff";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
 import type { MemberContext } from "@/convex/lib/auth";
@@ -71,20 +72,113 @@ function failDeliveries(
   ).pipe(Effect.asVoid);
 }
 
-/** Renders and enqueues one recipient's email, answering `defect` instead of dying so one recipient cannot stop the batch. */
-function queueRecipientEmail(ctx: ActionCtx, data: BatchSendData, recipient: Recipient) {
-  return Effect.promise(() => renderRecipient(data, recipient)).pipe(
-    Effect.flatMap((email) =>
-      Effect.promise(() =>
-        ctx.runMutation(internal.communications.campaignDispatch.enqueueDelivery, email),
-      ),
+type RenderedEmail = Awaited<ReturnType<typeof renderRecipient>>;
+
+/** Answers a defect as a `defect` result holding it as an `Error`, so one recipient cannot stop the batch. */
+function catchRecipientDefect<A>(effect: Effect.Effect<A>) {
+  return effect.pipe(
+    Effect.catchDefect((defect) =>
+      Effect.succeed({
+        kind: "defect" as const,
+        defect:
+          defect instanceof Error
+            ? defect
+            : new Error("Campaign email batch encountered a defect", { cause: defect }),
+      }),
     ),
-    Effect.catchDefect((defect) => Effect.succeed({ kind: "defect" as const, defect })),
+  );
+}
+
+/** Renders one recipient's email, answering `defect` instead of dying. */
+function renderRecipientEmail(data: BatchSendData, recipient: Recipient) {
+  return catchRecipientDefect(
+    Effect.promise(() => renderRecipient(data, recipient)).pipe(
+      Effect.map((email) => ({ kind: "rendered" as const, email })),
+    ),
+  );
+}
+
+/** Hands off rendered emails in one mutation, answering `defect` instead of dying; the defect rolls back every email in the call. */
+function enqueueEmails(ctx: ActionCtx, campaignId: Id<"emailCampaigns">, emails: RenderedEmail[]) {
+  return catchRecipientDefect(
+    Effect.promise(() =>
+      ctx.runMutation(internal.communications.campaignDispatch.enqueueDeliveries, {
+        campaignId,
+        emails,
+      }),
+    ).pipe(Effect.map(({ staleDeliveryIds }) => ({ kind: "enqueued" as const, staleDeliveryIds }))),
   );
 }
 
 /**
- * Renders and enqueues every delivery in a Campaign batch.
+ * Logs a recipient's defect and fails its delivery.
+ *
+ * @throws Dies with the rejection when failing the delivery rejects.
+ */
+const failDefectiveRecipient = Effect.fnUntraced(function* (
+  ctx: ActionCtx,
+  deliveryId: Id<"emailDeliveries">,
+  defect: Error,
+) {
+  yield* Effect.logError("Campaign email could not be queued", {
+    deliveryId,
+    ...errorLogFields(defect),
+  } satisfies LogFields);
+  yield* failDeliveries(ctx, [deliveryId], "Send failed");
+});
+
+/** What handing off one chunk did: the deliveries to render again, and the first defect to rethrow once the batch is done. */
+type HandOffResult = {
+  staleDeliveryIds: Id<"emailDeliveries">[];
+  firstDefect: Error | undefined;
+};
+
+/**
+ * Hands off one chunk of rendered emails in a single mutation. If one email's defect rolls the chunk back, hands off each email alone so only that email's delivery fails.
+ *
+ * @returns The deliveries to render again, and the first defect to rethrow once the batch is done.
+ * @throws Dies with the rejection when failing a defective email's delivery rejects.
+ */
+const handOffChunk = Effect.fnUntraced(function* (
+  ctx: ActionCtx,
+  campaignId: Id<"emailCampaigns">,
+  chunk: RenderedEmail[],
+): Effect.fn.Return<HandOffResult> {
+  const chunkResult = yield* enqueueEmails(ctx, campaignId, chunk);
+
+  switch (chunkResult.kind) {
+    case "enqueued":
+      return { staleDeliveryIds: chunkResult.staleDeliveryIds, firstDefect: undefined };
+    case "defect":
+      break;
+    default:
+      return casesHandled(chunkResult);
+  }
+
+  const staleDeliveryIds: Id<"emailDeliveries">[] = [];
+  let firstDefect: Error | undefined;
+
+  for (const email of chunk) {
+    const emailResult = yield* enqueueEmails(ctx, campaignId, [email]);
+
+    switch (emailResult.kind) {
+      case "enqueued":
+        staleDeliveryIds.push(...emailResult.staleDeliveryIds);
+        break;
+      case "defect":
+        firstDefect ??= emailResult.defect;
+        yield* failDefectiveRecipient(ctx, email.deliveryId, emailResult.defect);
+        break;
+      default:
+        casesHandled(emailResult);
+    }
+  }
+
+  return { staleDeliveryIds, firstDefect };
+});
+
+/**
+ * Renders and enqueues every delivery in a Campaign batch, handing off each chunk of rendered emails in one mutation as soon as it is full, so the action never holds more than one chunk's HTML.
  *
  * @throws Dies with the first recipient's defect after trying every recipient, or with the rejection when loading the batch or failing a delivery rejects.
  */
@@ -122,32 +216,37 @@ const queueBatchEmails = Effect.fn("queueBatchEmails")(
         break;
       }
 
-      const stale: Id<"emailDeliveries">[] = [];
+      const chunker = handOffChunker<RenderedEmail>();
+      const handOffs: HandOffResult[] = [];
 
       for (const recipient of data.recipients) {
-        const result = yield* queueRecipientEmail(ctx, data, recipient);
+        const result = yield* renderRecipientEmail(data, recipient);
 
         switch (result.kind) {
-          case "stale":
-            stale.push(recipient.deliveryId);
+          case "rendered": {
+            const full = chunker.add(result.email);
+
+            if (full) handOffs.push(yield* handOffChunk(ctx, campaignId, full));
+
             break;
-          case "done":
-            break;
+          }
+
           case "defect":
-            firstDefect ??=
-              result.defect instanceof Error
-                ? result.defect
-                : new Error("Campaign email batch encountered a defect", { cause: result.defect });
-            yield* Effect.logError("Campaign email could not be queued", {
-              deliveryId: recipient.deliveryId,
-              ...errorLogFields(result.defect),
-            } satisfies LogFields);
-            yield* failDeliveries(ctx, [recipient.deliveryId], "Send failed");
+            firstDefect ??= result.defect;
+            yield* failDefectiveRecipient(ctx, recipient.deliveryId, result.defect);
             break;
           default:
             casesHandled(result);
         }
       }
+
+      const last = chunker.close();
+
+      if (last) handOffs.push(yield* handOffChunk(ctx, campaignId, last));
+
+      for (const handOff of handOffs) firstDefect ??= handOff.firstDefect;
+
+      const stale = handOffs.flatMap((handOff) => handOff.staleDeliveryIds);
 
       remaining = stale;
     }

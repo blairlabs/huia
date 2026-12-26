@@ -81,15 +81,11 @@ const DataTableRow = memo(function DataTableRow({ selected, renderCells }: DataT
 }, sameRowProps);
 
 /** `DataTableRow` that also reports each render to `useStaleRowCheck`, for development builds and tests. */
-const CheckedDataTableRow = memo(function CheckedDataTableRow({
-  row,
-  selected,
-  renderCells,
-  tracker,
-}: DataTableRowProps) {
+const CheckedDataTableRow = memo(function CheckedDataTableRow(props: DataTableRowProps) {
+  const { selected, renderCells, tracker } = props;
   const element = useRef<HTMLTableRowElement>(null);
 
-  useLayoutEffect(() => tracker.rowRendered(row.id, element.current));
+  useLayoutEffect(() => tracker.rowRendered(props, element.current));
 
   return (
     <TableRow ref={element} data-state={selected ? "selected" : undefined}>

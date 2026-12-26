@@ -343,24 +343,6 @@ function buildCheckInColumns(
   });
 }
 
-/** Returns whether two session lists give the same check-in columns: their counts change on every check-in, the columns don't. */
-function sameCheckInColumns(
-  earlier: readonly CheckInSession[],
-  next: readonly CheckInSession[],
-): boolean {
-  return (
-    earlier.length === next.length &&
-    earlier.every((session, index) => {
-      const nextSession = next[index];
-
-      return (
-        session.id === nextSession?.id &&
-        checkInSessionLabel(session) === checkInSessionLabel(nextSession)
-      );
-    })
-  );
-}
-
 type ParticipantActionsContextValue = {
   onPrint: (reg: Registration) => void;
   printingRegistrationId: Id<"registrations"> | null;
@@ -635,7 +617,6 @@ export function ParticipantsDataTable({
   });
 
   const columnFields = useStableValue(fields, sameFieldColumns);
-  const columnSessions = useStableValue(event.checkInSessions, sameCheckInColumns);
 
   const columns = useMemo(
     () => [
@@ -643,10 +624,10 @@ export function ParticipantsDataTable({
       ...buildSortableColumns(timeZone, searching, queryState.hasCheckInFilter),
       ...buildFieldColumns(columnFields),
       ticketValidityColumn,
-      ...buildCheckInColumns(columnSessions),
+      ...buildCheckInColumns(event.checkInSessions),
       actionsColumn,
     ],
-    [timeZone, searching, queryState.hasCheckInFilter, columnFields, columnSessions],
+    [timeZone, searching, queryState.hasCheckInFilter, columnFields, event.checkInSessions],
   );
 
   const actionsContext = useMemo<ParticipantActionsContextValue>(

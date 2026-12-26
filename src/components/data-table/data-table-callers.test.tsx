@@ -379,17 +379,10 @@ describe("participants table", () => {
       [listQuery, page(rows)],
     ]);
 
-  it("skips every row when only check-in and answer counts change", async () => {
+  it("skips every row when a registration only changes counts", async () => {
     const table = await mount();
 
-    const counted = {
-      ...EVENT,
-      checkedInCount: 1,
-      checkInSessions: EVENT.checkInSessions.map((session) =>
-        Object.assign(structuredClone(session), { checkedInCount: 1 }),
-      ),
-    };
-
+    const counted = { ...EVENT, registeredCount: 3 };
     const answered = [{ ...FIELD, answerCount: 2, optionAnswerCounts: { veg: 2 } }];
 
     expect(

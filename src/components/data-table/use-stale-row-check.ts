@@ -1,14 +1,20 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+import { sameDataTableRowInputs } from "@/components/data-table/data-table-row-inputs";
+import type { DataTableRowInputs } from "@/components/data-table/data-table-row-inputs";
 import { shouldNeverHappen } from "@/shared/defects";
 
 /** One `DataTable`'s record of its mounted rows, which of them rendered in the current commit, and skipped rows. */
 export type StaleRowTracker = {
   /**
-   * Records that the row `id` rendered into `element` in this commit. Call it from the row's layout effect and return
+   * Records that a row rendered `inputs` into `element` in this commit. Call it from the row's layout effect and return
    * its cleanup, which forgets the row.
    */
-  readonly rowRendered: (id: string, element: HTMLTableRowElement | null) => () => void;
-  /** Runs after each `DataTable` commit, once the rows' layout effects have run. */
+  readonly rowRendered: (
+    inputs: DataTableRowInputs,
+    element: HTMLTableRowElement | null,
+  ) => () => void;
+  /** Runs after each `DataTable` commit, once the effects of the rows and their cells have run. */
   readonly afterCommit: () => void;
   /** Cancels a check that has not started, when the table unmounts. */
   readonly cancel: () => void;
@@ -20,12 +26,19 @@ export type StaleRowTracker = {
 /** What `DataTable` passes its rows: the tracker they report to, and a token that changes to re-render them all. */
 export type StaleRowCheck = { tracker: StaleRowTracker; token: number };
 
+type RenderedRow = { inputs: DataTableRowInputs; element: HTMLTableRowElement };
+
+type RowSnapshot = { inputs: DataTableRowInputs; markup: readonly string[] };
+
 function cellMarkup(row: HTMLTableRowElement): readonly string[] {
   return Array.from(row.cells, (cell) => cell.innerHTML);
 }
 
-function verifySkippedRow(id: string, before: readonly string[], row: HTMLTableRowElement) {
-  const after = cellMarkup(row);
+function verifySkippedRow(id: string, snapshot: RowSnapshot, row: RenderedRow) {
+  if (!sameDataTableRowInputs(snapshot.inputs, row.inputs)) return;
+
+  const before = snapshot.markup;
+  const after = cellMarkup(row.element);
   const changed = after.findIndex((markup, index) => markup !== before[index]);
 
   if (changed === -1 && after.length === before.length) return;
@@ -36,11 +49,11 @@ function verifySkippedRow(id: string, before: readonly string[], row: HTMLTableR
 }
 
 function createTracker(): StaleRowTracker {
-  const rows = new Map<string, HTMLTableRowElement>();
+  const rows = new Map<string, RenderedRow>();
   const skipped = new Set<string>();
   const rendered = new Set<string>();
   const listeners = new Set<() => void>();
-  let verifying: Map<string, readonly string[]> | null = null;
+  let verifying: Map<string, RowSnapshot> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let version = 0;
 
@@ -50,22 +63,27 @@ function createTracker(): StaleRowTracker {
     for (const id of skipped) {
       const row = rows.get(id);
 
-      if (row) verifying.set(id, cellMarkup(row));
+      if (row) verifying.set(id, { inputs: row.inputs, markup: cellMarkup(row.element) });
     }
 
     skipped.clear();
     version += 1;
 
-    for (const listener of listeners) listener();
+    flushSync(() => {
+      for (const listener of listeners) listener();
+    });
   }
 
   return {
-    rowRendered: (id, element) => {
-      if (element) rows.set(id, element);
+    rowRendered: (inputs, element) => {
+      const { id } = inputs.row;
+
+      if (element) rows.set(id, { inputs, element });
       rendered.add(id);
 
       return () => {
         rows.delete(id);
+        skipped.delete(id);
       };
     },
     afterCommit: () => {
@@ -74,16 +92,15 @@ function createTracker(): StaleRowTracker {
       verifying = null;
 
       for (const id of rows.keys()) {
-        if (rendered.has(id)) skipped.delete(id);
-        else skipped.add(id);
+        if (!rendered.has(id)) skipped.add(id);
       }
 
       rendered.clear();
 
-      for (const [id, markup] of before ?? []) {
+      for (const [id, snapshot] of before ?? []) {
         const row = rows.get(id);
 
-        if (row) verifySkippedRow(id, markup, row);
+        if (row) verifySkippedRow(id, snapshot, row);
       }
 
       clearTimeout(timer);
@@ -107,19 +124,21 @@ function createTracker(): StaleRowTracker {
  * rows, it snapshots their cells' markup, re-renders every row once (`token` changes, which no row skips), and throws if
  * a skipped row's markup changed: one of its cells read something that is not a row input, such as a ref, module state
  * or `table.options`. Context updates, and state a cell sets for itself such as a closing menu, reach skipped rows before
- * the snapshot, so they never trip it. When not `enabled`, as in production, it does nothing and `token` stays 0.
+ * the snapshot, and a row whose inputs change during the check is left out, so none of them trip it. When not `enabled`, as in production, it does nothing and `token` stays 0.
  *
- * @throws {Error} A defect, from the layout effect, when rendering a skipped row again changes its markup.
+ * @throws {Error} A defect, from an effect, when rendering a skipped row again changes its markup.
  */
 export function useStaleRowCheck({ enabled }: { enabled: boolean }): StaleRowCheck {
   const [tracker] = useState(createTracker);
   const token = useSyncExternalStore(tracker.subscribe, tracker.version, tracker.version);
 
-  useLayoutEffect(() => {
+  // oxlint-disable-next-line @nkzw/require-use-effect-arguments -- every commit must be checked
+  useEffect(() => {
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-event-handler -- `enabled` is a build constant, not an event
     if (enabled) tracker.afterCommit();
   });
 
-  useLayoutEffect(() => tracker.cancel, [tracker]);
+  useEffect(() => tracker.cancel, [tracker]);
 
   return { tracker, token };
 }

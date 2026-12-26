@@ -352,7 +352,6 @@ function eventSummary(overrides: Partial<NotificationEventSummary> = {}): Notifi
     name: "Test Event",
     registeredCount: 1,
     waitlistCount: 0,
-    checkedInCount: 0,
     heldCount: 0,
     capacity: 0,
     status: "open",

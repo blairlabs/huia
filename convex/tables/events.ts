@@ -46,11 +46,12 @@ export const fieldValues = v.record(
   }),
 );
 
-/** Convex validator for an Event Check-in session, tracking its ID, display name, check-in count, and optional pending deletion timestamp. */
+/** Convex validator for an Event Check-in session, tracking its ID, display name, and optional pending deletion timestamp. */
 export const checkInSessionValidator = v.object({
   id: v.string(),
   name: v.string(),
-  checkedInCount: v.number(),
+  /** The session's Check-in count from before counts moved to `eventCheckInCounts`; never written now. Read counts with `readCheckInCounts`, which adds this; drop once live documents are cleared. */
+  checkedInCount: v.optional(v.number()),
   deletingAt: v.optional(v.number()),
 });
 
@@ -60,7 +61,7 @@ export const ticketCheckInRecord = v.object({
   by: v.id("memberships"),
 });
 
-/** Table definitions for Events, Participant Fields, Waitlist Entries, Registrations, daily registration counts, Discount Codes, Tickets, and confirmation resends. */
+/** Table definitions for Events, Participant Fields, Waitlist Entries, Registrations, Check-in counts, daily registration counts, Discount Codes, Tickets, and confirmation resends. */
 export const eventTables = {
   events: defineTable({
     orgId: v.id("organizations"),
@@ -99,7 +100,8 @@ export const eventTables = {
     activeCheckInSessionId: v.string(),
     releasedRegistrationCount: v.optional(v.number()),
     registeredCount: v.number(),
-    checkedInCount: v.number(),
+    /** The Event's unique Check-in count from before counts moved to `eventCheckInCounts`; never written now. Read counts with `readCheckInCounts`, which adds this; drop once live documents are cleared. */
+    checkedInCount: v.optional(v.number()),
     waitlistCount: v.number(),
     heldCount: v.number(),
     updatedAt: v.number(),
@@ -169,6 +171,14 @@ export const eventTables = {
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
     .index("by_event_and_name_sort_key", ["eventId", "nameSortKey"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
+
+  /** An Event's Check-in counts split across `CHECK_IN_COUNT_SHARDS` rows, so concurrent Check-ins write different rows; `readCheckInCounts` sums them. Counts are signed changes, so one shard can be negative. */
+  eventCheckInCounts: defineTable({
+    eventId: v.id("events"),
+    shard: v.number(),
+    checkedInCount: v.number(),
+    sessionCheckedInCounts: v.record(v.string(), v.number()),
+  }).index("by_event_and_shard", ["eventId", "shard"]),
 
   registrationDays: defineTable({
     orgId: v.id("organizations"),

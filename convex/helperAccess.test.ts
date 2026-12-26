@@ -218,10 +218,7 @@ test("check-in manual lookup returns only name, email, active-session state, and
 
   await t.run(async (ctx) => {
     await ctx.db.patch("events", publicEvent._id, {
-      checkInSessions: [
-        ...publicEvent.checkInSessions,
-        { id: "s_other", name: "Other session", checkedInCount: 0 },
-      ],
+      checkInSessions: [...publicEvent.checkInSessions, { id: "s_other", name: "Other session" }],
       activeCheckInSessionId: "s_other",
     });
     await ctx.db.patch("tickets", publicReg.ticket._id, {

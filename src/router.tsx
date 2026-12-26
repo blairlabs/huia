@@ -18,8 +18,8 @@ function quietConvexHttpClient() {
 /**
  * Create a TanStack Router instance wired with a per-request Convex QueryClient, SSR query integration, and client route preloading.
  *
- * Server renders skip Convex's consistent queries: those first fetch a snapshot timestamp (`/api/query_ts`), one more serial round trip to Convex on every page.
- * Each query still reads one snapshot, and the client subscription replaces the server data after hydration.
+ * Server renders skip Convex's consistent queries: those first fetch a snapshot timestamp (`/api/query_ts`), one more serial round trip on every page that queries Convex.
+ * Each query reads its own snapshot, so two queries of one render can disagree until the browser's subscription brings live data.
  *
  * @returns Configured TanStack Router instance.
  */

@@ -1,6 +1,7 @@
 const SHARED_FILE_PATH = /(?:^|\/)shared\/(?:[^/]+\/)*[^/]+\.tsx?$/;
-const SERVER_PACKAGE = /^(?:node:|@convex-dev\/|stripe(?:\/|$)|resend(?:\/|$))/;
-const TYPE_ONLY_CONVEX_IMPORT = /^(?:convex\/(?:_generated|lib)\/|@\/convex\/)/;
+
+const NOT_FOR_SHARED =
+  /^(?:\.|@\/(?!shared\/)|convex\/(?!values$)|node:|@convex-dev\/|stripe(?:\/|$)|resend(?:\/|$))/;
 
 const BROWSER_GLOBALS = new Set([
   "window",
@@ -25,19 +26,6 @@ function isTypeOnlyImport(node) {
   );
 }
 
-function resolveRelativePath(filePath, source) {
-  const segments = filePath.split("/").slice(0, -1);
-
-  for (const segment of source.split("/")) {
-    if (segment === "" || segment === ".") continue;
-
-    if (segment === "..") segments.pop();
-    else segments.push(segment);
-  }
-
-  return segments.join("/");
-}
-
 const sharedModulePurity = {
   meta: {
     type: "problem",
@@ -47,35 +35,12 @@ const sharedModulePurity = {
     },
   },
   create(context) {
-    const path = posixPath(context);
-
-    const matched = SHARED_FILE_PATH.exec(path);
-
-    if (matched === null) return {};
-
-    const rest = path.slice(matched.index);
-    const sharedRoot = `${path.slice(0, matched.index)}${rest.startsWith("/") ? "/" : ""}shared/`;
-
-    const pointsAtTypeOnlyConvex = (source) =>
-      TYPE_ONLY_CONVEX_IMPORT.test(source) ||
-      (source.startsWith(".") && /(?:^|\/)convex\//.test(resolveRelativePath(path, source)));
-
-    const isAllowed = (source) => {
-      if (!source.startsWith(".")) {
-        if (source.startsWith("@/")) return source.startsWith("@/shared/");
-
-        if (source.startsWith("convex/")) return source === "convex/values";
-
-        return !SERVER_PACKAGE.test(source);
-      }
-
-      return resolveRelativePath(path, source).startsWith(sharedRoot);
-    };
+    if (!SHARED_FILE_PATH.test(posixPath(context))) return {};
 
     const check = (node, source, verb) => {
-      if (isAllowed(source)) return;
+      if (!NOT_FOR_SHARED.test(source)) return;
 
-      if (isTypeOnlyImport(node) && pointsAtTypeOnlyConvex(source)) return;
+      if (isTypeOnlyImport(node) && source.startsWith("@/convex/")) return;
       context.report({
         node,
         message: `shared/ is bundled into the browser and the Convex backend, so it must not ${verb} "${source}". Keep shared code server-free in shared/, or make it a type-only import.`,
@@ -292,7 +257,6 @@ const noRawConvexFunctions = {
   },
 };
 
-const TS_SUPPRESSION = /^\s*(?:\*\s*)?@ts-(?:expect-error|ignore|nocheck)(?![\w-])(.*)$/su;
 const FALLOW_SUPPRESSION = /^\s*fallow-ignore(?:-(?:next-line|file))?\b(.*)$/su;
 const REASON = /--\s*\S/u;
 
@@ -300,7 +264,7 @@ const requireSuppressionReason = {
   meta: {
     type: "suggestion",
     docs: {
-      description: "Require every lint or type-checker suppression to say why.",
+      description: "Require every lint or fallow suppression to say why.",
     },
   },
   create(context) {
@@ -317,25 +281,12 @@ const requireSuppressionReason = {
         }
 
         for (const comment of sourceCode.getAllComments()) {
-          const text = commentText(comment);
-          const fallow = FALLOW_SUPPRESSION.exec(text);
+          const fallow = FALLOW_SUPPRESSION.exec(commentText(comment));
 
-          if (fallow !== null) {
-            if (REASON.test(fallow[1])) continue;
-            context.report({
-              loc: comment.loc,
-              message: 'Say why: end the directive with "-- reason".',
-            });
-
-            continue;
-          }
-
-          const after = TS_SUPPRESSION.exec(text)?.[1];
-
-          if (after === undefined || after.replace(/^[\s:-]+/u, "").trim() !== "") continue;
+          if (fallow === null || REASON.test(fallow[1])) continue;
           context.report({
             loc: comment.loc,
-            message: "Say why: write the reason after the directive.",
+            message: 'Say why: end the directive with "-- reason".',
           });
         }
       },
@@ -350,7 +301,6 @@ const ALLOWED_COMMENT = [
   /^\s*@ts-(?:expect-error|ignore|nocheck)\b/u,
   /^\s*(?:prettier-ignore|biome-ignore|fallow-ignore)\b/u,
   /^\s*@(?:vitest|jest)-environment\b/u,
-  /^\s*vp migrate:/u,
 ];
 
 const SAFETY_COMMENT = /^\s*SAFETY\s*:/u;
@@ -712,7 +662,6 @@ const noBespokeStyles = {
       JSXAttribute(node) {
         if (node.name.type !== "JSXIdentifier" || node.name.name !== "className") return;
 
-        if (node.value === null) return;
         const strings = [];
         collectStrings(node.value, strings);
 
@@ -1051,29 +1000,6 @@ const GLOBAL_OBJECTS = new Set(["globalThis", "window"]);
 
 const TEST_FILE = /\.test\.[jt]sx?$/u;
 
-function convexErrorBindings(program) {
-  const names = new Set();
-  const namespaces = new Set();
-
-  for (const statement of program.body) {
-    if (statement.type !== "ImportDeclaration" || statement.source.value !== "convex/values") {
-      continue;
-    }
-
-    for (const specifier of statement.specifiers) {
-      if (specifier.type === "ImportNamespaceSpecifier") namespaces.add(specifier.local.name);
-      else if (
-        specifier.type === "ImportSpecifier" &&
-        importedSpecifierName(specifier.imported) === "ConvexError"
-      ) {
-        names.add(specifier.local.name);
-      }
-    }
-  }
-
-  return { names, namespaces };
-}
-
 function isLocallyBound(context, identifier) {
   return resolvedDefinition(context, identifier) !== null;
 }
@@ -1088,12 +1014,11 @@ const taggedErrorClass = {
   },
   create(context) {
     if (TEST_FILE.test(posixPath(context))) return {};
-    const convexError = convexErrorBindings(context.sourceCode.ast);
 
     const errorSuperclass = (superClass) => {
-      if (superClass.type === "Identifier") {
-        if (convexError.names.has(superClass.name)) return "ConvexError";
+      if (isConvexError(context, superClass)) return "ConvexError";
 
+      if (superClass.type === "Identifier") {
         return BUILT_IN_ERRORS.has(superClass.name) && !isLocallyBound(context, superClass)
           ? superClass.name
           : null;
@@ -1105,10 +1030,6 @@ const taggedErrorClass = {
 
       const { object } = superClass;
       const property = memberPropertyName(superClass);
-
-      if (property === "ConvexError" && convexError.namespaces.has(object.name)) {
-        return resolvedDefinition(context, object)?.type === "ImportBinding" ? "ConvexError" : null;
-      }
 
       return GLOBAL_OBJECTS.has(object.name) &&
         BUILT_IN_ERRORS.has(property) &&
@@ -1194,6 +1115,20 @@ function isGlobalMember(context, node, objectName, propertyName) {
   );
 }
 
+/** Whether `node` is the `ConvexError` imported from `convex/values`, by any name or through its namespace. */
+function isConvexError(context, node) {
+  const isMember = memberPropertyName(node) === "ConvexError";
+  const root = isMember ? node.object : node;
+  const imported = root?.type === "Identifier" ? importOf(context, root) : null;
+
+  if (imported?.source !== "convex/values") return false;
+
+  return isMember
+    ? imported.specifier.type === "ImportNamespaceSpecifier"
+    : imported.specifier.type === "ImportSpecifier" &&
+        importedSpecifierName(imported.specifier.imported) === "ConvexError";
+}
+
 const CLIENT_OR_SHARED_PATH = /(?:^|\/)(?:src|shared)\//u;
 
 const noConvexErrorInClientOrShared = {
@@ -1208,29 +1143,12 @@ const noConvexErrorInClientOrShared = {
     const path = posixPath(context);
 
     if (!CLIENT_OR_SHARED_PATH.test(path) || TEST_FILE.test(path)) return {};
-    const convexError = convexErrorBindings(context.sourceCode.ast);
-
-    const isConvexError = (callee) => {
-      if (callee.type === "Identifier") {
-        return (
-          convexError.names.has(callee.name) &&
-          resolvedDefinition(context, callee)?.type === "ImportBinding"
-        );
-      }
-
-      return (
-        memberPropertyName(callee) === "ConvexError" &&
-        callee.object.type === "Identifier" &&
-        convexError.namespaces.has(callee.object.name) &&
-        resolvedDefinition(context, callee.object)?.type === "ImportBinding"
-      );
-    };
 
     return {
       NewExpression(node) {
         const alias = constInitializer(context, node.callee);
 
-        if (!isConvexError(node.callee) && (alias === null || !isConvexError(alias))) return;
+        if (!isConvexError(context, node.callee) && !isConvexError(context, alias)) return;
         context.report({
           node,
           message:

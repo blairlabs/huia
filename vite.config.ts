@@ -1,4 +1,3 @@
-// vp migrate: merged .oxlintrc.json (20633c3a75cb3c7e5c22b440adba5f75).
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { configDefaults, defineConfig, lazyPlugins } from "vite-plus";
@@ -72,13 +71,6 @@ const noDirectConvexTest = {
     'Import convexTest from "@/convex/test/convexTest.testHelper", which ends scheduled functions with their test.',
 };
 
-/** Relative imports in `convex/`, which must use a path alias. */
-const noRelativeImportInConvex = {
-  regex: String.raw`^\.\.?/`,
-  message:
-    'Import through a path alias, not a relative path: "@/convex/..." for convex/, "@/shared/..." for shared/.',
-};
-
 /** Value imports from the `effect` root, which adds the whole library to a Convex function's bundle and slows its cold calls. */
 const noEffectRootImport = {
   regex: "^effect$",
@@ -101,8 +93,8 @@ const formatThroughFormatModule =
 /** Base UI composes through render props. */
 const noAsChild = { propName: "asChild", message: "Base UI uses render props, not asChild." };
 
-/** Relative imports in `src/`, which must use a path alias. */
-const noRelativeImportInSrc = {
+/** Relative imports in `src/`, `convex/` and `shared/`, which must use a path alias. */
+const noRelativeImport = {
   regex: String.raw`^\.\.?/`,
   message:
     'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
@@ -166,8 +158,6 @@ const config = defineConfig({
       "src/routeTree.gen.ts",
       "**/_generated/**",
       "dist",
-      ".vercel",
-      "node_modules",
       ".agents/**",
       ".claude/skills/**",
       ".repos/**",
@@ -246,7 +236,6 @@ const config = defineConfig({
           considerDefaultExhaustiveForUnions: false,
         },
       ],
-      "eslint/no-empty": ["error", { allowEmptyCatch: false }],
       "regexp/confusing-quantifier": "error",
       "regexp/control-character-escape": "error",
       "regexp/match-any": "error",
@@ -346,7 +335,6 @@ const config = defineConfig({
       "unicorn/no-array-callback-reference": "off",
       "unicorn/no-useless-undefined": "off",
       "unicorn/prefer-number-coercion": "off",
-      "unicorn/prefer-top-level-await": "off",
       "unicorn/prefer-math-trunc": "off",
       "unicorn/prefer-code-point": "off",
       "unicorn/no-immediate-mutation": "off",
@@ -486,12 +474,7 @@ const config = defineConfig({
         files: ["src/**", "convex/**", "shared/**"],
         rules: {
           "huia/no-barrel-file": "error",
-        },
-      },
-      {
-        /** The React Doctor rules that cover what the rules above miss: effect cleanup, server rendering, fetch handling and TanStack. */
-        files: ["src/**", "convex/**", "shared/**"],
-        rules: {
+          /** The React Doctor rules that cover what the rules above miss: effect cleanup, server rendering, fetch handling and TanStack. */
           "react-doctor/effect-needs-cleanup": "error",
           "react-doctor/effect-listener-cleanup-mismatch": "error",
           "react-doctor/effect-listener-cleanup-reference-mismatch": "error",
@@ -596,7 +579,7 @@ const config = defineConfig({
             "error",
             {
               patterns: [
-                noRelativeImportInConvex,
+                noRelativeImport,
                 noDirectConvexTest,
                 noUncheckedIdInConvex,
                 noEffectRootImport,
@@ -614,10 +597,7 @@ const config = defineConfig({
           "convex/test/**",
         ],
         rules: {
-          "no-restricted-imports": [
-            "error",
-            { patterns: [noRelativeImportInConvex, noDirectConvexTest] },
-          ],
+          "no-restricted-imports": ["error", { patterns: [noRelativeImport, noDirectConvexTest] }],
         },
       },
       {
@@ -682,12 +662,8 @@ const config = defineConfig({
                 "it.effect",
                 "it.effect.prop",
                 "it.effect.each",
-                "it.effect.skipIf",
-                "it.effect.runIf",
                 "it.live",
                 "it.live.each",
-                "it.live.skipIf",
-                "it.live.runIf",
               ],
             },
           ],
@@ -750,7 +726,7 @@ const config = defineConfig({
                   message:
                     'src/ bundles only server-free code: values come from "@/shared/..." and "@/convex/_generated/..." only. Move the server-free part of this module into shared/, or use "import type".',
                 },
-                noRelativeImportInSrc,
+                noRelativeImport,
               ],
             },
           ],
@@ -825,7 +801,7 @@ const config = defineConfig({
         },
       },
       {
-        /** Dynamic form input is this file's whole job. Keep this and the two oxlint-plugin exceptions below to their files; do not widen them. */
+        /** Dynamic form input is this file's whole job. Keep this and the oxlint-plugin exception below to their files; do not widen them. */
         files: ["src/features/badges/badges-form-props.ts"],
         rules: {
           "anti-slop/no-unknown-parameters": "off",
@@ -854,7 +830,7 @@ const config = defineConfig({
           "no-restricted-imports": [
             "error",
             {
-              patterns: [noRelativeImportInSrc, noDirectConvexTest],
+              patterns: [noRelativeImport, noDirectConvexTest],
             },
           ],
         },
@@ -873,14 +849,7 @@ const config = defineConfig({
           "no-restricted-imports": [
             "error",
             {
-              patterns: [
-                {
-                  regex: String.raw`^\.\.?/`,
-                  message:
-                    'Import through the path alias, not a relative path: "@/shared/..." for shared/.',
-                },
-                noEffectRootImport,
-              ],
+              patterns: [noRelativeImport, noEffectRootImport],
             },
           ],
         },
@@ -888,7 +857,6 @@ const config = defineConfig({
     ],
   },
   resolve: {
-    tsconfigPaths: true,
     alias: [
       { find: /^@\/convex\//, replacement: `${path.join(import.meta.dirname, "convex")}/` },
       { find: /^@\/shared\//, replacement: `${path.join(import.meta.dirname, "shared")}/` },
@@ -923,7 +891,6 @@ const config = defineConfig({
     testTimeout: HANG_TIMEOUT_MS,
     hookTimeout: HANG_TIMEOUT_MS,
     sequence: { shuffle: true },
-    retry: 0,
     maxWorkers: testMaxWorkers(process.env),
     reporters: [...configDefaults.reporters, shuffleSeedReporter()],
   },

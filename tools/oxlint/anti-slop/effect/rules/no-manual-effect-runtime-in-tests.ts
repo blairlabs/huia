@@ -44,16 +44,6 @@ const EFFECT_RUNTIME_METHODS = new Set([
 	"runSyncWith",
 ]);
 
-const readMaxOccurrences = (options: ReadonlyArray<unknown>): number => {
-	const [first] = options;
-	return typeof first === "object" &&
-		first !== null &&
-		"maxOccurrences" in first &&
-		typeof first.maxOccurrences === "number"
-		? first.maxOccurrences
-		: 0;
-};
-
 const propertyName = (node: ESTree.MemberExpression): string | undefined => {
 	if (node.computed) {
 		return isStringLiteral(node.property) ? node.property.value : undefined;
@@ -73,7 +63,7 @@ const manualRunnerName = (
 	return isRunner ? `${node.object.name}.${property}` : undefined;
 };
 
-/** Oxlint rule banning `Effect.run*` and `ManagedRuntime.make` in test files, beyond the `maxOccurrences` a file is allowed to keep. */
+/** Oxlint rule banning `Effect.run*` and `ManagedRuntime.make` in test files. */
 export const noManualEffectRuntimeInTestsRule = defineRule({
 	meta: {
 		type: "problem",
@@ -81,35 +71,14 @@ export const noManualEffectRuntimeInTestsRule = defineRule({
 			description:
 				"Disallow manually creating or running Effect runtimes in tests; use @effect/vitest.",
 		},
-		schema: [
-			{
-				type: "object",
-				properties: {
-					maxOccurrences: {
-						type: "integer",
-						minimum: 0,
-						description:
-							"Legacy debt ceiling for this file: occurrences beyond this count are reported.",
-					},
-				},
-				additionalProperties: false,
-			},
-		],
-		defaultOptions: [{ maxOccurrences: 0 }],
 	},
 	create(context) {
 		if (!TEST_FILE_PATTERN.test(context.filename)) return {};
-
-		const allowedCount = readMaxOccurrences(context.options);
-		let occurrenceCount = 0;
 
 		return {
 			MemberExpression(node) {
 				const runner = manualRunnerName(node);
 				if (runner === undefined) return;
-
-				occurrenceCount++;
-				if (occurrenceCount <= allowedCount) return;
 
 				context.report({
 					node,

@@ -81,7 +81,8 @@ const goodSvg = <path fill="currentColor" />;
   "shared/limits.ts": {
     rule: "huia/shared-module-purity",
     source: `
-import { LIST_LIMIT } from "./limits-labels";
+import { LIST_LIMIT } from "@/shared/limits-labels";
+import { relative } from "./limits-labels"; // bad
 import { ConvexError } from "convex/values";
 import { zid } from "convex-helpers/server/zod4";
 import { z } from "zod";
@@ -99,19 +100,19 @@ import { vEmailId } from "@convex-dev/resend"; // bad
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
-import type { Id } from "../convex/_generated/dataModel";
-import type { SeedPerson } from "../convex/dev/seedPeople";
+import type { SeedPerson } from "../convex/dev/seedPeople"; // bad
 import type { GenericQueryCtx } from "convex/server"; // bad
 export { schema } from "@/convex/schema"; // bad
 export * from "@/convex/schema"; // bad
 const dynamicServer = import("node:fs"); // bad
+const dynamicRelative = import("../convex/events"); // bad
 `,
   },
   "shared/a/b.ts": {
     rule: "huia/shared-module-purity",
     source: `
 import { z } from "zod";
-import { HEX_COLOR } from "../color";
+import { HEX_COLOR } from "@/shared/color";
 import { readFileSync } from "node:fs"; // bad
 import { api } from "@/convex/_generated/api"; // bad
 `,
@@ -332,22 +333,11 @@ export { action, mutation, query };
     source: `
 // oxlint-disable-next-line huia/render-pure -- the fixture needs the directive.
 const explained = "ok";
-/* @ts-expect-error -- the fixture is deliberately invalid */
-const typed: number = "text";
-// oxlint-disable-next-line huia/render-pure -- one reason covers the stack.
-/* @ts-expect-error -- the fixture is deliberately invalid */
-const sharedReason: number = "text";
 // oxlint-disable-next-line huia/render-pure // bad
 const unexplained = "bad";
 /* oxlint-disable huia/render-pure */ // bad
 const fileWide = "bad";
 /* oxlint-enable huia/render-pure */
-/* @ts-expect-error */ // bad
-const tsBlock: number = "text";
-// @ts-ignore // bad
-const tsLine: number = "text";
-// @ts-nocheck -- the fixture deliberately disables checking
-const tsExplained: number = "text";
 const second = 2; // oxlint-disable-line huia/render-pure // bad
 // fallow-ignore-next-line complexity -- the fixture needs the directive.
 const fallowExplained = "ok";
@@ -376,7 +366,6 @@ const linkedWithLabel = 5;
 const proseWithUrl = 6;
 // SPDX-License-Identifier: MIT
 // @license MIT
-// vp migrate: merged .oxlintrc.json (fixture).
 const licensed = 7;
 /// <reference types="node" />
 // @vitest-environment node
@@ -1067,19 +1056,6 @@ vi.fn();
   ]),
 );
 
-const CAPPED_RUNTIME_FIXTURES = {
-  "src/effect/capped.test.ts": {
-    rule: "anti-slop-effect/no-manual-effect-runtime-in-tests",
-    source: `
-await Effect.runPromise(first);
-Effect.runSync(second);
-await Effect.runPromise(third); // bad
-`,
-  },
-} satisfies Record<string, Fixture>;
-
-type RuleSetting = "error" | ["error", { maxOccurrences: number }];
-
 /** Each group is linted in its own directory with only its rules on. */
 const GROUPS = {
   huia: {
@@ -1099,20 +1075,11 @@ const GROUPS = {
     rules: Object.fromEntries(Object.values(EFFECT_FIXTURES).map(({ rule }) => [rule, "error"])),
     fixtures: EFFECT_FIXTURES,
   },
-  capped: {
-    rules: {
-      "anti-slop-effect/no-manual-effect-runtime-in-tests": ["error", { maxOccurrences: 2 }],
-    },
-    fixtures: CAPPED_RUNTIME_FIXTURES,
-  },
   mocking: {
     rules: { "anti-slop/no-module-mocking": "error" },
     fixtures: MOCKING_FIXTURES,
   },
-} satisfies Record<
-  string,
-  { rules: Record<string, RuleSetting>; fixtures: Record<string, Fixture> }
->;
+} satisfies Record<string, { rules: Record<string, "error">; fixtures: Record<string, Fixture> }>;
 
 const CASES = Object.entries(GROUPS).flatMap(([group, { fixtures }]) =>
   Object.entries<Fixture>(fixtures).map(([file, { rule, source }]) => ({

@@ -1,3 +1,4 @@
+import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import { Effect } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -171,8 +172,10 @@ function isCheckNeeded(result: { kind: string }): result is AllowlistCheckNeeded
  * `AllowlistCheckNeeded`, and runs `run` again with the checked Allowlist revision.
  *
  * A failed check is recorded on the Allowlist and refused as `allowlist-unavailable`; a refused
- * email spends a Verification code attempt and is refused as `not-allowlisted`. A rejection from
- * `run` or a mutation is a defect, so `runConvexAction` rejects with it unchanged.
+ * email spends a Verification code attempt and is refused as `not-allowlisted`. `run` is retried
+ * after a pause while Convex refuses it as a write conflict (`retryWriteConflicts`), which ends in a
+ * `ConvexError` the Participant can read. Any other rejection from `run` or a mutation is a defect,
+ * so `runConvexAction` rejects with it unchanged.
  *
  * @returns `run`'s result, or an `AllowlistRefusal`; it never fails with a typed error.
  * @throws Dies with the rejection when `run` or a mutation rejects, or with an `AllowlistClient` defect.
@@ -181,7 +184,7 @@ export const runWithAllowlist = Effect.fnUntraced(function* <Result extends { ki
   ctx: ActionCtx,
   run: (allowlistRevision: number | null) => Promise<Result | AllowlistCheckNeeded>,
 ): Effect.fn.Return<Result | AllowlistRefusal, never, AllowlistClient> {
-  const first = yield* Effect.promise(() => run(null));
+  const first = yield* Effect.promise(() => retryWriteConflicts(() => run(null)));
 
   if (!isCheckNeeded(first)) return first;
 
@@ -216,7 +219,7 @@ export const runWithAllowlist = Effect.fnUntraced(function* <Result extends { ki
     return { kind: "not-allowlisted", email: first.email, ...first.refusal } as const;
   }
 
-  const second = yield* Effect.promise(() => run(first.revision));
+  const second = yield* Effect.promise(() => retryWriteConflicts(() => run(first.revision)));
 
   return isCheckNeeded(second) ? ({ kind: "allowlist-unavailable" } as const) : second;
 });

@@ -121,6 +121,7 @@ import type * as lib_users from "../lib/users.js";
 import type * as lib_verificationCodeRequests from "../lib/verificationCodeRequests.js";
 import type * as lib_verificationCodes from "../lib/verificationCodes.js";
 import type * as lib_waitlistEmails from "../lib/waitlistEmails.js";
+import type * as lib_writeConflicts from "../lib/writeConflicts.js";
 import type * as lib_zodMutations from "../lib/zodMutations.js";
 import type * as mcp from "../mcp.js";
 import type * as mcpImageFetch from "../mcpImageFetch.js";
@@ -287,6 +288,7 @@ declare const fullApi: ApiFromModules<{
   "lib/verificationCodeRequests": typeof lib_verificationCodeRequests;
   "lib/verificationCodes": typeof lib_verificationCodes;
   "lib/waitlistEmails": typeof lib_waitlistEmails;
+  "lib/writeConflicts": typeof lib_writeConflicts;
   "lib/zodMutations": typeof lib_zodMutations;
   mcp: typeof mcp;
   mcpImageFetch: typeof mcpImageFetch;

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { ArrowRightIcon, CalendarIcon, EyeIcon } from "lucide-react";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -28,10 +28,7 @@ export function OverviewPage({
 
   const { data: workingSet } = useQuery(convexQuery(api.events.queries.workingSetForOrg, {}));
 
-  const { data: dailyRows } = useQuery({
-    ...convexQuery(api.analytics.dailyRegistrationsForOrg, { today }),
-    placeholderData: keepPreviousData,
-  });
+  const { data: dailyRows } = useQuery(convexQuery(api.analytics.dailyRegistrationsForOrg, {}));
 
   if (!workingSet || !dailyRows) return <PageLoading label="Loading overview" />;
 

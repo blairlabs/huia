@@ -11,6 +11,7 @@ import type { PageConvexToken } from "@/lib/page-convex-token";
 import { DashboardLayout } from "@/components/shell/dashboard-layout";
 import { dashboardRedirectForAccess } from "@/components/shell/dashboard-route-guard";
 import { ShellFrame } from "@/components/shell/shell-frame";
+import { useEarlyOverviewQueries } from "@/features/overview/use-early-overview-queries";
 import { orgAccentCss } from "@/lib/org-accent";
 import { useDashboardPathname } from "@/components/shell/use-dashboard-pathname";
 
@@ -46,6 +47,7 @@ export const Route = createFileRoute("/dashboard")({
 
 function DashboardRoot() {
   const { isLoading, isAuthenticated } = useConvexAuth();
+  useEarlyOverviewQueries(Route.useRouteContext().pageConvexToken);
 
   if (isLoading) return <ShellFrame />;
 

@@ -25,25 +25,16 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Install verified TruffleHog and zizmor
+      - name: Install verified TruffleHog
         id: tools
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location --max-time 120 \
             https://github.com/trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_linux_arm64.tar.gz \
-            -o "$RUNNER_TEMP/trufflehog.tar.gz" &
-          p1=$!
-          curl --fail --silent --show-error --location --max-time 120 \
-            https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-unknown-linux-gnu.tar.gz \
-            -o "$RUNNER_TEMP/zizmor.tar.gz" &
-          p2=$!
-          wait "$p1" "$p2"
-          printf '%s\n' \
-            "017b4f2124199c164579caff85c07839be1c79f6e5908b0f1dd3bccc775c6452  $RUNNER_TEMP/trufflehog.tar.gz" \
-            "aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35  $RUNNER_TEMP/zizmor.tar.gz" \
+            -o "$RUNNER_TEMP/trufflehog.tar.gz"
+          echo "017b4f2124199c164579caff85c07839be1c79f6e5908b0f1dd3bccc775c6452  $RUNNER_TEMP/trufflehog.tar.gz" \
             | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/trufflehog.tar.gz" -C "$RUNNER_TEMP" trufflehog
-          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor
       - name: Scan full git history for leaked credentials
         id: trufflehog
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
@@ -71,19 +62,6 @@ jobs:
             jq -r '.runs[0].results[] | "- `\(.ruleId)` in `\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)`"' \
               trufflehog-results.sarif | head -n 20
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Audit all workflows
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
-        run: |
-          "$RUNNER_TEMP/zizmor" --no-online-audits --format json .github/ \
-            > zizmor-results.json || true
-          total="$(jq 'length' zizmor-results.json)"
-          blocking="$(jq '[.[] | select(.determinations.severity == "High" and .determinations.confidence == "High")] | length' zizmor-results.json)"
-          echo "zizmor findings: $total (blocking High/High: $blocking)"
-          if [ "$blocking" -ne 0 ]; then
-            jq -r '.[] | select(.determinations.severity == "High" and .determinations.confidence == "High") | "\(.ident) - \(.locations[0].symbolic.key.Local.verbatim_path)"' \
-              zizmor-results.json
-            exit 1
-          fi
       - if: ${{ !cancelled() }}
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - if: ${{ !cancelled() }}

@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import {
@@ -67,10 +67,6 @@ const SESSION_ONLY_TEST_TOOL = defineMcpTool({
 
     return mcpToolSuccess({ count: grants.length });
   },
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe("MCP read tools", () => {

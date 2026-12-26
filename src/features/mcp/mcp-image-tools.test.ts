@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { insertEvent } from "@/convex/test/huiaFixtures.testHelper";
@@ -19,10 +19,6 @@ function urlWithCredentials(baseUrl: string): string {
 
   return url.href;
 }
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe("MCP image tools", () => {
   beforeAll(preloadMcpTestModules);

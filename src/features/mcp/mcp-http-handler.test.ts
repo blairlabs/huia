@@ -1,7 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { JSONObject } from "@modelcontextprotocol/server";
 import { ConvexError } from "convex/values";
-import { afterEach, beforeAll, describe, expect, it, vi } from "@effect/vitest";
+import { beforeAll, describe, expect, it, vi } from "@effect/vitest";
 import { Cause, Effect, Exit } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
@@ -101,10 +101,6 @@ function mcpPost(body: JSONObject, headers: Record<string, string> = {}): Reques
     body: JSON.stringify(body),
   });
 }
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe("MCP HTTP handler", () => {
   beforeAll(preloadMcpTestModules);

@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
@@ -54,11 +54,6 @@ async function seedEvent(
 }
 
 const emailsQueuedSchema = z.object({ emailsQueued: z.number() });
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
-});
 
 describe("MCP tools report the emails they queue", () => {
   beforeAll(preloadMcpTestModules);

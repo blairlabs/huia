@@ -93,7 +93,6 @@ const importWaitlistResultSchema = z.object({
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 

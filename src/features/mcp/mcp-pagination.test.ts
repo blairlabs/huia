@@ -140,7 +140,6 @@ describe("MCP pagination cursors", () => {
 
   afterAll(async () => {
     await admin.close();
-    vi.unstubAllEnvs();
   });
 
   it("rejects a garbage cursor on list_participant_fields and list_registrations", async () => {

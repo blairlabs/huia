@@ -1,8 +1,14 @@
 import { Data } from "effect";
 import type { ComponentType } from "react";
 
+type FormName = "registration" | "waitlist";
+
 /** Failure to download a form's code, usually because the connection dropped. */
 export class FormDownloadError extends Data.TaggedError("FormDownloadError")<{
+  readonly operation: "downloadForm";
+  readonly reason: "ImportFailed";
+  readonly form: FormName;
+  readonly message: string;
   readonly cause: unknown;
 }> {}
 
@@ -20,7 +26,7 @@ export type FormLoader<P> = {
   readonly provide: (component: ComponentType<P>) => void;
 };
 
-function formLoader<P>(download: () => Promise<ComponentType<P>>): FormLoader<P> {
+function formLoader<P>(form: FormName, download: () => Promise<ComponentType<P>>): FormLoader<P> {
   let loaded: ComponentType<P> | undefined;
 
   return {
@@ -29,7 +35,13 @@ function formLoader<P>(download: () => Promise<ComponentType<P>>): FormLoader<P>
       try {
         loaded = await download();
       } catch (cause) {
-        throw new FormDownloadError({ cause });
+        throw new FormDownloadError({
+          operation: "downloadForm",
+          reason: "ImportFailed",
+          form,
+          message: `Could not download the ${form} form`,
+          cause,
+        });
       }
 
       return loaded;
@@ -42,11 +54,13 @@ function formLoader<P>(download: () => Promise<ComponentType<P>>): FormLoader<P>
 
 /** Loader for the Registration form, which the public Event page shows after Register is pressed. */
 export const registrationFormLoader = formLoader(
+  "registration",
   async () => (await import("@/features/registration/registration-form")).RegistrationForm,
 );
 
 /** Loader for the Waitlist form, which the public Event page shows when the Event is full or not yet open. */
 export const waitlistFormLoader = formLoader(
+  "waitlist",
   async () => (await import("@/features/public-event/waitlist-form")).WaitlistForm,
 );
 

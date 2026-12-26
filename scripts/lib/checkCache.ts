@@ -1,6 +1,7 @@
 import { Data, Effect, FileSystem, Predicate, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
 import { failWithErrno } from "./errno.ts";
+import { isRecord } from "./json.ts";
 
 /**
  * Record of the last finished `check:changed` run: the input key it ran for, whether every step passed, and the lines to replay when the inputs are unchanged (the summary, preceded by the output of each failed step).
@@ -19,13 +20,9 @@ export class CheckCacheError extends Data.TaggedError("CheckCacheError")<{
 
 function isCacheEntry(value: unknown): value is CacheEntry {
   return (
-    typeof value === "object" &&
-    value !== null &&
-    "key" in value &&
+    isRecord(value) &&
     typeof value.key === "string" &&
-    "passed" in value &&
     typeof value.passed === "boolean" &&
-    "output" in value &&
     Array.isArray(value.output) &&
     value.output.every(Predicate.isString)
   );

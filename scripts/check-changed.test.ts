@@ -490,6 +490,20 @@ describe.concurrent("check:changed", () => {
         "check:changed: no merge base with nope. Run `git fetch origin`, or pass a ref: pnpm check:changed <ref>.\n",
     });
   });
+
+  it.each([
+    ["CHECK_CHANGED_CONCURRENCY", "1.5"],
+    ["CHECK_CHANGED_TIMEOUT", "1e20"],
+  ])("an invalid %s of %s exits 1 before any step and names the variable", async (name, value) => {
+    const repo = createRepo('echo ran >> "$LOG"');
+    repo.write("NOTES.md", "one\n");
+
+    const result = await repo.run(["HEAD"], { [name]: value });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(name);
+    expect(repo.logged()).toEqual([]);
+  });
 });
 
 /** These pass only if steps start within a real-time window: steps must overlap within 0.2 s, and a step must print before a 0.5 s timeout. So they run alone, not beside other runs of the script. */

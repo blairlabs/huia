@@ -76,7 +76,7 @@ jobs:
             pnpm-lock.yaml
             site/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      # The static checks build and license-check the site, and site/src/landing-page.test.ts imports its renderers.
+      # site/src/landing-page.test.ts imports the site's renderers.
       - run: pnpm -C site install --frozen-lockfile
       - run: pnpm test --shard=${{ matrix.shard }}/2
 

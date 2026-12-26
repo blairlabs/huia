@@ -42,7 +42,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 ## Workflow
 
 - Run `pnpm check:changed` before a task is complete. Lint with `pnpm lint`, not `vp lint`: the Effect rules load only through `effect-tsgo`.
-- Local test runs use half the cores so parallel worktrees don't oversubscribe the machine; set `HUIA_TEST_WORKERS` (a count or a percentage) to change it.
+- Local test runs use half the cores so parallel worktrees don't oversubscribe the machine; set `VITEST_MAX_WORKERS` to a count to change it.
 - Never weaken a test to make it pass, and never re-run a failed test or CI job just to get a pass. Re-running is fine once you know the cause is outside your change, such as a network failure.
 - Verify your work with the traits `check_traits` tool.
 - Before opening or updating a PR, read [the PR template](.github/pull_request_template.md) and fill every `##` section in order.

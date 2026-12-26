@@ -51,7 +51,7 @@ const modules = {
     }),
 };
 
-/** Lets the started actions continue once the helper's own `afterEach`, which runs after this one, is cleaning up. */
+/** Lets the started actions continue once the helper's cleanup, which runs after this hook, has started. */
 afterEach(() => {
   setTimeout(cleanupStarted.resolve, LATER_MS);
 });

@@ -4,6 +4,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { addRegistrationCounts, readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import schema from "@/convex/schema";
 import { SESSION_ATTACH_LEASE_MS } from "@/shared/limits";
 import {
@@ -631,8 +632,9 @@ test("a payment that already read a lot completes, and the next one starts the t
       });
     }
 
-    const registeredCount = (await ctx.db.get("events", event._id))?.registeredCount ?? 0;
-    await ctx.db.patch("events", event._id, { heldCount: 5, capacity: registeredCount + 5 });
+    const { registeredCount } = await readRegistrationCounts(ctx, event._id);
+    await ctx.db.patch("events", event._id, { capacity: registeredCount + 5 });
+    await addRegistrationCounts(ctx, event._id, { heldCount: 5 });
   });
 
   expect(

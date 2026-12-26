@@ -41,7 +41,9 @@ Huia is event registration and ticketing for one organisation: each deployment r
 
 ## Workflow
 
-- Run `pnpm check:changed` before a task is complete. Lint with `pnpm lint`, not `vp lint`: the Effect rules load only through `effect-tsgo`.
+- Run `pnpm check:changed` once before a task is complete: it is the gate, and the only check that takes the machine lock. Read its whole output, or redirect it to a file and read that, rather than piping it through `tail` or `grep` and re-running for more. Re-run it after a fix.
+- Between gates, check only what you touched: `pnpm exec vp test run <files>` and `pnpm lint <files>`. Lint with `pnpm lint`, not `vp lint`: the Effect rules load only through `effect-tsgo`. Lint also typechecks every tsconfig, `convex/` included, so leave `pnpm typecheck`, `pnpm typecheck:convex` and a full `pnpm test` to the gate.
+- Agents share this machine, so run one test process at a time: check flakiness by repeating one file sequentially, five runs at most, never with background loops or parallel fan-outs. Stop every dev server and backend you started, such as `convex-local-backend`, before finishing.
 - Local test runs use half the cores so parallel worktrees don't oversubscribe the machine; set `VITEST_MAX_WORKERS` to a count to change it.
 - Never weaken a test to make it pass, and never re-run a failed test or CI job just to get a pass. Re-running is fine once you know the cause is outside your change, such as a network failure.
 - Verify your work with the traits `check_traits` tool.

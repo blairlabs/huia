@@ -25,10 +25,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            site/pnpm-lock.yaml
+          # Restoring the pnpm store (about 865 MB) takes longer than downloading the packages again.
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C site install --frozen-lockfile
       - run: pnpm lint

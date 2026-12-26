@@ -58,7 +58,7 @@ async function seedEventImage() {
 
   const cards = async () =>
     await t.query(api.organizations.listPublicEvents, {
-      today: 0,
+      now: 0,
       paginationOpts: { cursor: null, numItems: 1 },
     });
 

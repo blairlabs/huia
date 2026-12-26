@@ -129,6 +129,14 @@ test.each([
   ["a refusal", new ConvexError("This event is full")],
   ["a timeout, which may have committed", new Error("Function execution timed out")],
   [
+    "a refusal that quotes a question named like Convex's own errors",
+    new ConvexError("Too many writes per second is required"),
+  ],
+  [
+    "a refusal that quotes a question named like a write conflict",
+    new ConvexError("OptimisticConcurrencyControlFailure is required"),
+  ],
+  [
     "one mutation writing too many documents",
     new Error(
       JSON.stringify({

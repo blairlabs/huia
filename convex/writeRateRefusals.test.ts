@@ -18,6 +18,7 @@ import {
   insertOrganization,
   insertVerificationCode,
 } from "@/convex/test/huiaFixtures.testHelper";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -93,6 +94,19 @@ function modulesRefusingWrites(times: number) {
   return { refusals, refusingModules };
 }
 
+/** Moves the faked timers on until `work` settles. Loading a function's module takes real time, so its retry timers can start after `vi.runAllTimersAsync` has run out of timers. */
+async function settle<T>(work: Promise<T>): Promise<PromiseSettledResult<T>> {
+  const progress = { settled: false };
+
+  const outcome = Promise.allSettled([work]).finally(() => {
+    progress.settled = true;
+  });
+
+  while (!progress.settled) await vi.advanceTimersByTimeAsync(50);
+
+  return itemAt(await outcome, 0);
+}
+
 async function setUp(refusalsPerMutation: number) {
   const { refusals, refusingModules } = modulesRefusingWrites(refusalsPerMutation);
   const t = convexTest(schema, refusingModules);
@@ -130,10 +144,16 @@ async function setUp(refusalsPerMutation: number) {
 }
 
 test("someone registering while Convex refuses writes gets one registration, ticket and email", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
   const { t, refusals, register, stored } = await setUp(2);
 
-  await expect(register()).resolves.toMatchObject({ kind: "registered" });
-  await t.finishAllScheduledFunctions(() => undefined);
+  expect(await settle(register())).toMatchObject({
+    status: "fulfilled",
+    value: { kind: "registered" },
+  });
+
+  await settle(t.finishAllScheduledFunctions(vi.runOnlyPendingTimers));
 
   expect(await stored()).toEqual({ registrations: 1, tickets: 1, registeredCount: 1 });
   expect(fetchMock).toHaveBeenCalledOnce();
@@ -151,17 +171,11 @@ test("someone registering while Convex refuses every write is told to try again,
   vi.useFakeTimers();
 
   const { register, stored } = await setUp(Number.POSITIVE_INFINITY);
-  const progress = { settled: false };
 
-  const outcome = Promise.allSettled([register()]).finally(() => {
-    progress.settled = true;
+  expect(await settle(register())).toMatchObject({
+    status: "rejected",
+    reason: { data: WRITE_RATE_MESSAGE },
   });
-
-  while (!progress.settled) await vi.advanceTimersByTimeAsync(50);
-
-  expect(await outcome).toMatchObject([
-    { status: "rejected", reason: { data: WRITE_RATE_MESSAGE } },
-  ]);
 
   expect(await stored()).toEqual({ registrations: 0, tickets: 0, registeredCount: 0 });
   expect(fetchMock).not.toHaveBeenCalled();

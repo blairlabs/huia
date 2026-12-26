@@ -25,9 +25,16 @@ function jitter(): number {
   return (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32;
 }
 
+/** Returns the text of an error Convex itself raised. The app's own `ConvexError`s give an empty string, because their text can quote what a person or organiser typed. */
+function convexErrorText(cause: unknown): string {
+  if (cause instanceof ConvexError) return "";
+
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
 /** Report whether `cause` is Convex refusing a mutation because data it read or wrote kept changing under it, on every one of Convex's own retries. */
 export function isWriteConflict(cause: unknown): boolean {
-  const message = cause instanceof Error ? cause.message : String(cause);
+  const message = convexErrorText(cause);
 
   return (
     message.includes("OptimisticConcurrencyControlFailure") ||
@@ -40,9 +47,7 @@ export function isWriteConflict(cause: unknown): boolean {
  * The code Convex gives it, `TooManyWrites`, also means one mutation wrote too many documents, which a retry can't fix, so this matches the message.
  */
 function isWriteRateRefusal(cause: unknown): boolean {
-  const message = cause instanceof Error ? cause.message : String(cause);
-
-  return message.includes("Too many writes per second");
+  return convexErrorText(cause).includes("Too many writes per second");
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   CONFIRMATION_RESEND_DAILY_LIMIT,
   CONFIRMATION_RESEND_WINDOW_MS,
 } from "@/shared/limits";
+import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import { confirmationResendReservationValidator } from "@/convex/lib/emailSendSeed";
 import type { ConfirmationResendReservation } from "@/convex/lib/emailSendSeed";
 
@@ -340,11 +341,13 @@ export const sendConfirmationResend = Effect.fn("sendConfirmationResend")(functi
   audit?: Infer<typeof confirmationResendAudit>,
 ): Effect.fn.Return<ConfirmationSendResult, ConfirmationResendError> {
   const reserved: Infer<typeof confirmationResendReserveOutcome> = yield* Effect.promise(() =>
-    ctx.runMutation(internal.lib.confirmationResends.reserve, {
-      eventId: target.eventId,
-      email: target.email,
-      requestId: target.requestId,
-    }),
+    retryWriteConflicts(() =>
+      ctx.runMutation(internal.lib.confirmationResends.reserve, {
+        eventId: target.eventId,
+        email: target.email,
+        requestId: target.requestId,
+      }),
+    ),
   );
 
   switch (reserved.kind) {

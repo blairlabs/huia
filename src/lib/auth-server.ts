@@ -1,5 +1,6 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
-import { Data, Effect, Fiber, Match, Option, Redacted, Result, Schema } from "effect";
+import { getSessionCookie } from "better-auth/cookies";
+import { Cause, Data, Effect, Fiber, Match, Option, Redacted, Result, Schema } from "effect";
 import { z } from "zod";
 import {
   asNavigationRedirect,
@@ -17,7 +18,7 @@ import {
   readServerEnv,
   servesPublicOrigin,
 } from "@/lib/server-env";
-import { convexRequestId, writeServerLog } from "@/lib/server-log";
+import { convexRequestId, serverErrorFields, writeServerLog } from "@/lib/server-log";
 import { runServerRoute } from "@/lib/server-runtime";
 import type { RoutedRequest } from "@/lib/server-runtime";
 import { casesHandled } from "@/shared/defects";
@@ -37,12 +38,13 @@ export class ServerConfigError extends Data.TaggedError("ServerConfigError")<{
   readonly cause?: unknown;
 }> {}
 
-/** Failure returned when the Convex deployment behind an auth proxy route cannot be reached. */
+/** Failure returned when the Convex deployment behind an auth proxy route cannot be reached, or answers a page's token request with neither a token nor a refusal. */
 class AuthProxyError extends Data.TaggedError("AuthProxyError")<{
-  readonly operation: "proxyAuthRequest" | "proxyVerificationCodeRequest";
-  readonly reason: "UpstreamUnreachable";
+  readonly operation: "proxyAuthRequest" | "proxyVerificationCodeRequest" | "pageConvexToken";
+  readonly reason: "UpstreamUnreachable" | "UnexpectedAnswer";
+  readonly status?: number;
   readonly message: string;
-  readonly cause: unknown;
+  readonly cause?: unknown;
 }> {}
 
 const convexSiteUrlSchema = z.url({
@@ -211,6 +213,95 @@ export async function proxyAuthRequest(
         ServerConfigError: signInUnavailable,
         AuthProxyError: signInUnavailable,
       }),
+  );
+}
+
+/** Better Auth endpoint that signs a Convex token for the session in the request's cookie, without extending the session. */
+const CONVEX_TOKEN_PATH = "/api/auth/convex/token?disableRefresh=true";
+
+/** Longest a page render waits for its Convex token before it renders without one. */
+const PAGE_TOKEN_DEADLINE = "2 seconds";
+
+const decodeTokenAnswer = Schema.decodeUnknownOption(Schema.Struct({ token: Schema.String }));
+
+function pageTokenUnreachable(cause: unknown): AuthProxyError {
+  return new AuthProxyError({
+    operation: "pageConvexToken",
+    reason: "UpstreamUnreachable",
+    message:
+      "Convex did not answer a page's token request. Check VITE_CONVEX_SITE_URL and that the deployment is running.",
+    cause,
+  });
+}
+
+/** Sends a page's token request to Convex. It succeeds with `undefined` when Convex refuses the session. */
+const requestPageToken = Effect.fnUntraced(function* (proxy: ConvexAuthProxy, request: Request) {
+  const response = yield* Effect.tryPromise({
+    try: async () => await proxy.handler(request),
+    catch: pageTokenUnreachable,
+  });
+
+  if (response.status === 401) return undefined;
+
+  const body = yield* Effect.tryPromise({
+    try: async () => await response.text(),
+    catch: pageTokenUnreachable,
+  });
+
+  const answer = response.ok ? decodeTokenAnswer(Result.getOrNull(parseJson(body))) : Option.none();
+
+  if (Option.isSome(answer)) return Redacted.make(answer.value.token);
+
+  return yield* new AuthProxyError({
+    operation: "pageConvexToken",
+    reason: "UnexpectedAnswer",
+    status: response.status,
+    message: `Convex answered a page's token request with status ${response.status} and no token. Look for the failed request in the Convex logs.`,
+  });
+});
+
+/**
+ * Starts asking Convex for a Convex token for the session in `request`'s cookie, through the same
+ * proxy as the browser's own token request, so a page can stream it to the browser and its Convex
+ * client can authenticate without first asking for a session and a token. A request without a
+ * session cookie never reaches Convex. The request asks Convex not to extend the session: the page
+ * answer has gone out before the token arrives, so it could not carry a refreshed session cookie,
+ * and the browser's own session request extends it as before.
+ *
+ * @returns `undefined` without a session cookie; otherwise a promise that never rejects: the token,
+ * or `undefined` when Convex refuses the session or gives no token within two seconds, in which case
+ * the browser fetches the token itself. A missing token is logged unless Convex refused the session.
+ */
+export function startPageConvexToken(
+  request: Request,
+  peerAddress: string | undefined,
+): Promise<Redacted.Redacted | undefined> | undefined {
+  if (!getSessionCookie(request.headers)) return undefined;
+
+  const proxy = authProxy();
+
+  if (Result.isFailure(proxy)) return undefined;
+
+  const tokenRequest = new Request(new URL(CONVEX_TOKEN_PATH, request.url), {
+    headers: request.headers,
+  });
+
+  const upstream = atAppOrigin(tokenRequest, env.VITE_APP_URL, rawProxySecret(), peerAddress);
+
+  return Effect.runPromise(
+    requestPageToken(proxy.success, upstream).pipe(
+      Effect.timeout(PAGE_TOKEN_DEADLINE),
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          writeServerLog("warn", "Page rendered without a Convex token", {
+            ...serverErrorFields(Cause.squash(cause)),
+            operation: "pageConvexToken",
+          });
+
+          return undefined;
+        }),
+      ),
+    ),
   );
 }
 

@@ -1,6 +1,6 @@
 import { convexQuery } from "@convex-dev/react-query";
 import { QueryClient } from "@tanstack/react-query";
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import { usePageOverviewData } from "@/features/overview/use-page-overview-data";
@@ -31,6 +31,15 @@ const ORG: OrgDoc = {
 };
 
 const PAGE_DATA: PageOverviewData = {
+  user: {
+    _id: asId<"users">("user"),
+    _creationTime: 0,
+    subject: "subject",
+    email: "ana@example.com",
+    nameCustomized: false,
+    avatarCustomized: false,
+    updatedAt: 0,
+  },
   access: { kind: "member", role: "admin" },
   org: ORG,
   workingSet: { events: [], hasEvents: true },
@@ -51,8 +60,9 @@ afterEach(() => {
 
 /** Opens the dashboard with `streamed`, and lets the data that has already arrived be used. */
 async function openDashboard(streamed: StreamedPageOverviewData, queryClient = new QueryClient()) {
+  const { pending } = streamed;
   const dashboard = renderHook(() => usePageOverviewData(streamed, queryClient));
-  await act(async () => await streamed.pending);
+  await act(async () => await pending);
 
   return { ...dashboard, queryClient };
 }
@@ -110,19 +120,48 @@ test("the page's data is used once, so a later visit never shows it again", asyn
   expect(queryClient.getQueryCache().getAll()).toEqual([]);
 });
 
-test("data that arrives after the dashboard has closed is dropped", async () => {
+test("a visit that starts before the first one's data has arrived never uses it", async () => {
   const pending = Promise.withResolvers<PageOverviewData>();
   const streamed: StreamedPageOverviewData = { pending: pending.promise };
   const queryClient = new QueryClient();
-  const visit = renderHook(() => usePageOverviewData(streamed, queryClient));
-  visit.unmount();
-  pending.resolve(PAGE_DATA);
-  await pending.promise;
+  renderHook(() => usePageOverviewData(streamed, queryClient)).unmount();
+  const secondVisit = renderHook(() => usePageOverviewData(streamed, queryClient));
 
-  const { current } = await openDashboard(streamed, queryClient);
+  await act(async () => {
+    pending.resolve(PAGE_DATA);
+    await pending.promise;
+  });
+
+  expect(secondVisit.current()).toBe(false);
+  expect(queryClient.getQueryCache().getAll()).toEqual([]);
+});
+
+test("React's development remount of the first visit keeps the page's data", async () => {
+  const pending = Promise.resolve(PAGE_DATA);
+  const queryClient = new QueryClient();
+  const streamed: StreamedPageOverviewData = { pending };
+  const { current } = renderHook(() => usePageOverviewData(streamed, queryClient), StrictMode);
+  await act(async () => await pending);
+
+  expect(current()).toBe(true);
+  expect(queryClient.getQueryData(orgKey)).toEqual(ORG);
+});
+
+test("a page whose data lacks the person keeps waiting for its Convex client", async () => {
+  const { user: _user, ...withoutUser } = PAGE_DATA;
+  const { current, queryClient } = await openDashboard({ pending: Promise.resolve(withoutUser) });
 
   expect(current()).toBe(false);
-  expect(queryClient.getQueryCache().getAll()).toEqual([]);
+  expect(queryClient.getQueryData(orgKey)).toEqual(ORG);
+});
+
+test("a helper, who is sent to the Events page, gets none of the overview's own data", async () => {
+  const { queryClient } = await openDashboard({
+    pending: Promise.resolve({ ...PAGE_DATA, access: { kind: "member", role: "helper" } }),
+  });
+
+  expect(queryClient.getQueryData(orgKey)).toEqual(ORG);
+  expect(queryClient.getQueryData(workingSetKey)).toBeUndefined();
 });
 
 test("a page that streamed no data waits for its Convex client as before", async () => {

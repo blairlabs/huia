@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { convexQuery } from "@convex-dev/react-query";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { currentUserQuery, organizationQuery } from "@/lib/convex-queries";
 import type { OrgDoc } from "@/lib/convex-queries";
+import { accessHasPermission } from "@/shared/permissions";
 import { todayInTimeZone } from "@/shared/time-zone";
 
 /** Results of the overview page's queries, streamed with the page. A missing one is left for the browser to load. */
@@ -31,7 +32,8 @@ type PageQueryResult =
 /**
  * Fills the query cache with a page's streamed results, for Convex's live results to replace. A query
  * that already has a live result or error keeps it, so a late stream never brings back an older
- * value. Daily registrations for another day than the browser's own today are left out.
+ * value. The events and registrations are left out for a person
+ * whose role sends them to another page, and registrations for another day than the browser's today.
  */
 export function seedPageOverviewData(queryClient: QueryClient, data: PageOverviewData): void {
   function seed(queryKey: QueryKey, value: PageQueryResult) {
@@ -45,6 +47,9 @@ export function seedPageOverviewData(queryClient: QueryClient, data: PageOvervie
   seed(currentUserQuery().queryKey, user);
   seed(convexQuery(api.memberships.current).queryKey, access);
   seed(organizationQuery().queryKey, org);
+
+  if (!accessHasPermission(access, "analytics:read")) return;
+
   seed(convexQuery(api.events.queries.workingSetForOrg, {}).queryKey, workingSet);
 
   if (org && dailyRegistrations?.today === todayInTimeZone(org.timeZone)) {
@@ -54,38 +59,44 @@ export function seedPageOverviewData(queryClient: QueryClient, data: PageOvervie
   }
 }
 
-function dropStreamedData(streamed: StreamedPageOverviewData): void {
+/** Takes the streamed data out of the router context, so that only the first mount of the dashboard can have it. */
+function takeStreamedData(
+  streamed: StreamedPageOverviewData,
+): Promise<PageOverviewData | undefined> | undefined {
+  const { pending } = streamed;
   delete streamed.pending;
+
+  return pending;
 }
 
 /**
- * Puts the overview data streamed with the page into the query cache once it arrives, and drops it
- * even if the dashboard has unmounted by then, so that a later visit never uses it.
+ * Puts the overview data streamed with the page into the query cache once it arrives. Only the mount
+ * that hydrates the page takes the data, so a later visit, perhaps by another person, never uses it.
  *
- * @returns Whether the page's data has arrived, so the dashboard can show it before its Convex client
- * has authenticated.
+ * @returns Whether the person and their Access have arrived, so the dashboard can show its data
+ * before its Convex client has authenticated.
  */
 export function usePageOverviewData(
   streamed: StreamedPageOverviewData,
   queryClient: QueryClient,
 ): boolean {
   const [hasArrived, setHasArrived] = useState(false);
+  const taken = useRef<Promise<PageOverviewData | undefined>>(undefined);
 
   useEffect(() => {
     let isMounted = true;
+    taken.current ??= takeStreamedData(streamed);
 
-    async function takeStreamedData() {
-      const data = await streamed.pending;
-
-      dropStreamedData(streamed);
+    async function showStreamedData() {
+      const data = await taken.current;
 
       if (!isMounted || !data) return;
 
       seedPageOverviewData(queryClient, data);
-      setHasArrived(true);
+      setHasArrived(Boolean(data.user && data.access));
     }
 
-    void takeStreamedData();
+    void showStreamedData();
 
     return () => {
       isMounted = false;

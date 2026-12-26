@@ -122,6 +122,8 @@ test("a field the page does not name stays out of its data", async () => {
           links: [{ id: "link", ...secret }],
           ...secret,
         });
+      case ACCESS:
+        return answered({ kind: "member", role: "admin", ...secret });
       case USER:
         return answered({ name: "Ana Moana", ...secret });
       default:
@@ -145,9 +147,7 @@ test("a signed-out page asks Convex for nothing", async () => {
 test("a page whose token Convex rejects gets no data, with one log line that leaves out the token", async () => {
   stubConvex(rejectedToken);
 
-  const data = await load("expired.token.sig");
-
-  expect(Object.values(data ?? {}).filter((result) => result !== undefined)).toEqual([]);
+  await expect(load("expired.token.sig")).resolves.toBeUndefined();
 
   const lines = serverLogLines(logged);
 

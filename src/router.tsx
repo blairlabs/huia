@@ -66,9 +66,11 @@ export function getRouter() {
       overviewData: pageOverviewData.pending,
     }),
     hydrate: async ({ convexToken, overviewData }) => {
-      pageOverviewData.pending = overviewData?.catch(() => undefined);
+      const receivedOverviewData = overviewData?.catch(() => undefined);
 
       if (convexToken) pageConvexToken.value = await receivePageConvexToken(convexToken);
+
+      if (pageConvexToken.value) pageOverviewData.pending = receivedOverviewData;
     },
     notFoundMode: "root",
     scrollRestoration: true,

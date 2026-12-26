@@ -5,9 +5,10 @@ import { api } from "@/convex/_generated/api";
 import type { PageOverviewData } from "@/features/overview/use-page-overview-data";
 import { quietConvexHttpClient } from "@/lib/server-convex-client";
 import { serverErrorFields, writeServerLog } from "@/lib/server-log";
+import { casesHandled } from "@/shared/defects";
 import { todayInTimeZone } from "@/shared/time-zone";
 
-/** Longest the overview page's answer stays open for its data. */
+/** Longest the overview page's answer stays open for its data once the page has its Convex token. */
 const PAGE_DATA_DEADLINE = "2 seconds";
 
 /** Failure when Convex does not answer one of the overview page's queries: `Refused` for a person without Access, and `Unavailable` for a rejected token or any other failed request. */
@@ -68,14 +69,22 @@ function logFirstFailure(outcomes: QueryOutcome[]): void {
   if (failure) logMissingData(failure.failure);
 }
 
-/** Names every field of `T`, optional ones included, so that a field added to a query fails the type check here until someone decides whether the page's HTML should carry it. */
+/** Names every field of `T`, optional ones included, so that a field added to a query fails the type check here until someone decides whether the page's HTML should carry it. It checks one level: a nested object needs its own. */
 type EveryField<T> = { [K in keyof Required<T>]: T[K] };
 
 type User = NonNullable<PageOverviewData["user"]>;
 
+type Access = NonNullable<PageOverviewData["access"]>;
+
 type Org = NonNullable<PageOverviewData["org"]>;
 
+type OrgLink = Org["links"][number];
+
+type ImagePreview = NonNullable<Org["iconPreview"]>;
+
 type DailyRegistrations = NonNullable<PageOverviewData["dailyRegistrations"]>;
+
+type RegistrationDay = DailyRegistrations["days"][number];
 
 type WorkingSet = NonNullable<PageOverviewData["workingSet"]>;
 
@@ -96,6 +105,29 @@ function pageUser(user: User): EveryField<User> {
   };
 }
 
+function pageAccess(access: Access): Access {
+  switch (access.kind) {
+    case "none":
+      return { kind: access.kind } satisfies EveryField<Extract<Access, { kind: "none" }>>;
+    case "member":
+      return { kind: access.kind, role: access.role } satisfies EveryField<
+        Extract<Access, { kind: "member" }>
+      >;
+    default:
+      return casesHandled(access);
+  }
+}
+
+function pageImagePreview(preview: ImagePreview): EveryField<ImagePreview> {
+  return {
+    url: preview.url,
+    alt: preview.alt,
+    name: preview.name,
+    contentType: preview.contentType,
+    sizeBytes: preview.sizeBytes,
+  };
+}
+
 function pageOrg(org: Org): EveryField<Org> {
   return {
     _id: org._id,
@@ -111,12 +143,12 @@ function pageOrg(org: Org): EveryField<Org> {
     privacyUrl: org.privacyUrl,
     refundPolicyUrl: org.refundPolicyUrl,
     allowAiAssistants: org.allowAiAssistants,
-    links: org.links.map(({ id, platform, url }) => ({ id, platform, url })),
+    links: org.links.map(({ id, platform, url }): EveryField<OrgLink> => ({ id, platform, url })),
     updatedAt: org.updatedAt,
     iconUrl: org.iconUrl,
     logoUrl: org.logoUrl,
-    iconPreview: org.iconPreview,
-    logoPreview: org.logoPreview,
+    iconPreview: org.iconPreview && pageImagePreview(org.iconPreview),
+    logoPreview: org.logoPreview && pageImagePreview(org.logoPreview),
   };
 }
 
@@ -139,8 +171,14 @@ function pageWorkingSet({ events, hasEvents }: WorkingSet): EveryField<WorkingSe
   };
 }
 
-function pageDailyRegistrations({ today, days }: DailyRegistrations): DailyRegistrations {
-  return { today, days: days.map(({ day, count }) => ({ day, count })) };
+function pageDailyRegistrations({
+  today,
+  days,
+}: DailyRegistrations): EveryField<DailyRegistrations> {
+  return {
+    today,
+    days: days.map(({ day, count }): EveryField<RegistrationDay> => ({ day, count })),
+  };
 }
 
 /**
@@ -150,7 +188,7 @@ function pageDailyRegistrations({ today, days }: DailyRegistrations): DailyRegis
  *
  * @returns A promise that never rejects: the results, `undefined` for any that
  * failed, were refused or took over two seconds, which the browser then loads itself; or `undefined`
- * without a token. Missing results are logged once unless Convex refused them.
+ * without a token or any result. Missing results are logged once unless Convex refused them.
  */
 export async function loadPageOverviewData(
   pendingToken: Promise<Redacted.Redacted | undefined>,
@@ -193,13 +231,16 @@ export async function loadPageOverviewData(
         { concurrency: "unbounded" },
       );
 
-      logFirstFailure(Object.values(loaded));
+      const outcomes: QueryOutcome[] = Object.values(loaded);
+      logFirstFailure(outcomes);
+
+      if (outcomes.every(Result.isFailure)) return undefined;
 
       const { user, access, org, workingSet, dailyRegistrations } = loaded;
 
       return {
         user: Result.getOrUndefined(Result.map(user, (doc) => doc && pageUser(doc))),
-        access: Result.getOrUndefined(access),
+        access: Result.getOrUndefined(Result.map(access, pageAccess)),
         org: Result.getOrUndefined(Result.map(org, pageOrg)),
         workingSet: Result.getOrUndefined(Result.map(workingSet, pageWorkingSet)),
         dailyRegistrations: Result.getOrUndefined(

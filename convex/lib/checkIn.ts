@@ -416,10 +416,20 @@ async function notifyCheckIn(
 ): Promise<void> {
   if ((await deliverableNotifications(ctx, event.orgId, kind)).length === 0) return;
 
+  const registration = await ctx.db.get("registrations", ticket.registrationId);
+
+  if (!registration) return;
+
+  const session = isMultiSessionEvent(event)
+    ? findCheckInSession(event.checkInSessions, sessionId)
+    : undefined;
+
   await ctx.scheduler.runAfter(0, internal.notifications.checkInNotification.send, {
     eventId: event._id,
-    registrationId: ticket.registrationId,
+    person: registration.attendeeName,
     sessionId,
+    sessionName: session?.name,
     kind,
+    timestamp: Date.now(),
   });
 }

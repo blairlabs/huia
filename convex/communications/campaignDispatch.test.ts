@@ -163,6 +163,40 @@ test("delivery statuses only move forward", async () => {
   expect(afterLateSent?.status).toBe("delivered");
 });
 
+test("stalled-batch recovery reaches a stalled batch behind 100 stalled campaigns without one", async () => {
+  const { t, event, user, campaignId } = await setUpCampaign(1);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const stalledAt = Date.now() - STALLED_BATCH_MS - 60_000;
+
+  await t.run(async (ctx) => {
+    for (let index = 0; index < 100; index += 1) {
+      await ctx.db.insert("emailCampaigns", {
+        eventId: event._id,
+        subject: "Never dispatched",
+        fields: [],
+        status: "sending",
+        createdByUserId: user._id,
+        recipientCount: 0,
+        batchesStarted: 0,
+        updatedAt: stalledAt - 1000 - index,
+      });
+    }
+
+    await ctx.db.patch("emailCampaigns", campaignId, { updatedAt: stalledAt });
+  });
+  captureLogLines();
+
+  await t.mutation(internal.communications.campaignDispatch.recoverStalledCampaigns, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  expect((await readCampaign(t, campaignId))?.activeBatch).toBeUndefined();
+  expect(await deliveriesFor(t, campaignId)).toMatchObject([
+    { status: "failed", error: "Send did not complete" },
+  ]);
+});
+
 test("a stalled batch fails pending deliveries and advances the campaign", async () => {
   const { t, campaignId } = await setUpCampaign(2);
 

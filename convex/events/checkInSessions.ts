@@ -8,6 +8,13 @@ import type { MemberContext } from "@/convex/lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
 import { reorderMismatchMessage } from "@/convex/lib/reorder";
+import {
+  countCheckIns,
+  forgetCheckInSessionCounts,
+  readCheckInCounts,
+  sessionCheckedInCount,
+} from "@/convex/lib/checkInCounts";
+import type { TicketCheckInCountChange } from "@/convex/lib/checkInCounts";
 import { validationError } from "@/convex/lib/zodMutations";
 import schema from "@/convex/schema";
 import {
@@ -45,30 +52,24 @@ async function requireEventSessionsEditable(
   return event;
 }
 
+/** Remove one page of Tickets' Check-ins for `sessionId`, count the change, and return how many the page removed and where the next page starts. */
 async function purgeSessionBatch(
   ctx: MutationCtx,
   eventId: Id<"events">,
   sessionId: string,
   cursor: string | null,
   now: number,
-): Promise<{
-  uniqueRemoved: number;
-  sessionRemoved: number;
-  isDone: boolean;
-  continueCursor: string;
-}> {
+): Promise<{ sessionRemoved: number; isDone: boolean; continueCursor: string }> {
   const page = await paginator(ctx.db, schema)
     .query("tickets")
     .withIndex("by_event_and_has_check_in", (q) => q.eq("eventId", eventId).eq("hasCheckIn", true))
     .paginate({ numItems: SESSION_PURGE_BATCH, cursor });
 
-  let uniqueRemoved = 0;
-  let sessionRemoved = 0;
+  const removed: TicketCheckInCountChange[] = [];
 
   for (const ticket of page.page) {
     if (!Object.hasOwn(ticket.checkIns, sessionId)) continue;
 
-    sessionRemoved += 1;
     const nextCheckIns = { ...ticket.checkIns };
     delete nextCheckIns[sessionId];
     const stillHasCheckIn = hasAnyTicketCheckIn(nextCheckIns);
@@ -79,31 +80,30 @@ async function purgeSessionBatch(
       updatedAt: now,
     });
 
-    if (!stillHasCheckIn) uniqueRemoved += 1;
+    removed.push({
+      ticketId: ticket._id,
+      attendees: stillHasCheckIn ? 0 : -1,
+      sessions: { [sessionId]: -1 },
+    });
   }
 
+  await countCheckIns(ctx, eventId, removed);
+
   return {
-    uniqueRemoved,
-    sessionRemoved,
+    sessionRemoved: removed.length,
     isDone: page.isDone,
     continueCursor: page.continueCursor,
   };
 }
 
-function decrementDeletingSession(
+function markSessionDeleting(
   sessions: Doc<"events">["checkInSessions"],
   sessionId: string,
-  sessionRemoved: number,
   deletingAt: number,
 ): Doc<"events">["checkInSessions"] {
   return sessions.map((session) =>
     session.id === sessionId
-      ? {
-          id: session.id,
-          name: session.name,
-          checkedInCount: Math.max(0, session.checkedInCount - sessionRemoved),
-          deletingAt: session.deletingAt ?? deletingAt,
-        }
+      ? { ...session, deletingAt: session.deletingAt ?? deletingAt }
       : session,
   );
 }
@@ -126,11 +126,7 @@ export const create = zMemberMutation({
       throw validationError(["name"], DUPLICATE_SESSION_NAME_MESSAGE);
     }
 
-    const session = {
-      id: createCheckInSessionId(),
-      name: sessionName,
-      checkedInCount: 0,
-    };
+    const session = { id: createCheckInSessionId(), name: sessionName };
 
     await ctx.db.patch("events", eventId, {
       checkInSessions: [...event.checkInSessions, session],
@@ -262,9 +258,11 @@ export const remove = memberMutation({
       throw new ConvexError("Cannot delete the only check-in session. Add another session first.");
     }
 
-    if (target.checkedInCount !== expectedCheckedInCount) {
+    const targetCount = sessionCheckedInCount(await readCheckInCounts(ctx, event._id), sessionId);
+
+    if (targetCount !== expectedCheckedInCount) {
       throw new ConvexError(
-        `Check-in count changed (${target.checkedInCount} recorded). Confirm again to delete this session.`,
+        `Check-in count changed (${targetCount} recorded). Confirm again to delete this session.`,
       );
     }
 
@@ -277,22 +275,14 @@ export const remove = memberMutation({
       event.activeCheckInSessionId === sessionId ? firstRemaining.id : event.activeCheckInSessionId;
 
     const now = Date.now();
-    let uniqueRemoved = 0;
     let nextSessions = event.checkInSessions.filter((session) => session.id !== sessionId);
 
-    if (target.checkedInCount > 0) {
+    if (targetCount > 0) {
       const batch = await purgeSessionBatch(ctx, eventId, sessionId, null, now);
-      uniqueRemoved = batch.uniqueRemoved;
-      const remainingCount = Math.max(0, target.checkedInCount - batch.sessionRemoved);
-      const done = batch.isDone || remainingCount === 0;
+      const done = batch.isDone || targetCount - batch.sessionRemoved <= 0;
 
       if (!done) {
-        nextSessions = decrementDeletingSession(
-          event.checkInSessions,
-          sessionId,
-          batch.sessionRemoved,
-          now,
-        );
+        nextSessions = markSessionDeleting(event.checkInSessions, sessionId, now);
 
         await ctx.scheduler.runAfter(0, internal.events.checkInSessions.purgeDeletedSessionBatch, {
           eventId,
@@ -302,10 +292,13 @@ export const remove = memberMutation({
       }
     }
 
+    if (!nextSessions.some((session) => session.id === sessionId)) {
+      await forgetCheckInSessionCounts(ctx, eventId, sessionId);
+    }
+
     await ctx.db.patch("events", eventId, {
       checkInSessions: nextSessions,
       activeCheckInSessionId,
-      checkedInCount: Math.max(0, event.checkedInCount - uniqueRemoved),
       updatedAt: now,
     });
   },
@@ -330,18 +323,10 @@ export const purgeDeletedSessionBatch = internalMutation({
 
     const now = Date.now();
     const batch = await purgeSessionBatch(ctx, eventId, sessionId, cursor, now);
-    const remainingCount = Math.max(0, target.checkedInCount - batch.sessionRemoved);
-    const done = batch.isDone || remainingCount === 0;
 
-    const nextSessions = done
-      ? event.checkInSessions.filter((session) => session.id !== sessionId)
-      : decrementDeletingSession(event.checkInSessions, sessionId, batch.sessionRemoved, now);
-
-    await ctx.db.patch("events", eventId, {
-      checkInSessions: nextSessions,
-      checkedInCount: Math.max(0, event.checkedInCount - batch.uniqueRemoved),
-      updatedAt: now,
-    });
+    const done =
+      batch.isDone ||
+      sessionCheckedInCount(await readCheckInCounts(ctx, event._id), sessionId) <= 0;
 
     if (!done) {
       await ctx.scheduler.runAfter(0, internal.events.checkInSessions.purgeDeletedSessionBatch, {
@@ -349,7 +334,15 @@ export const purgeDeletedSessionBatch = internalMutation({
         sessionId,
         cursor: batch.continueCursor,
       });
+
+      return null;
     }
+
+    await forgetCheckInSessionCounts(ctx, eventId, sessionId);
+    await ctx.db.patch("events", eventId, {
+      checkInSessions: event.checkInSessions.filter((session) => session.id !== sessionId),
+      updatedAt: now,
+    });
 
     return null;
   },

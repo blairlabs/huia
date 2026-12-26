@@ -123,7 +123,6 @@ export async function insertEvent(
     allowMultipleRegistrationsPerEmail,
     allowlistOnly: false,
     registeredCount: 0,
-    checkedInCount: 0,
     waitlistCount: 0,
     heldCount: 0,
     lastDaySort: eventLastDaySort(fields),
@@ -174,7 +173,6 @@ export const duplicate = zMemberMutation({
     const duplicatedSessions = liveCheckInSessions(source.checkInSessions).map((session) => ({
       id: createCheckInSessionId(),
       name: session.name,
-      checkedInCount: 0,
     }));
 
     const firstSession = duplicatedSessions[0];
@@ -200,7 +198,7 @@ export const duplicate = zMemberMutation({
       releasedRegistrationCount: undefined,
       deletingAt: undefined,
       registeredCount: 0,
-      checkedInCount: 0,
+      checkedInCount: undefined,
       waitlistCount: 0,
       heldCount: 0,
       updatedAt: now,

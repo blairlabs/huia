@@ -17,6 +17,7 @@ import {
   insertOrganization,
   insertAdmin,
   insertRegistration,
+  eventCheckInCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { TINY_PNG } from "@/shared/image-test-fixtures";
@@ -79,11 +80,11 @@ test("a current rolling QR code checks the ticket in", async () => {
   expect(checkedIn.alreadyCheckedIn).toBe(false);
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    counts: await eventCheckInCounts(ctx, event._id),
     ticket: await ctx.db.get("tickets", ticket._id),
   }));
 
-  expect(state.event?.checkedInCount).toBe(1);
+  expect(state.counts.checkedInCount).toBe(1);
   expect(state.ticket?.hasCheckIn).toBe(true);
   expect(state.ticket?.checkIns[event.activeCheckInSessionId]).toMatchObject({
     at: checkedIn.checkedInAt,
@@ -104,11 +105,11 @@ test("an expired rolling QR code is rejected", async () => {
   ).rejects.toThrow("Ticket QR code has expired");
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    counts: await eventCheckInCounts(ctx, event._id),
     ticket: await ctx.db.get("tickets", ticket._id),
   }));
 
-  expect(state.event?.checkedInCount).toBe(0);
+  expect(state.counts.checkedInCount).toBe(0);
   expect(state.ticket?.hasCheckIn).toBe(false);
   expect(state.ticket?.checkIns).toEqual({});
 });
@@ -129,8 +130,8 @@ test("checking in twice is idempotent and counts the participant once", async ()
   expect(second.alreadyCheckedIn).toBe(true);
   expect(second.checkedInAt).toBe(first.checkedInAt);
 
-  const state = await t.run(async (ctx) => await ctx.db.get("events", event._id));
-  expect(state?.checkedInCount).toBe(1);
+  const state = await t.run(async (ctx) => await eventCheckInCounts(ctx, event._id));
+  expect(state.checkedInCount).toBe(1);
 });
 
 test("undoing a check-in clears the ticket and decrements the counter", async () => {
@@ -143,11 +144,11 @@ test("undoing a check-in clears the ticket and decrements the counter", async ()
   await asAdmin.mutation(api.tickets.undoCheckIn, { ticketId: ticket._id });
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    counts: await eventCheckInCounts(ctx, event._id),
     ticket: await ctx.db.get("tickets", ticket._id),
   }));
 
-  expect(state.event?.checkedInCount).toBe(0);
+  expect(state.counts.checkedInCount).toBe(0);
   expect(state.ticket?.hasCheckIn).toBe(false);
   expect(state.ticket?.checkIns).toEqual({});
 });
@@ -158,11 +159,11 @@ test("undoing a check-in that never happened changes nothing", async () => {
   await asAdmin.mutation(api.tickets.undoCheckIn, { ticketId: ticket._id });
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    counts: await eventCheckInCounts(ctx, event._id),
     ticket: await ctx.db.get("tickets", ticket._id),
   }));
 
-  expect(state.event?.checkedInCount).toBe(0);
+  expect(state.counts.checkedInCount).toBe(0);
   expect(state.ticket?.hasCheckIn).toBe(false);
   expect(state.ticket?.checkIns).toEqual({});
 });
@@ -184,11 +185,11 @@ test("a ticket can be checked in again after an undo", async () => {
   expect(checkedIn.alreadyCheckedIn).toBe(false);
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    counts: await eventCheckInCounts(ctx, event._id),
     ticket: await ctx.db.get("tickets", ticket._id),
   }));
 
-  expect(state.event?.checkedInCount).toBe(1);
+  expect(state.counts.checkedInCount).toBe(1);
   expect(state.ticket?.hasCheckIn).toBe(true);
   expect(state.ticket?.checkIns[event.activeCheckInSessionId]).toMatchObject({
     at: checkedIn.checkedInAt,
@@ -293,7 +294,7 @@ async function restrictTicket(
 
 async function checkInState(t: TestConvexApp, eventId: Id<"events">, ticketId: Id<"tickets">) {
   return await t.run(async (ctx) => ({
-    checkedInCount: (await ctx.db.get("events", eventId))?.checkedInCount,
+    checkedInCount: (await eventCheckInCounts(ctx, eventId)).checkedInCount,
     checkIns: (await ctx.db.get("tickets", ticketId))?.checkIns,
     auditEntries: (await ctx.db.query("auditLog").take(5)).length,
   }));
@@ -395,8 +396,8 @@ test("refused check-ins and undos come back as typed failures without writing", 
     const event = await insertEvent(ctx, {
       orgId: organization._id,
       checkInSessions: [
-        { id: "s_day1", name: "Day 1", checkedInCount: 0 },
-        { id: "s_day2", name: "Day 2", checkedInCount: 0, deletingAt: Date.now() },
+        { id: "s_day1", name: "Day 1" },
+        { id: "s_day2", name: "Day 2", deletingAt: Date.now() },
       ],
       activeCheckInSessionId: "s_day1",
     });

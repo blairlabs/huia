@@ -40,7 +40,7 @@ export async function scheduleEventNotification(
     orgId,
     event,
     ...facts
-  }: Omit<NotificationFacts, "event" | "timestamp"> & {
+  }: Omit<NotificationFacts, "event"> & {
     orgId: Id<"organizations">;
     event?: Doc<"events">;
   },

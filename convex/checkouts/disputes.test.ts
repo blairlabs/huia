@@ -9,6 +9,7 @@ import {
   insertOrganization,
   insertRegistration,
   nextSubmissionKey,
+  eventCheckInCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
@@ -152,6 +153,7 @@ test("a lost dispute releases capacity exactly once and retains Registration and
   const current = await t.run(async (ctx) => ({
     ticket: await ctx.db.get("tickets", ticket._id),
     event: await ctx.db.get("events", event._id),
+    counts: await eventCheckInCounts(ctx, event._id),
     registration: await ctx.db.get("registrations", registration._id),
   }));
 
@@ -160,7 +162,7 @@ test("a lost dispute releases capacity exactly once and retains Registration and
   expect(current.registration).not.toBeNull();
   expect(current.event?.registeredCount).toBe(0);
   expect(current.event?.releasedRegistrationCount).toBe(1);
-  expect(current.event?.checkedInCount).toBe(1);
+  expect(current.counts.checkedInCount).toBe(1);
   await expect(
     admin.mutation(api.checkouts.disputes.decideDisputedTicket, {
       ticketId: ticket._id,

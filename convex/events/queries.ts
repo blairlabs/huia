@@ -6,6 +6,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
 import { getEventWithMembership, getPublicEventBySlug } from "@/convex/lib/events";
+import { readCheckInCounts, withoutStoredCheckInCounts } from "@/convex/lib/checkInCounts";
 import { assertTablePageSize, emptyPage, paginateToExactEnd } from "@/convex/lib/tablePages";
 import schema from "@/convex/schema";
 import { eventStatus } from "@/convex/tables/events";
@@ -22,7 +23,7 @@ import { sortOrderSchema } from "@/shared/table-page";
 import { todayInTimeZone } from "@/shared/time-zone";
 import { toPublicOrg } from "@/convex/organizations";
 
-/** Lists up to the capped read limit of Events for the member's Organisation, excluding Drafts and `previewToken` unless `events:read-drafts` is granted. */
+/** Lists up to the capped read limit of Events for the member's Organisation, excluding Drafts and `previewToken` unless `events:read-drafts` is granted, and without the Check-in counts the Event document stored before `eventCheckInCounts`. */
 export const listForOrg = memberQuery({
   permission: "events:read",
   args: {},
@@ -30,13 +31,15 @@ export const listForOrg = memberQuery({
     const orgId = ctx.org._id;
 
     if (ctx.can("events:read-drafts")) {
-      return toCappedList(
+      const list = toCappedList(
         await ctx.db
           .query("events")
           .withIndex("by_org", (q) => q.eq("orgId", orgId))
           .order("desc")
           .take(CAPPED_LIST_READ_LIMIT),
       );
+
+      return { ...list, rows: list.rows.map(withoutStoredCheckInCounts) };
     }
 
     const list = toCappedList(
@@ -49,11 +52,14 @@ export const listForOrg = memberQuery({
         .take(CAPPED_LIST_READ_LIMIT),
     );
 
-    return { ...list, rows: list.rows.map(withoutPreviewToken) };
+    return {
+      ...list,
+      rows: list.rows.map((event) => withoutPreviewToken(withoutStoredCheckInCounts(event))),
+    };
   },
 });
 
-/** Returns a paginated page of Organisation Events optionally filtered by status, returning an empty page if Drafts are requested without `events:read-drafts`. */
+/** Returns a paginated page of Organisation Events optionally filtered by status, each with its Check-in count (at most `CHECK_IN_COUNT_SHARDS` rows per Event), returning an empty page if Drafts are requested without `events:read-drafts`. */
 export const listPage = memberQuery({
   permission: "events:read",
   args: {
@@ -68,7 +74,7 @@ export const listPage = memberQuery({
     const canReadDrafts = ctx.can("events:read-drafts");
 
     if (status === "draft" && !canReadDrafts) {
-      return emptyPage<Doc<"events">>();
+      return emptyPage<never>();
     }
 
     const result = await paginateToExactEnd((opts) => {
@@ -98,7 +104,17 @@ export const listPage = memberQuery({
         .paginate(opts);
     }, paginationOpts);
 
-    return canReadDrafts ? result : { ...result, page: result.page.map(withoutPreviewToken) };
+    const page = await Promise.all(
+      result.page.map(async (event) => {
+        const countless = withoutStoredCheckInCounts(event);
+        const visible = canReadDrafts ? countless : withoutPreviewToken(countless);
+        const { checkedInCount } = await readCheckInCounts(ctx, event._id);
+
+        return { ...visible, checkedInCount };
+      }),
+    );
+
+    return { ...result, page };
   },
 });
 
@@ -164,7 +180,7 @@ export const workingSetForOrg = memberQuery({
   },
 });
 
-/** Returns an Organisation Event with banner preview metadata, or `null` when missing or a Draft invisible to the member, stripping `previewToken` without `events:read-drafts`. */
+/** Returns an Organisation Event with banner preview metadata, or `null` when missing or a Draft invisible to the member, stripping `previewToken` without `events:read-drafts`. Check-in counts come from `checkInCounts`. */
 export const getById = memberQuery({
   permission: "events:read",
   args: { eventId: v.id("events") },
@@ -173,14 +189,31 @@ export const getById = memberQuery({
 
     if (!event) return null;
 
-    const visibleEvent = ctx.can("events:read-drafts") ? event : withoutPreviewToken(event);
+    const countless = withoutStoredCheckInCounts(event);
+    const visibleEvent = ctx.can("events:read-drafts") ? countless : withoutPreviewToken(countless);
     const image = await imageStoragePreview(ctx, event.bannerStorageId, event.name, "Event image");
 
     return { ...visibleEvent, imageUrl: image.url, imagePreview: image.preview };
   },
 });
 
-function withoutPreviewToken(event: Doc<"events">) {
+/**
+ * Returns an Event's unique Check-in count and each Check-in session's count, or `null` when missing or a Draft invisible to the member.
+ * Kept apart from `getById` so a Check-in re-runs only the pages that show counts, not every page that reads the Event.
+ */
+export const checkInCounts = memberQuery({
+  permission: "events:read",
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    const event = await getEventWithMembership(ctx, eventId);
+
+    if (!event) return null;
+
+    return await readCheckInCounts(ctx, event._id);
+  },
+});
+
+function withoutPreviewToken<T extends Pick<Doc<"events">, "previewToken">>(event: T): T {
   const publicEvent = { ...event };
 
   delete publicEvent.previewToken;
@@ -191,6 +224,7 @@ function withoutPreviewToken(event: Doc<"events">) {
 function toPublicEvent(event: Doc<"events">) {
   const {
     previewToken: _preview,
+    checkedInCount: _legacyCheckedInCount,
     checkInSessions: _sessions,
     activeCheckInSessionId: _active,
     ...rest

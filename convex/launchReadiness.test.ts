@@ -8,6 +8,7 @@ import {
   insertEvent,
   insertOrganization,
   insertRegistration,
+  eventCheckInCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -107,13 +108,14 @@ test.each(["anonymous", "unrecognised", "revoked", "other-organisation"] as cons
       registration: await ctx.db.get("registrations", registration._id),
       ticket: await ctx.db.get("tickets", ticket._id),
       event: await ctx.db.get("events", event._id),
+      counts: await eventCheckInCounts(ctx, event._id),
     }));
 
     expect(remaining.registration).not.toBeNull();
     expect(remaining.ticket?.hasCheckIn).toBe(false);
     expect(remaining.ticket?.checkIns).toEqual({});
     expect(remaining.event?.registeredCount).toBe(1);
-    expect(remaining.event?.checkedInCount).toBe(0);
+    expect(remaining.counts.checkedInCount).toBe(0);
   },
 );
 
@@ -179,10 +181,13 @@ test("several organisers can list and check in a multi-page event without losing
     });
   }
 
-  const updated = await t.run((ctx) => ctx.db.get("events", event._id));
+  const updated = await t.run(async (ctx) => ({
+    event: await ctx.db.get("events", event._id),
+    counts: await eventCheckInCounts(ctx, event._id),
+  }));
 
-  expect(updated?.registeredCount).toBe(participantCount);
-  expect(updated?.checkedInCount).toBe(participantCount);
+  expect(updated.event?.registeredCount).toBe(participantCount);
+  expect(updated.counts.checkedInCount).toBe(participantCount);
 });
 
 test("cloud deployments block development mailbox and destructive seed operations", async () => {

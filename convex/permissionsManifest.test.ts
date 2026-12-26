@@ -130,6 +130,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "events/images:setImage": { kind: "member", permission: "events:manage" },
   "events/lifecycle:remove": { kind: "member", permission: "events:manage" },
   "events/lifecycle:setStatus": { kind: "member", permission: "events:manage" },
+  "events/queries:checkInCounts": { kind: "member", permission: "events:read" },
   "events/queries:getById": { kind: "member", permission: "events:read" },
   "events/queries:getPreview": { kind: "public" },
   "events/queries:getPublic": { kind: "public" },

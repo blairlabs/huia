@@ -437,7 +437,8 @@ function emptyMatchCopy(canNext: boolean, pageNumber: number) {
   };
 }
 
-function participantPageTotal(
+/** The filtered row count when known, subscribing to Check-in counts only for a filter that needs them. */
+function useParticipantPageTotal(
   event: Doc<"events">,
   checkIn: CheckInFilter | undefined,
   sessionCheckIn: SessionCheckInFilter | undefined,
@@ -448,13 +449,22 @@ function participantPageTotal(
     ? activeSessionCheckInRules(event.checkInSessions, sessionCheckIn)
     : [];
 
+  const { data: counts } = useQuery(
+    convexQuery(
+      api.events.queries.checkInCounts,
+      checkIn && sessionRules.length === 0 ? { eventId: event._id } : "skip",
+    ),
+  );
+
   if (sessionRules.length > 0) return null;
 
-  if (checkIn === "checked-in") return event.checkedInCount;
+  if (checkIn === undefined) return registered;
 
-  if (checkIn === "not-checked-in") return Math.max(0, registered - event.checkedInCount);
+  if (!counts) return null;
 
-  return registered;
+  return checkIn === "checked-in"
+    ? counts.checkedInCount
+    : Math.max(0, registered - counts.checkedInCount);
 }
 
 function ParticipantsCheckInFilter({
@@ -657,7 +667,7 @@ export function ParticipantsDataTable({
       },
     });
 
-  const total = participantPageTotal(event, queryState.checkIn, queryState.sessionCheckIn);
+  const total = useParticipantPageTotal(event, queryState.checkIn, queryState.sessionCheckIn);
   const registered = countRegistrations(event);
   const noMatchCopy = emptyMatchCopy(pages.canNext, pages.pageNumber);
 

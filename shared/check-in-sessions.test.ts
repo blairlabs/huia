@@ -32,7 +32,6 @@ describe("check-in sessions domain helpers", () => {
 
     expect(defaults.checkInSessions).toHaveLength(1);
     expect(defaults.checkInSessions[0]?.name).toBe("Session 1");
-    expect(defaults.checkInSessions[0]?.checkedInCount).toBe(0);
     expect(defaults.activeCheckInSessionId).toBe(defaults.checkInSessions[0]?.id);
     expect(isMultiSessionEvent(defaults)).toBe(false);
   });
@@ -72,8 +71,8 @@ describe("check-in sessions domain helpers", () => {
 
   it("evaluates AND session filter rules and prunes unknown session IDs", () => {
     const sessions = [
-      { id: "s_1", name: "Session 1", checkedInCount: 1 },
-      { id: "s_2", name: "Session 2", checkedInCount: 1 },
+      { id: "s_1", name: "Session 1" },
+      { id: "s_2", name: "Session 2" },
     ];
 
     const normalized = normalizeSessionCheckInFilter(sessions, {
@@ -92,8 +91,8 @@ describe("check-in sessions domain helpers", () => {
   });
 
   it("filters live sessions and rejects missing active session IDs without fallback", () => {
-    const live = { id: "s_1", name: "Session 1", checkedInCount: 1 };
-    const deleting = { id: "s_2", name: "Session 2", checkedInCount: 2, deletingAt: 1234 };
+    const live = { id: "s_1", name: "Session 1" };
+    const deleting = { id: "s_2", name: "Session 2", deletingAt: 1234 };
     const sessions = [live, deleting];
 
     expect(isCheckInSessionDeleting(live)).toBe(false);
@@ -108,8 +107,8 @@ describe("check-in sessions domain helpers", () => {
 
   it("diffs session check-ins cleanly across newly added and deleted sessions", () => {
     const sessions = [
-      { id: "s_1", name: "Session 1", checkedInCount: 0 },
-      { id: "s_2", name: "Session 2", checkedInCount: 0 },
+      { id: "s_1", name: "Session 1" },
+      { id: "s_2", name: "Session 2" },
     ];
 
     expect(

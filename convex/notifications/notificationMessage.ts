@@ -59,8 +59,10 @@ export type NotificationEventSummary = Pick<
   Doc<"events">,
   "name" | "waitlistCount" | "capacity" | "status"
 > &
-  Partial<Pick<RegistrationCounts, "registeredCount" | "heldCount">> &
-  EventScheduleEdit & { location?: string | null };
+  EventScheduleEdit & {
+    location?: string | null;
+    counts?: Pick<RegistrationCounts, "registeredCount" | "heldCount">;
+  };
 
 const COUNTED_KINDS: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>([
   "registration.created",
@@ -116,11 +118,11 @@ function eventFields(event: NotificationEventSummary): NotificationMessageField[
 }
 
 function registrationFields(event: NotificationEventSummary): NotificationMessageField[] {
-  const { registeredCount } = event;
+  const { counts } = event;
 
-  if (registeredCount === undefined) return eventFields(event);
+  if (!counts) return eventFields(event);
 
-  return [...eventFields(event), field("Registrations", String(registeredCount), true)];
+  return [...eventFields(event), field("Registrations", String(counts.registeredCount), true)];
 }
 
 function waitlistFields(event: NotificationEventSummary): NotificationMessageField[] {
@@ -150,15 +152,15 @@ function fullFields(event: NotificationEventSummary): NotificationMessageField[]
 }
 
 function spaceAvailableFields(event: NotificationEventSummary): NotificationMessageField[] {
-  return [
-    ...eventFields(event),
-    field(
-      "Spots left",
-      String(Math.max(0, event.capacity - (event.registeredCount ?? 0) - (event.heldCount ?? 0))),
-      true,
-    ),
-    field("Capacity", String(event.capacity), true),
-  ];
+  const { counts, capacity } = event;
+  const fields = eventFields(event);
+
+  if (counts) {
+    const spotsLeft = Math.max(0, capacity - counts.registeredCount - counts.heldCount);
+    fields.push(field("Spots left", String(spotsLeft), true));
+  }
+
+  return [...fields, field("Capacity", String(capacity), true)];
 }
 
 /** Builds a channel-agnostic, safe Notification message from domain facts, truncating text fields to channel limits and defaulting the timestamp to now. */

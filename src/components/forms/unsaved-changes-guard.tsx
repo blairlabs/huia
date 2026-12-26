@@ -11,11 +11,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toastError } from "@/lib/toast";
 
-/** Navigation and `beforeunload` blocker that prompts for confirmation when `when` is true and invokes `onDiscard` before leaving via in-app navigation. */
+/** Navigation and `beforeunload` blocker that prompts for confirmation when `when` is true and invokes `onDiscard` before leaving via in-app navigation. A page that `reloadPageWhenRestored` has hidden loads again without asking, as cancelling would leave it blank. */
 export function UnsavedChangesGuard({ when, onDiscard }: { when: boolean; onDiscard: () => void }) {
   const blocker = useBlocker({
     shouldBlockFn: () => when,
-    enableBeforeUnload: () => when,
+    enableBeforeUnload: () => when && !document.documentElement.hidden,
     withResolver: true,
   });
 

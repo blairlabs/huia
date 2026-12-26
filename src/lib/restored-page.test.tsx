@@ -27,13 +27,15 @@ async function openPage(session: { id: string } | null) {
   vi.resetModules();
   vi.stubGlobal("fetch", () => Promise.resolve(Response.json(session && { session, user: {} })));
 
+  const windowListeners = vi.spyOn(window, "addEventListener");
+  const documentListeners = vi.spyOn(document, "addEventListener");
   const { AppAuthProvider } = await import("@/lib/auth");
   const { convex } = await import("@/lib/convex");
-  const listen = vi.spyOn(window, "addEventListener");
   const reload = vi.spyOn(window.location, "reload").mockReturnValue();
   const ensureUser = vi.spyOn(convex, "mutation").mockResolvedValue(null);
   vi.spyOn(convex, "clearAuth").mockReturnValue();
-  vi.spyOn(convex, "setAuth").mockImplementation((_fetchToken, onChange) => onChange?.(true));
+  const setAuth = vi.spyOn(convex, "setAuth");
+  setAuth.mockImplementation((_fetchToken, onChange) => onChange?.(true));
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -53,7 +55,13 @@ async function openPage(session: { id: string } | null) {
   onTestFinished(() => {
     root.unmount();
 
-    for (const [type, listener] of listen.mock.calls) window.removeEventListener(type, listener);
+    for (const [type, listener] of windowListeners.mock.calls) {
+      window.removeEventListener(type, listener);
+    }
+
+    for (const [type, listener] of documentListeners.mock.calls) {
+      document.removeEventListener(type, listener);
+    }
 
     document.documentElement.hidden = false;
     vi.restoreAllMocks();
@@ -62,14 +70,20 @@ async function openPage(session: { id: string } | null) {
 
   root.render(<RouterProvider router={router} />);
 
-  await vi.waitUntil(() => container.textContent === (session ? "Signed in" : "Signed out"), {
-    interval: 1,
-  });
+  const shows = (text: string) =>
+    vi.waitUntil(() => container.textContent === text, { interval: 1 });
+
+  await shows(session ? "Signed in" : "Signed out");
 
   if (session) await vi.waitUntil(() => ensureUser.mock.calls.length > 0, { interval: 1 });
 
   return {
     reload,
+    /** Has Convex report the person signed in or out, and waits until the page has caught up. */
+    setSignedIn: async (isSignedIn: boolean) => {
+      setAuth.mock.lastCall?.[1]?.(isSignedIn);
+      await shows(isSignedIn ? "Signed in" : "Signed out");
+    },
     isHidden: () => document.documentElement.hidden,
     /** Tells the page what the browser does: `persisted` when it is stored for Back or Forward, or brought back from there. */
     browser: (type: "pagehide" | "pageshow", persisted: boolean) => {
@@ -86,6 +100,19 @@ test("a signed-in page hides as the browser stores it, and loads again once when
   expect(page.reload).not.toHaveBeenCalled();
 
   page.browser("pageshow", true);
+  expect(page.isHidden()).toBe(true);
+  expect(page.reload).toHaveBeenCalledOnce();
+});
+
+test("a page still hides and loads again once after signing out, in again and out", async () => {
+  const page = await openPage({ id: "session" });
+
+  await page.setSignedIn(false);
+  await page.setSignedIn(true);
+  await page.setSignedIn(false);
+  page.browser("pagehide", true);
+  page.browser("pageshow", true);
+
   expect(page.isHidden()).toBe(true);
   expect(page.reload).toHaveBeenCalledOnce();
 });

@@ -225,6 +225,7 @@ describe("door-list PDF document", () => {
         ["Nguyễn", "Nguyễn", ["Geist", "Geist Vietnamese", "Geist"]],
         [`Sam 🎉${family}`, `Sam 🎉${family}`, ["Geist", "Noto Emoji"]],
         ["Ann नमस्ते", "Ann [?]", ["Geist"]],
+        ["Ko မောင်မောင်", "Ko [?]", ["Geist"]],
       ];
 
       const participants = drawnNames.map(([attendeeName], index) => ({

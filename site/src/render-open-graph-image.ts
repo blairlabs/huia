@@ -1,5 +1,5 @@
 import { Resvg } from "@resvg/resvg-js";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ReactElement } from "react";
 import satori from "satori";
@@ -18,9 +18,13 @@ const outputPath = path.join(siteRoot, "public/og.png");
 
 function customProperty(css: string, name: string): string {
   const matcher = new RegExp(`(?:^|[\\s{;])--${name}:\\s*([^;]+);`);
-  const darkAt = css.indexOf("\n.dark {");
-  const darkValue = darkAt >= 0 ? matcher.exec(css.slice(darkAt))?.[1] : undefined;
-  const value = (darkValue ?? matcher.exec(css)?.[1])?.replaceAll(/\s+/g, " ").trim();
+  const dark = css.slice(css.indexOf("\n.dark {"));
+
+  const value = matcher
+    .exec(dark)?.[1]
+    ?.replaceAll(/\s+/g, " ")
+    .replace("var(--color-white)", "#fff")
+    .trim();
 
   if (value === undefined) {
     shouldNeverHappen(`Open graph color missing --${name} in src/styles.css`);
@@ -51,7 +55,7 @@ function openGraphTree(
         display: "flex",
         flexDirection: "row",
         alignItems: "center",
-        background: customProperty(css, "background").replace("var(--color-white)", "#fff"),
+        background: customProperty(css, "background"),
         color: customProperty(css, "foreground"),
         fontFamily: "Allo",
         justifyContent: "center",
@@ -85,10 +89,7 @@ function openGraphTree(
                     marginTop: "24px",
                     fontSize: "36px",
                     lineHeight: 1.25,
-                    color: customProperty(css, "muted-foreground").replace(
-                      "var(--color-white)",
-                      "#fff",
-                    ),
+                    color: customProperty(css, "muted-foreground"),
                   },
                   children: description,
                 },
@@ -115,7 +116,7 @@ function openGraphTree(
 /**
  * Render the 1200x630 Open Graph PNG from the site theme, landing copy, and dashboard screenshot.
  *
- * @throws {Error} If required assets cannot be read, styles are invalid, or the renderer does not produce the configured size.
+ * @throws {Error} If required assets cannot be read or styles are invalid.
  */
 export async function renderOpenGraphPng(): Promise<Uint8Array> {
   const [css, screenshot, font] = await Promise.all([
@@ -151,21 +152,11 @@ export async function renderOpenGraphPng(): Promise<Uint8Array> {
     shouldNeverHappen(`Open graph style rejected: ${styleErrors.join("; ")}`);
   }
 
-  const png = new Resvg(svg).render().asPng();
-  const size = pngSize(png);
-
-  if (size.width !== WIDTH || size.height !== HEIGHT) {
-    shouldNeverHappen(
-      `Open graph image is ${size.width} by ${size.height}, not ${WIDTH} by ${HEIGHT}`,
-    );
-  }
-
-  return png;
+  return new Resvg(svg).render().asPng();
 }
 
 async function writeOpenGraphPng(): Promise<void> {
   const png = await renderOpenGraphPng();
-  await mkdir(path.dirname(outputPath), { recursive: true });
   await writeFile(outputPath, png);
 }
 

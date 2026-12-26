@@ -1,5 +1,5 @@
 import { Resvg } from "@resvg/resvg-js";
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const LIGHT_BACKGROUND = "#262626";
@@ -17,7 +17,7 @@ const CALENDAR_PATHS = `    <path d="M8 2v3" />
     <path d="M3 9h18" />`;
 
 /** Render the adaptive SVG favicon with light and dark `prefers-color-scheme` styles. */
-export function renderFaviconSvg(): string {
+function renderFaviconSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <style>
     .bg {
@@ -99,10 +99,9 @@ function encodeIco(frames: ReadonlyArray<{ size: number; png: Buffer }>): Buffer
 
   for (const [index, frame] of frames.entries()) {
     const entryOffset = headerSize + index * entrySize;
-    const dimensionByte = frame.size >= 256 ? 0 : frame.size;
 
-    buffer.writeUInt8(dimensionByte, entryOffset);
-    buffer.writeUInt8(dimensionByte, entryOffset + 1);
+    buffer.writeUInt8(frame.size, entryOffset);
+    buffer.writeUInt8(frame.size, entryOffset + 1);
     buffer.writeUInt8(0, entryOffset + 2);
     buffer.writeUInt8(0, entryOffset + 3);
     buffer.writeUInt16LE(1, entryOffset + 4);
@@ -117,18 +116,8 @@ function encodeIco(frames: ReadonlyArray<{ size: number; png: Buffer }>): Buffer
   return buffer;
 }
 
-/** Map of generated favicon filenames to their rendered file buffers. */
-export type FaviconFiles = {
-  readonly "favicon.svg": Buffer;
-  readonly "favicon.ico": Buffer;
-  readonly "apple-touch-icon.png": Buffer;
-  readonly "icon-192.png": Buffer;
-  readonly "icon-512.png": Buffer;
-  readonly "icon-maskable-512.png": Buffer;
-};
-
 /** Generate all SVG, multi-size ICO, Apple touch, and PWA favicon buffers in memory. */
-export function renderFavicons(): FaviconFiles {
+export function renderFavicons() {
   const icoFrames = ICO_SIZES.map((size) => ({ size, png: renderPng(size, true) }));
 
   return {
@@ -146,8 +135,6 @@ async function writeFavicons(): Promise<void> {
   const targets = [path.join(repoRoot, "public"), path.join(siteRoot, "public")];
 
   for (const directory of targets) {
-    await mkdir(directory, { recursive: true });
-
     for (const [name, content] of Object.entries(files)) {
       await writeFile(path.join(directory, name), content);
     }

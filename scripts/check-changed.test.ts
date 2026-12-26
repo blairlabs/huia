@@ -25,6 +25,8 @@ const WAIT = { timeout: 20_000, interval: 50 };
 /** Records the group of each step, then leaves a grandchild running, as vitest does with its workers. */
 const HANGING_STEP = 'echo $$ >> "$LOG"; sleep 300 & wait';
 
+const LANDING_INSTALL = "-C site install --frozen-lockfile --prefer-offline";
+
 /** Each test runs the script in its own repository and lock directory, so they run at once. */
 const FIXTURES = mkdtempSync(path.join(tmpdir(), "check-changed-"));
 const children: ChildProcess[] = [];
@@ -370,6 +372,113 @@ describe.concurrent("check:changed", () => {
 
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(repo.logged()).toContain("--silent exec vp test run");
+  });
+
+  it("missing landing page dependencies are installed before any step runs", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    mkdirSync(path.join(repo.root, "site"));
+    repo.write("site/package.json", "{}\n");
+
+    const first = await repo.run();
+
+    expect(first).toMatchObject({ status: 0, stderr: "" });
+    expect(first.stdout).toContain(
+      `check:changed: site/node_modules is missing; running pnpm ${LANDING_INSTALL}\n`,
+    );
+    expect(itemAt(repo.logged(), 0)).toBe(LANDING_INSTALL);
+    expect(repo.logged().slice(1).toSorted()).toEqual([
+      "--silent exec fallow dead-code",
+      "--silent exec pnpm -C site build",
+      "--silent exec vp fmt --check site/package.json",
+      expect.stringMatching(/^--silent exec vp test related .* site\/package\.json$/u),
+    ]);
+
+    mkdirSync(path.join(repo.root, "site/node_modules/astro"), { recursive: true });
+    repo.write("site/node_modules/astro/package.json", "{}\n");
+    repo.write("site/package.json", '{"private":true}\n');
+
+    const second = await repo.run();
+
+    expect(second.status).toBe(0);
+    expect(second.stdout).not.toContain("site/node_modules is missing");
+    expect(repo.logged().filter((line) => line === LANDING_INSTALL)).toHaveLength(1);
+  });
+
+  it("a documentation-only change is formatted without installing the landing page dependencies", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    mkdirSync(path.join(repo.root, "site"));
+    repo.write("site/package.json", "{}\n");
+    repo.write(".git/info/exclude", "site/\n");
+    repo.write("NOTES.md", "one\n");
+
+    const result = await repo.run();
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(result.stdout).not.toContain("site/node_modules is missing");
+    expect(repo.logged()).toEqual(["--silent exec vp fmt --check NOTES.md"]);
+  });
+
+  it("a failed install stops the run before any step and says how to continue", async () => {
+    const repo = createRepo(`echo "$*" >> "$LOG"; [ "$1" = -C ] && exit 7; exit 0`);
+    mkdirSync(path.join(repo.root, "site"));
+    repo.write("site/package.json", "{}\n");
+
+    const result = await repo.run();
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe(
+      `check:changed: pnpm ${LANDING_INSTALL} failed. Fix the install, then run check:changed again.\n`,
+    );
+    expect(repo.logged()).toEqual([LANDING_INSTALL]);
+    expect(existsSync(repo.lock)).toBe(false);
+  });
+
+  it("a run that installed the landing page dependencies is cached", async () => {
+    const repo = createRepo(
+      `echo "$*" >> "$LOG"; [ "$3" = install ] && mkdir -p site/node_modules/astro && echo '{}' > site/node_modules/astro/package.json && echo 'layoutVersion: 5' > site/node_modules/.modules.yaml; exit 0`,
+    );
+
+    mkdirSync(path.join(repo.root, "site"));
+    repo.write("site/package.json", "{}\n");
+
+    const first = await repo.run();
+
+    expect(first).toMatchObject({ status: 0, stderr: "" });
+    expect(first.stdout).not.toContain("not cached");
+    expect(repo.logged()).toContain(LANDING_INSTALL);
+
+    const second = await repo.run();
+
+    expect(second.stdout).toContain("Nothing changed since the last passing run.");
+    expect(repo.logged().filter((line) => line === LANDING_INSTALL)).toHaveLength(1);
+  });
+
+  it("a file deleted while the landing page dependencies install still runs every test", async () => {
+    const repo = createRepo(
+      `echo "$*" >> "$LOG"; [ "$3" = install ] && rm public/logo.svg; exit 0`,
+      { "public/logo.svg": "<svg/>\n", "site/package.json": "{}\n" },
+    );
+
+    repo.write("public/logo.svg", "<svg></svg>\n");
+
+    expect(await repo.run()).toMatchObject({ status: 0, stderr: "" });
+    expect(itemAt(repo.logged(), 0)).toBe(LANDING_INSTALL);
+    expect(repo.logged()).toContain("--silent exec vp test run");
+  });
+
+  it("a change reverted while the landing page dependencies install leaves nothing to check", async () => {
+    const repo = createRepo(`echo "$*" >> "$LOG"; [ "$3" = install ] && rm logo.svg; exit 0`, {
+      "site/package.json": "{}\n",
+    });
+
+    repo.write("logo.svg", "<svg/>\n");
+
+    const result = await repo.run();
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(result.stdout).toMatch(/check:changed: no changes since [0-9a-f]{12}\.\n$/u);
+    expect(repo.logged()).toEqual([LANDING_INSTALL]);
+    expect(repo.cached()).toBe(false);
   });
 
   it("a ref with no merge base says how to continue", async () => {

@@ -1,7 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
 import { v, ConvexError } from "convex/values";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";

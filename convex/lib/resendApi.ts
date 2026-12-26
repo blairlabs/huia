@@ -1,14 +1,12 @@
-import {
-  Context,
-  Effect,
-  Layer,
-  Option,
-  Predicate,
-  Redacted,
-  Result,
-  Schedule,
-  Schema,
-} from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
 import type { HttpClientResponse } from "effect/http";
 import { env } from "@/convex/_generated/server";

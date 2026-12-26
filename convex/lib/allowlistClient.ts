@@ -1,4 +1,7 @@
-import { Context, Data, Effect, Layer } from "effect";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import type { HttpClientError, HttpClientResponse } from "effect/http";
 import type { AllowlistEndpoint } from "@/convex/lib/allowlist";

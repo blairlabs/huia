@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import { internalAction } from "@/convex/_generated/server";
 import { createAuth } from "@/convex/auth";
 import { runConvexAction } from "@/convex/lib/actionRuntime";

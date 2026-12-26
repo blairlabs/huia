@@ -1,7 +1,8 @@
 import { createChallenge, randomInt, verifySolution } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
 import type { Challenge } from "altcha-lib/types";
-import { Data, Result } from "effect";
+import * as Data from "effect/Data";
+import * as Result from "effect/Result";
 import { z } from "zod";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { parseJson } from "@/shared/json";

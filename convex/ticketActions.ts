@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
-import { Clock, Effect } from "effect";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import {
   answerConfirmationResendFailure,

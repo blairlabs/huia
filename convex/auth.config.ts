@@ -1,6 +1,6 @@
 import { getAuthConfigProvider } from "@convex-dev/better-auth/auth-config";
 import type { AuthConfig, AuthProvider } from "convex/server";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { env } from "@/convex/_generated/server";
 import { appUrlFrom } from "@/convex/lib/appUrl";
 import { parseStaticJwks } from "@/convex/lib/mcpSigningKeys";

@@ -1,7 +1,8 @@
 import { isValidIP, normalizeIP } from "@better-auth/core/utils/ip";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Data, Effect } from "effect";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
 import { internal } from "@/convex/_generated/api";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { requireAuthSecret } from "@/convex/auth";

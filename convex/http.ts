@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import { httpRouter } from "convex/server";
 import { httpAction } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";

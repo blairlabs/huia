@@ -9,7 +9,7 @@ import { betterAuth } from "better-auth/minimal";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { jwt } from "better-auth/plugins/jwt";
 import { v } from "convex/values";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import type { DataModel } from "@/convex/_generated/dataModel";

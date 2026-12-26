@@ -1,6 +1,7 @@
 import { countRegistrations } from "@/shared/seats";
 import { ConvexError, v } from "convex/values";
-import { Match, Result } from "effect";
+import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import { paginationOptsValidator } from "convex/server";
 import { paginator } from "convex-helpers/server/pagination";
 import { zodToConvex } from "convex-helpers/server/zod4";

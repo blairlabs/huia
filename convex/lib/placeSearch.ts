@@ -1,4 +1,7 @@
-import { Context, Data, Effect, Layer } from "effect";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { buildPlaceSearchUrl, parsePlaceResults } from "@/convex/lib/geo";
 import type { PhotonResponseError, PlaceCandidate } from "@/convex/lib/geo";

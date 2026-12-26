@@ -1,6 +1,7 @@
 import { v, ConvexError } from "convex/values";
 import type { Infer } from "convex/values";
-import { Data, Result } from "effect";
+import * as Data from "effect/Data";
+import * as Result from "effect/Result";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env, internalMutation, internalQuery } from "@/convex/_generated/server";

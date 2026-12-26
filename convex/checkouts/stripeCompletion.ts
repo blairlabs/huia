@@ -1,5 +1,6 @@
 import type Stripe from "stripe";
-import { Data, Result } from "effect";
+import * as Data from "effect/Data";
+import * as Result from "effect/Result";
 import { internal } from "@/convex/_generated/api";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { stripeObjectId } from "@/convex/checkouts/stripe";

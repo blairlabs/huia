@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { ObjectType, PropertyValidators, Validator, Value } from "convex/values";
 import { z } from "zod";
-import { Predicate } from "effect";
+import * as Predicate from "effect/Predicate";
 import {
   customAction,
   customCtx,

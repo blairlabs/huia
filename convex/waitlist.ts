@@ -42,7 +42,8 @@ import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
-import { Match, Result } from "effect";
+import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import { sendEmail } from "@/convex/lib/resend";
 import { writeLog } from "@/convex/lib/log";
 import {

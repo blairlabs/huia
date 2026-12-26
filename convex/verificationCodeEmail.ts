@@ -1,6 +1,6 @@
 "use node";
 
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import { v } from "convex/values";
 import { internalAction } from "@/convex/_generated/server";
 import {

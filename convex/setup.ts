@@ -1,6 +1,8 @@
 import { hashPassword } from "better-auth/crypto";
 import { ConvexError, v } from "convex/values";
-import { Effect, Match, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import { internalAction, internalMutation } from "@/convex/_generated/server";

@@ -1,5 +1,13 @@
 import { Stripe } from "stripe";
-import { Context, Data, Effect, Layer, Match, Predicate, Redacted, Result, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { env } from "@/convex/_generated/server";
 import { parseEmulatorUrl } from "@/convex/lib/emulatorUrl";
 import { isLocalDeployment } from "@/convex/lib/localMode";

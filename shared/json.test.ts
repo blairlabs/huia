@@ -1,4 +1,4 @@
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { expect, test } from "vite-plus/test";
 import { JsonParseError, parseJson } from "@/shared/json";
 

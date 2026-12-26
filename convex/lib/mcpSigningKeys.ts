@@ -1,6 +1,7 @@
 import type { GenericEndpointContext } from "@better-auth/core";
 import type { Jwk, JwtOptions } from "better-auth/plugins/jwt";
-import { Data, Result } from "effect";
+import * as Data from "effect/Data";
+import * as Result from "effect/Result";
 import { z } from "zod";
 import { shouldNeverHappen } from "@/shared/defects";
 import { parseJson } from "@/shared/json";

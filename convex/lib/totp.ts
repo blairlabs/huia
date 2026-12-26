@@ -1,4 +1,5 @@
-import { Data, Result } from "effect";
+import * as Data from "effect/Data";
+import * as Result from "effect/Result";
 import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
 import { constantTimeStringEqual } from "@/shared/constant-time-string-equal";
 

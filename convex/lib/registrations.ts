@@ -1,6 +1,8 @@
 import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import { ConvexError } from "convex/values";
-import { Data, Match, Result } from "effect";
+import * as Data from "effect/Data";
+import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";

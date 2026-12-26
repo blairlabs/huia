@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { z } from "zod";
 import { internal } from "@/convex/betterAuth/_generated/api";
 import type { Doc } from "@/convex/betterAuth/_generated/dataModel";

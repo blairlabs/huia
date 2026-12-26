@@ -110,7 +110,11 @@ function enqueueEmails(ctx: ActionCtx, campaignId: Id<"emailCampaigns">, emails:
   );
 }
 
-/** Logs a recipient's defect and fails its delivery. */
+/**
+ * Logs a recipient's defect and fails its delivery.
+ *
+ * @throws Dies with the rejection when failing the delivery rejects.
+ */
 const failDefectiveRecipient = Effect.fnUntraced(function* (
   ctx: ActionCtx,
   deliveryId: Id<"emailDeliveries">,
@@ -133,6 +137,7 @@ type HandOffResult = {
  * Hands off one chunk of rendered emails in a single mutation. If one email's defect rolls the chunk back, hands off each email alone so only that email's delivery fails.
  *
  * @returns The deliveries to render again, and the first defect to rethrow once the batch is done.
+ * @throws Dies with the rejection when failing a defective email's delivery rejects.
  */
 const handOffChunk = Effect.fnUntraced(function* (
   ctx: ActionCtx,

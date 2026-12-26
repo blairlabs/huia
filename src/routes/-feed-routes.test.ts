@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { afterAll, afterEach, expect, test, vi } from "vite-plus/test";
 
 vi.stubEnv("VITE_APP_URL", "http://localhost:3000");
 
@@ -62,6 +62,10 @@ const feedRoutes = [
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
 });
 
 test.each(feedRoutes)(

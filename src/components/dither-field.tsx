@@ -1,30 +1,29 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
+import { createDitherFrame } from "@/components/dither-frame";
 import { cn } from "@/lib/utils";
 import { shouldNeverHappen } from "@/shared/defects";
-
-const bayer8 = [
-  0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28,
-  52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7,
-  39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21,
-].map((value) => (value + 0.5) / 64);
 
 const FRAME_MS = 50;
 const PIXEL_SIZE = 3;
 
-function resolveRgb(color: string): readonly [number, number, number] {
+/** Resolves a CSS colour to one opaque pixel, in the byte order `ImageData` uses. */
+function resolvePixel(color: string): number {
   const canvas = document.createElement("canvas");
 
   canvas.width = 1;
   canvas.height = 1;
   const context = canvas.getContext("2d");
 
-  if (!context) return [0, 0, 0];
+  if (!context) return 0;
   context.fillStyle = color;
   context.fillRect(0, 0, 1, 1);
-  const pixel = new DataView(context.getImageData(0, 0, 1, 1).data.buffer);
+  const { data } = context.getImageData(0, 0, 1, 1);
 
-  return [pixel.getUint8(0), pixel.getUint8(1), pixel.getUint8(2)];
+  data[3] = 255;
+  const [pixel] = new Uint32Array(data.buffer);
+
+  return pixel ?? shouldNeverHappen("Expected a 1x1 image to hold one pixel");
 }
 
 /** Animated 8x8 Bayer-dithered `<canvas>` background tinted by the element's computed CSS `color`, reacting to resize, theme class changes, and viewport visibility, and staying still if `prefers-reduced-motion` is set at mount. */
@@ -46,52 +45,37 @@ export function DitherField({
     const context = canvas?.getContext("2d");
 
     if (!canvas || !context) return;
-    let [r, g, b] = resolveRgb(getComputedStyle(canvas).color);
+    let color = resolvePixel(getComputedStyle(canvas).color);
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let image: ImageData | null = null;
+    let paint: ((time: number) => void) | null = null;
     let frame = 0;
     let lastDrawn = 0;
     let onScreen = true;
 
+    /** Fits the canvas to its box, which clears it. Returns false if it already fits, leaving the picture alone. */
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
+      const width = Math.max(1, Math.ceil(rect.width / PIXEL_SIZE));
+      const height = Math.max(1, Math.ceil(rect.height / PIXEL_SIZE));
 
-      canvas.width = Math.max(1, Math.ceil(rect.width / PIXEL_SIZE));
-      canvas.height = Math.max(1, Math.ceil(rect.height / PIXEL_SIZE));
-      image = context.createImageData(canvas.width, canvas.height);
+      if (paint && canvas.width === width && canvas.height === height) return false;
+
+      canvas.width = width;
+      canvas.height = height;
+
+      const image = context.createImageData(width, height);
+      const pixels = new Uint32Array(image.data.buffer);
+      const drawFrame = createDitherFrame({ width, height, focusX, focusY });
+
+      paint = (time) => {
+        drawFrame(pixels, color, time / 4000);
+        context.putImageData(image, 0, 0);
+      };
+
+      return true;
     };
 
-    const draw = (time: number) => {
-      if (!image) return;
-      const { width, height, data } = image;
-      const t = time / 4000;
-
-      for (const [cell, threshold] of bayer8.entries()) {
-        for (let y = cell >> 3; y < height; y += 8) {
-          const ny = y / height;
-
-          for (let x = cell & 7; x < width; x += 8) {
-            const nx = x / width;
-
-            const wave =
-              Math.sin(nx * 5.2 + t) * 0.18 +
-              Math.sin(ny * 7.1 - t * 1.3 + nx * 2.4) * 0.14 +
-              Math.sin((nx + ny) * 3.3 + t * 0.7) * 0.12;
-
-            const glow = 1 - Math.hypot(nx - focusX, (ny - focusY) * 1.4);
-            const field = Math.max(0, Math.min(1, glow * 0.9 + wave + 0.08));
-            const offset = (y * width + x) * 4;
-
-            data[offset] = r;
-            data[offset + 1] = g;
-            data[offset + 2] = b;
-            data[offset + 3] = field > threshold ? 255 : 0;
-          }
-        }
-      }
-
-      context.putImageData(image, 0, 0);
-    };
+    const draw = (time: number) => paint?.(time);
 
     const loop = (time: number) => {
       if (onScreen && time - lastDrawn > FRAME_MS) {
@@ -103,8 +87,7 @@ export function DitherField({
     };
 
     const resizeObserver = new ResizeObserver(() => {
-      resize();
-      draw(performance.now());
+      if (resize()) draw(performance.now());
     });
 
     const visibilityObserver = new IntersectionObserver((entries) => {
@@ -114,7 +97,7 @@ export function DitherField({
     });
 
     const themeObserver = new MutationObserver(() => {
-      [r, g, b] = resolveRgb(getComputedStyle(canvas).color);
+      color = resolvePixel(getComputedStyle(canvas).color);
       draw(performance.now());
     });
 

@@ -214,12 +214,12 @@ test("deleting a Registration counted before sharding takes it from the day's un
   ]);
 });
 
-test("daily registrations cover the 60 days the overview shows, even with a day ahead of today, and stop there", async () => {
+test("daily registrations cover the 60 days the overview shows, even with two days ahead of today, and stop there", async () => {
   const { t, orgId, asAdmin } = await setUpOrganization();
   const today = todayInTimeZone(DEFAULT_TIME_ZONE);
 
   await t.run(async (ctx) => {
-    for (let daysAgo = -1; daysAgo <= 65; daysAgo += 1) {
+    for (let daysAgo = -2; daysAgo <= 65; daysAgo += 1) {
       for (let shard = 0; shard < REGISTRATION_DAY_SHARDS; shard += 1) {
         await ctx.db.insert("registrationDays", {
           orgId,
@@ -232,8 +232,8 @@ test("daily registrations cover the 60 days the overview shows, even with a day 
   });
 
   expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, {})).toEqual(
-    Array.from({ length: 61 }, (_, index) => ({
-      day: today + DAY_MS - index * DAY_MS,
+    Array.from({ length: 62 }, (_, index) => ({
+      day: today + (2 - index) * DAY_MS,
       count: REGISTRATION_DAY_SHARDS,
     })),
   );

@@ -1,0 +1,62 @@
+diff --git a/lib/index.js b/lib/index.js
+index 570506a43e62eb4010680d0c5abf17f035342b49..3535a3529dc7bee9e0111f37c3b6edbaf56dea6f 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -933,7 +933,7 @@ const isImageBackground = (node) => node.type === P.ImageBackground;
+  * @param node - Root node
+  * @returns Asset promises
+  */
+-const fetchAssets = (fontStore, node, pageWidth) => {
++const fetchAssets = (fontStore, node, pageWidth, requestedFonts = new Set()) => {
+     const promises = [];
+     const listToExplore = [node];
+     const emojiSource = fontStore ? fontStore.getEmojiSource() : null;
+@@ -944,11 +944,19 @@ const fetchAssets = (fontStore, node, pageWidth) => {
+         }
+         if (fontStore && n.style?.fontFamily) {
+             const fontFamilies = castArray(n.style.fontFamily);
+-            promises.push(...fontFamilies.map((fontFamily) => fontStore.load({
+-                fontFamily,
+-                fontStyle: n.style.fontStyle,
+-                fontWeight: n.style.fontWeight,
+-            })));
++            // One load per distinct font: every node inherits the font stack,
++            // and one promise per node overflows Promise.all on long documents.
++            fontFamilies.forEach((fontFamily) => {
++                const key = `${fontFamily}\u0000${n.style.fontStyle}\u0000${n.style.fontWeight}`;
++                if (requestedFonts.has(key))
++                    return;
++                requestedFonts.add(key);
++                promises.push(fontStore.load({
++                    fontFamily,
++                    fontStyle: n.style.fontStyle,
++                    fontWeight: n.style.fontWeight,
++                }));
++            });
+         }
+         if (typeof n === 'string') {
+             promises.push(...fetchEmojis(n, emojiSource));
+@@ -971,10 +979,10 @@ const fetchAssets = (fontStore, node, pageWidth) => {
+  * @param page - Page node
+  * @returns Asset promises
+  */
+-const fetchPageAssets = (fontStore, page) => {
++const fetchPageAssets = (fontStore, page, requestedFonts) => {
+     const pageWidth = page.style?.width;
+     return page.children
+-        ?.map((child) => fetchAssets(fontStore, child, pageWidth))
++        ?.map((child) => fetchAssets(fontStore, child, pageWidth, requestedFonts))
+         .flat();
+ };
+ /**
+@@ -986,8 +994,9 @@ const fetchPageAssets = (fontStore, page) => {
+  * @returns Root node
+  */
+ const resolveAssets = async (node, fontStore) => {
++    const requestedFonts = new Set();
+     const promises = node.children
+-        .map((page) => fetchPageAssets(fontStore, page))
++        .map((page) => fetchPageAssets(fontStore, page, requestedFonts))
+         .flat();
+     await Promise.all(promises);
+     return node;

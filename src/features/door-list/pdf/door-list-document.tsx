@@ -364,52 +364,69 @@ export function DoorListPdfDocument({
     return formatDoorListAnswer(participant.fieldValues[field._id]?.value, field.options);
   }
 
+  const header = (
+    <View>
+      <View style={styles.pageHeader}>
+        <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.eventName}>
+          {eventName}
+        </Text>
+        <Text style={styles.participantCount}>{`${participants.length} ${participantLabel}`}</Text>
+      </View>
+      {numberedSessions ? (
+        <View style={styles.sessionKey}>
+          {sessions.map((session, index) => (
+            <Text key={session.id}>
+              <Text style={styles.sessionKeyNumber}>{index + 1}</Text> {session.name}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      <View style={styles.tableHeader}>
+        <FlexibleCell header divider={false} widthMm={columnWidths.nameMm}>
+          Name
+        </FlexibleCell>
+        {sessions.map((session, index) => (
+          <SessionCell
+            key={session.id}
+            header
+            widthMm={layout.sessionMm}
+            label={numberedSessions ? String(index + 1) : session.name}
+          />
+        ))}
+        {includeEmail ? (
+          <FlexibleCell header widthMm={columnWidths.emailMm}>
+            Email
+          </FlexibleCell>
+        ) : null}
+        {fields.map((field) => (
+          <FlexibleCell key={field._id} header widthMm={columnWidths.fieldMm}>
+            {field.label}
+          </FlexibleCell>
+        ))}
+      </View>
+    </View>
+  );
+
   return (
     <Document title={eventName}>
-      <Page size="A4" orientation={layout.orientation} style={styles.page}>
-        <View fixed>
-          <View style={styles.pageHeader}>
-            <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.eventName}>
-              {eventName}
-            </Text>
-            <Text style={styles.participantCount}>
-              {participants.length} {participantLabel}
-            </Text>
-          </View>
-          {numberedSessions ? (
-            <View style={styles.sessionKey}>
-              {sessions.map((session, index) => (
-                <Text key={session.id}>
-                  <Text style={styles.sessionKeyNumber}>{index + 1}</Text> {session.name}
-                </Text>
-              ))}
+      <Page
+        size="A4"
+        orientation={layout.orientation}
+        style={styles.page}
+        layout={({ children, pageNumber, totalPages }) => (
+          <>
+            {header}
+            {children}
+            <View style={styles.pageFooter}>
+              <View style={styles.footerDetails}>
+                <Text>{eventDates}</Text>
+                <Text>Generated {generatedAt}</Text>
+              </View>
+              <Text>{`Page ${pageNumber ?? 1} of ${totalPages ?? 1}`}</Text>
             </View>
-          ) : null}
-          <View style={styles.tableHeader}>
-            <FlexibleCell header divider={false} widthMm={columnWidths.nameMm}>
-              Name
-            </FlexibleCell>
-            {sessions.map((session, index) => (
-              <SessionCell
-                key={session.id}
-                header
-                widthMm={layout.sessionMm}
-                label={numberedSessions ? String(index + 1) : session.name}
-              />
-            ))}
-            {includeEmail ? (
-              <FlexibleCell header widthMm={columnWidths.emailMm}>
-                Email
-              </FlexibleCell>
-            ) : null}
-            {fields.map((field) => (
-              <FlexibleCell key={field._id} header widthMm={columnWidths.fieldMm}>
-                {field.label}
-              </FlexibleCell>
-            ))}
-          </View>
-        </View>
-
+          </>
+        )}
+      >
         {participants.length === 0 ? (
           <Text style={styles.emptyState}>No participants are registered.</Text>
         ) : (
@@ -451,14 +468,6 @@ export function DoorListPdfDocument({
             ))}
           </View>
         ) : null}
-
-        <View fixed style={styles.pageFooter}>
-          <View style={styles.footerDetails}>
-            <Text>{eventDates}</Text>
-            <Text>Generated {generatedAt}</Text>
-          </View>
-          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
-        </View>
       </Page>
     </Document>
   );

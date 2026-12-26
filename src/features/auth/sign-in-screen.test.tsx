@@ -30,7 +30,7 @@ function useLoadingAuth() {
 }
 
 /** Renders the sign-in screen on the server while auth state is still loading, as every server render does. */
-async function renderWhileAuthLoads(signedOut: boolean) {
+async function renderWhileAuthLoads({ signedOut }: { signedOut: boolean }) {
   convex = new ConvexReactClient("https://example.convex.cloud");
   const queryClient = new QueryClient();
   queryClient.setQueryData(convexQuery(api.auth.signInOptions, {}).queryKey, { oidc: null });
@@ -67,7 +67,7 @@ async function renderWhileAuthLoads(signedOut: boolean) {
 }
 
 test("the server renders the sign-in form, disabled until hydration, for a visitor without a session cookie", async () => {
-  const html = await renderWhileAuthLoads(true);
+  const html = await renderWhileAuthLoads({ signedOut: true });
 
   expect(html).toContain("Sign in with password");
   expect(html.match(/<input[^>]* disabled=""/g)).toHaveLength(2);
@@ -75,7 +75,7 @@ test("the server renders the sign-in form, disabled until hydration, for a visit
 });
 
 test("a visitor with a session cookie sees the loading state, not the form, until auth state loads", async () => {
-  const html = await renderWhileAuthLoads(false);
+  const html = await renderWhileAuthLoads({ signedOut: false });
 
   expect(html).toContain("Loading sign-in");
   expect(html).not.toContain("Sign in with password");

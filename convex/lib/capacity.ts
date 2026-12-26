@@ -34,8 +34,8 @@ export async function reclaimLapsedHolds(
 }
 
 /**
- * Checks whether `seats` (default `1`) can fit in the Event's Capacity, reading its `eventRegistrationCounts` row and reclaiming lapsed Seat holds if needed.
- * The read puts the row in the caller's read set, so a concurrent Registration or Seat hold on the Event makes Convex retry the caller, and seats are never oversold.
+ * Checks whether `seats` (default `1`) can fit in the Event's Capacity, reading its `eventRegistrationCounts` rows and reclaiming lapsed Seat holds if needed.
+ * The read puts the rows in the caller's read set, so a concurrent Registration or Seat hold on the Event makes Convex retry the caller, and seats are never oversold.
  * Returns the Event document when they fit (always for unlimited Capacity), or `null` when they do not or the Event is missing.
  */
 export async function reserveSeats(

@@ -112,7 +112,7 @@ async function leftoverCountRows(ctx: QueryCtx, eventId: Id<"events">): Promise<
       .take(ROW_BOUND),
     ctx.db
       .query("eventRegistrationCounts")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event_and_shard", (q) => q.eq("eventId", eventId))
       .take(ROW_BOUND),
   ]);
 
@@ -193,16 +193,16 @@ async function insertUncountedRegistration(
 
 /**
  * An Event that existed before counts moved off it: its documents carry every count, and no count rows exist.
- * Seats: 3 registered (2 checked in), 1 released, 1 held, so 4 of its 6 seats are taken.
+ * Seats: 3 registered (2 checked in), 1 released and 1 held.
  */
 async function insertPreExistingEvent(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
-  args: { paid: boolean; adminMembershipId: Id<"memberships"> },
+  args: { paid: boolean; capacity: number; adminMembershipId: Id<"memberships"> },
 ): Promise<Doc<"events">> {
   const event = await insertEvent(ctx, {
     orgId,
-    capacity: 6,
+    capacity: args.capacity,
     ticketPriceCents: args.paid ? 2_500 : 0,
     allowMultipleRegistrationsPerEmail: false,
   });
@@ -277,8 +277,26 @@ async function setUp(seed: number): Promise<Run> {
     const membershipId = admin.membership._id;
 
     const events = [
-      await insertPreExistingEvent(ctx, org._id, { paid: false, adminMembershipId: membershipId }),
-      await insertPreExistingEvent(ctx, org._id, { paid: true, adminMembershipId: membershipId }),
+      await insertPreExistingEvent(ctx, org._id, {
+        paid: false,
+        capacity: 6,
+        adminMembershipId: membershipId,
+      }),
+      await insertPreExistingEvent(ctx, org._id, {
+        paid: true,
+        capacity: 6,
+        adminMembershipId: membershipId,
+      }),
+      await insertPreExistingEvent(ctx, org._id, {
+        paid: false,
+        capacity: 0,
+        adminMembershipId: membershipId,
+      }),
+      await insertEvent(ctx, {
+        orgId: org._id,
+        capacity: 0,
+        allowMultipleRegistrationsPerEmail: false,
+      }),
       await insertEvent(ctx, {
         orgId: org._id,
         capacity: 4,
@@ -295,7 +313,14 @@ async function setUp(seed: number): Promise<Run> {
     return { admin, events };
   });
 
-  const labels = ["pre-existing free", "pre-existing paid", "new free", "new paid"];
+  const labels = [
+    "pre-existing free",
+    "pre-existing paid",
+    "pre-existing unlimited",
+    "new unlimited",
+    "new free",
+    "new paid",
+  ];
 
   return {
     t,
@@ -552,6 +577,17 @@ const OPERATIONS = {
     });
     succeeded(run, "bulkRemove");
   },
+  changeCapacity: async (run, event) => {
+    const counts = await run.t.run(async (ctx) => await readRegistrationCounts(ctx, event.id));
+
+    const capacity =
+      run.random() < 0.3
+        ? 0
+        : counts.registeredCount + counts.heldCount + Math.floor(run.random() * 3);
+
+    await run.asAdmin.mutation(api.events.edit.update, { eventId: event.id, capacity });
+    succeeded(run, "changeCapacity");
+  },
   duplicateEvent: async (run, event) => {
     const duplicatedId = await run.asAdmin.mutation(api.events.edit.duplicate, {
       eventId: event.id,
@@ -609,6 +645,7 @@ const OPERATION_WEIGHTS: ReadonlyArray<readonly [OperationName, number]> = [
   ["removeSession", 3],
   ["removeRegistration", 1],
   ["bulkRemove", 1],
+  ["changeCapacity", 2],
   ["duplicateEvent", 1],
   ["deleteEvent", 1],
 ];

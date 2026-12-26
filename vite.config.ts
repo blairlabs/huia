@@ -9,6 +9,7 @@ import { sentryVitePlugin } from "@sentry/vite-plugin";
 import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 import { strict } from "@effect/tsgo/oxlint-presets";
 import type { Reporter, Vitest } from "vite-plus/test/node";
+import { testMaxWorkers } from "./scripts/lib/testWorkers.ts";
 
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 const sentryOrg = process.env.SENTRY_ORG;
@@ -802,6 +803,7 @@ const config = defineConfig({
     hookTimeout: HANG_TIMEOUT_MS,
     sequence: { shuffle: true },
     retry: 0,
+    maxWorkers: testMaxWorkers(process.env),
     reporters: [...configDefaults.reporters, shuffleSeedReporter()],
   },
 });

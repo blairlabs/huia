@@ -28,6 +28,7 @@ import {
 } from "@/convex/checkouts/transitions";
 import { deriveCheckoutState, discountUseToConsume } from "@/convex/checkouts/state";
 import { holdSeat } from "@/convex/checkouts/seatHold";
+import { countCompletedCheckout } from "@/convex/checkouts/revenue";
 import { stripePaymentDashboardUrl } from "@/convex/checkouts/stripeDashboard";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isOpenStatus } from "@/shared/event-status";
@@ -488,6 +489,8 @@ async function completeFreeCheckout(
     expiresAt: now + CHECKOUT_TTL_MS,
     updatedAt: now,
   });
+
+  await countCompletedCheckout(ctx, { eventId: draft.event._id, amountCents: 0 });
 
   return accessToken;
 }

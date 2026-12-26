@@ -3,7 +3,9 @@ import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
+import { SESSION_ATTACH_LEASE_MS } from "@/shared/limits";
 import {
   insertAdmin,
   insertDiscountCode,
@@ -462,4 +464,207 @@ test("the dispute badge follows the most recently updated dispute within a statu
     attendeeEmail: "paid@example.com",
     disputeStatus: "under_review",
   });
+});
+
+async function storedRevenue(t: TestConvexApp, eventId: Id<"events">) {
+  return await t.run(async (ctx) => {
+    const row = await ctx.db
+      .query("eventRevenue")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .unique();
+
+    return row ? row.paidCents : "no row";
+  });
+}
+
+test("the revenue total counts each payment once and leaves overflow refunds and disputes out", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { allowMultipleRegistrationsPerEmail: false });
+  });
+
+  await checkout(t, event.slug, "free@example.com", { discountCode: "FREE" });
+  expect(await storedRevenue(t, event._id)).toBe(0);
+
+  const paidId = await requireCheckout(t, event.slug, "paid@example.com", {
+    stripeSessionId: "cs_paid",
+  });
+
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_paid" });
+  expect(await storedRevenue(t, event._id)).toBe(2_500);
+
+  const lateId = await requireCheckout(t, event.slug, "late@example.com");
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: lateId,
+    stripeSessionId: "cs_late",
+  });
+  vi.advanceTimersByTime(CHECKOUT_TTL_MS + 1);
+  await t.mutation(internal.checkouts.lifecycle.releaseIfLapsed, { checkoutId: lateId });
+  expect(await storedRevenue(t, event._id)).toBe(2_500);
+
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_late" });
+  expect(await storedRevenue(t, event._id)).toBe(5_000);
+
+  const overflowId = await requireCheckout(t, event.slug, "twice@example.com");
+  vi.advanceTimersByTime(SESSION_ATTACH_LEASE_MS + 1);
+  await checkout(t, event.slug, "twice@example.com", { stripeSessionId: "cs_twice" });
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: overflowId,
+    stripeSessionId: "cs_overflow",
+  });
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_overflow" });
+  await t.mutation(internal.checkouts.lifecycle.markRefunded, { checkoutId: overflowId });
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    stripeDisputeId: "dp_paid",
+    checkoutId: paidId,
+    status: "lost",
+    amountCents: 2_500,
+  });
+
+  expect(await t.run((ctx) => ctx.db.get("checkoutSessions", overflowId))).toMatchObject({
+    status: "refunded",
+  });
+  expect(await storedRevenue(t, event._id)).toBe(7_500);
+  expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).toEqual({
+    paidCents: 7_500,
+    capped: false,
+  });
+});
+
+async function insertUncountedPayments(
+  t: TestConvexApp,
+  event: Doc<"events">,
+  count: number,
+  searchText = "uncounted",
+) {
+  await t.run(async (ctx) => {
+    const { registration } = await insertRegistration(ctx, {
+      event,
+      email: "uncounted@example.com",
+    });
+
+    for (let index = 0; index < count; index += 1) {
+      await ctx.db.insert("checkoutSessions", {
+        eventId: event._id,
+        attendeeName: "Uncounted Participant",
+        attendeeEmail: "uncounted@example.com",
+        searchText,
+        fieldValues: {},
+        amountCents: 1_000,
+        status: "completed",
+        detail: {
+          kind: "completed",
+          registrationId: registration._id,
+          completedAt: Date.now(),
+          ticketHandoffOpen: false,
+        },
+        submissionKey: nextSubmissionKey(),
+        stripeExpiresAt: 0,
+        expiresAt: 0,
+        updatedAt: Date.now(),
+      });
+    }
+  });
+}
+
+test("the next completion on an event with uncounted payments stores a total that includes them", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+
+  await insertUncountedPayments(t, event, 2_001);
+
+  expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).toEqual({
+    paidCents: 2_000_000,
+    capped: true,
+  });
+
+  await checkout(t, event.slug, "first@example.com", { stripeSessionId: "cs_first" });
+  await checkout(t, event.slug, "second@example.com", { stripeSessionId: "cs_second" });
+
+  expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).toEqual({
+    paidCents: 2_001_000 + 5_000,
+    capped: false,
+  });
+});
+
+test("an event with more uncounted payments than one read covers stores no partial total", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+
+  await insertUncountedPayments(t, event, 12, "x".repeat(900_000));
+
+  await checkout(t, event.slug, "first@example.com", { stripeSessionId: "cs_first" });
+  await checkout(t, event.slug, "second@example.com", { stripeSessionId: "cs_second" });
+
+  expect(await storedRevenue(t, event._id)).toBeNull();
+  expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).toMatchObject({
+    capped: true,
+  });
+});
+
+test("a payment that already read a lot completes, and the next one starts the total", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+
+  const lateId = await requireCheckout(t, event.slug, "late@example.com");
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: lateId,
+    stripeSessionId: "cs_late",
+  });
+  vi.advanceTimersByTime(CHECKOUT_TTL_MS + 1);
+  await t.mutation(internal.checkouts.lifecycle.releaseIfLapsed, { checkoutId: lateId });
+
+  await insertUncountedPayments(t, event, 9, "x".repeat(900_000));
+  await t.run(async (ctx) => {
+    for (let index = 0; index < 5; index += 1) {
+      await ctx.db.insert("checkoutSessions", {
+        eventId: event._id,
+        attendeeName: "Lapsed Participant",
+        attendeeEmail: "lapsed@example.com",
+        searchText: "x".repeat(900_000),
+        fieldValues: {},
+        amountCents: 2_500,
+        status: "pending",
+        detail: { kind: "pending", seatHeld: true, discountReserved: false },
+        submissionKey: nextSubmissionKey(),
+        stripeExpiresAt: 0,
+        expiresAt: 0,
+        updatedAt: 0,
+      });
+    }
+
+    const registeredCount = (await ctx.db.get("events", event._id))?.registeredCount ?? 0;
+    await ctx.db.patch("events", event._id, { heldCount: 5, capacity: registeredCount + 5 });
+  });
+
+  expect(
+    await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_late" }),
+  ).toMatchObject({ kind: "registered" });
+  expect(await storedRevenue(t, event._id)).toBe("no row");
+
+  await checkout(t, event.slug, "next@example.com", { stripeSessionId: "cs_next" });
+
+  expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).toEqual({
+    paidCents: 9_000 + 5_000,
+    capped: false,
+  });
+});
+
+test("new and duplicated events start with a stored total of zero and a deleted event leaves none", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+
+  await checkout(t, event.slug, "paid@example.com", { stripeSessionId: "cs_paid" });
+
+  const duplicateId = await asAdmin.mutation(api.events.edit.duplicate, {
+    eventId: event._id,
+    name: "Copy",
+  });
+
+  expect(await storedRevenue(t, duplicateId)).toBe(0);
+
+  const createdId = await asAdmin.mutation(api.events.edit.create, { name: "New" });
+
+  expect(await storedRevenue(t, createdId)).toBe(0);
+
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
+
+  expect(await storedRevenue(t, event._id)).toBe("no row");
 });

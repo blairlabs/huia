@@ -2,6 +2,7 @@ import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
+import { startEventRevenue } from "@/convex/checkouts/revenue";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { deriveEventLifecycle } from "@/shared/event-status";
 import type { EventStatus } from "@/shared/event-status";
@@ -111,7 +112,7 @@ export async function insertEvent(
 ): Promise<Id<"events">> {
   const now = Date.now();
 
-  return await ctx.db.insert("events", {
+  const eventId = await ctx.db.insert("events", {
     ...fields,
     ...eventStatusFields(status),
     publishedAt: status === "draft" ? undefined : now,
@@ -128,6 +129,10 @@ export async function insertEvent(
     lastDaySort: eventLastDaySort(fields),
     updatedAt: now,
   });
+
+  await startEventRevenue(ctx, eventId);
+
+  return eventId;
 }
 
 /** Creates a new Draft Event for the member's Organisation from a name. */
@@ -200,6 +205,8 @@ export const duplicate = zMemberMutation({
       heldCount: 0,
       updatedAt: now,
     });
+
+    await startEventRevenue(ctx, duplicatedEventId);
 
     const fields = await listParticipantFields(ctx, eventId);
 

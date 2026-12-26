@@ -20,6 +20,7 @@ import type * as checkouts_lifecycle from "../checkouts/lifecycle.js";
 import type * as checkouts_receiptData from "../checkouts/receiptData.js";
 import type * as checkouts_receipts from "../checkouts/receipts.js";
 import type * as checkouts_reconciliation from "../checkouts/reconciliation.js";
+import type * as checkouts_revenue from "../checkouts/revenue.js";
 import type * as checkouts_seatHold from "../checkouts/seatHold.js";
 import type * as checkouts_state from "../checkouts/state.js";
 import type * as checkouts_stripe from "../checkouts/stripe.js";
@@ -182,6 +183,7 @@ declare const fullApi: ApiFromModules<{
   "checkouts/receiptData": typeof checkouts_receiptData;
   "checkouts/receipts": typeof checkouts_receipts;
   "checkouts/reconciliation": typeof checkouts_reconciliation;
+  "checkouts/revenue": typeof checkouts_revenue;
   "checkouts/seatHold": typeof checkouts_seatHold;
   "checkouts/state": typeof checkouts_state;
   "checkouts/stripe": typeof checkouts_stripe;

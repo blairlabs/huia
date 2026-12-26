@@ -66,11 +66,13 @@ async function renderWhileAuthLoads({ signedOut }: { signedOut: boolean }) {
   );
 }
 
-test("the server renders the sign-in form, disabled until hydration, for a visitor without a session cookie", async () => {
+test("the server renders the sign-in form for a visitor without a session cookie, with inputs that accept text and a button that waits for hydration", async () => {
   const html = await renderWhileAuthLoads({ signedOut: true });
 
   expect(html).toContain("Sign in with password");
-  expect(html.match(/<input[^>]* disabled=""/g)).toHaveLength(2);
+  expect(html.match(/<input[^>]*>/g)).toHaveLength(2);
+  expect(html).not.toMatch(/<input[^>]* (?:disabled|name|value)=/);
+  expect(html).toMatch(/<button[^>]* disabled=""[^>]*>Sign in with password/);
   expect(html).not.toContain("Loading sign-in");
 });
 

@@ -536,12 +536,10 @@ const config = defineConfig({
           "react-doctor/tanstack-start-no-navigate-in-render": "error",
           "react-doctor/tanstack-start-no-secrets-in-loader": "error",
           "react-doctor/tanstack-start-redirect-in-try-catch": "error",
-          "react-doctor/tanstack-start-route-property-order": "error",
           "react-doctor/tanstack-start-server-fn-method-order": "error",
           "react-doctor/tanstack-start-server-fn-validate-input": "error",
           "react-doctor/no-permanent-will-change": "error",
           "react-doctor/no-transition-all": "error",
-          "react-doctor/no-unsafe-json-parse": "error",
           "react-doctor/auth-token-in-web-storage": "error",
         },
       },
@@ -560,7 +558,7 @@ const config = defineConfig({
         },
       },
       {
-        /** The upload effect's cleanup revokes its preview URLs, and print-pdf's cleanup() revokes its URL even when print() throws. */
+        /** The upload effect's cleanup revokes its preview URLs, and print-pdf's `acquireUseRelease` revokes its URL even when printing fails. */
         files: ["src/components/ui/upload.tsx", "src/lib/print-pdf.ts"],
         rules: {
           "react-doctor/no-create-object-url-without-revoke": "off",

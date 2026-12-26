@@ -1,4 +1,3 @@
-import { SearchIcon } from "lucide-react";
 import { Fragment, memo, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import {
@@ -26,7 +25,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Frame } from "@/components/ui/frame";
-import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import {
@@ -56,8 +54,8 @@ export type DataTableFeatures = typeof dataTableFeatures;
 interface DataTableProps<TData extends RowData> {
   table: TanstackTable<DataTableFeatures, TData>;
   beforeRows?: ReactNode;
-  afterRows?: ReactNode;
-  emptyState?: ReactNode;
+  afterRows: ReactNode;
+  emptyState: ReactNode;
   expandedRow?: { id: string; content: ReactNode };
   loadingRows?: number;
   loadingRowClassName?: string;
@@ -97,7 +95,7 @@ const CheckedDataTableRow = memo(function CheckedDataTableRow(props: DataTableRo
 const CHECK_STALE_ROWS = import.meta.env.DEV;
 const BodyRow = CHECK_STALE_ROWS ? CheckedDataTableRow : DataTableRow;
 
-/** Renders a framed TanStack Table with optional header/footer slots, skeleton loading rows (`loadingRows`), inline `expandedRow` expansion by row ID, and a default empty state when no rows match. */
+/** Renders a framed TanStack Table with an optional header slot, a footer, skeleton loading rows (`loadingRows`), inline `expandedRow` expansion by row ID, and `emptyState` when no rows match. */
 export function DataTable<TData extends RowData>({
   table,
   beforeRows,
@@ -169,20 +167,12 @@ export function DataTable<TData extends RowData>({
               })
             ) : (
               <TableRow>
-                <TableCell colSpan={visibleColumnCount}>
-                  {emptyState ?? (
-                    <EmptyState
-                      icon={SearchIcon}
-                      title="No results"
-                      description="Try adjusting your filters or search."
-                    />
-                  )}
-                </TableCell>
+                <TableCell colSpan={visibleColumnCount}>{emptyState}</TableCell>
               </TableRow>
             ))}
         </TableBody>
       </Table>
-      {afterRows ? <div className="px-2 pt-2 pb-1">{afterRows}</div> : null}
+      <div className="px-2 pt-2 pb-1">{afterRows}</div>
     </Frame>
   );
 }

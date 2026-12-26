@@ -51,7 +51,10 @@ jobs:
         env:
           CONVEX_AGENT_MODE: anonymous
           GENERATED: ":(glob)convex/**/_generated/**"
+        # The backend's data goes in memory: on the runner's disk this step takes anywhere from 9 to 70 seconds.
         run: |
+          mkdir /dev/shm/convex
+          ln -s /dev/shm/convex .convex
           pnpm exec convex dev --once --typecheck disable
           if [ -n "$(git status --porcelain -- "$GENERATED")" ]; then
             git status --short -- "$GENERATED"

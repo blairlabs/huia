@@ -1,24 +1,55 @@
 import { convexQuery } from "@convex-dev/react-query";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { getFunctionName } from "convex/server";
-import { Redacted } from "effect";
+import { Redacted, Result } from "effect";
 import type { PropsWithChildren } from "react";
 import { afterEach, expect, test, vi } from "vite-plus/test";
+import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { useEarlyOverviewQueries } from "@/features/overview/use-early-overview-queries";
 import { currentUserQuery, organizationQuery } from "@/lib/convex-queries";
 import type { PageConvexToken } from "@/lib/page-convex-token";
 import { renderHook } from "@/lib/render-hook-test-helper";
+import { parseJson } from "@/shared/json";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Opens `pathname` and returns the early queries it sends, as the function name and arguments of each. */
-function earlyQueries(pathname: string, pageConvexToken: PageConvexToken) {
+const sentMessage = z.object({
+  modifications: z.array(z.object({ udfPath: z.string(), args: z.array(z.json()) })).default([]),
+});
+
+/** Opens `pathname` and returns the queries the real Convex client sends on connecting, as the function path and arguments of each. */
+async function earlyQueries(pathname: string, pageConvexToken: PageConvexToken) {
   vi.stubGlobal("window", { location: { pathname } });
-  const convex = new ConvexReactClient("https://happy-animal-123.convex.cloud");
-  const prewarmQuery = vi.spyOn(convex, "prewarmQuery").mockReturnValue();
+  const connected = Promise.withResolvers<void>();
+  const sent: string[] = [];
+
+  class RecordingSocket {
+    onopen: (() => void) | undefined;
+    onclose: (() => void) | undefined;
+
+    constructor() {
+      setTimeout(() => {
+        this.onopen?.();
+        connected.resolve();
+      }, 0);
+    }
+
+    send(message: string) {
+      sent.push(message);
+    }
+
+    close() {
+      this.onclose?.();
+    }
+  }
+
+  vi.stubGlobal("WebSocket", RecordingSocket);
+
+  const convex = new ConvexReactClient("https://happy-animal-123.convex.cloud", {
+    unsavedChangesWarning: false,
+  });
 
   const { unmount } = renderHook(
     () => useEarlyOverviewQueries(pageConvexToken),
@@ -27,17 +58,21 @@ function earlyQueries(pathname: string, pageConvexToken: PageConvexToken) {
     ),
   );
 
+  convex.connectionState();
+  await connected.promise;
   unmount();
+  await convex.close();
 
-  return prewarmQuery.mock.calls.map(([{ query, args }]): [string, unknown] => [
-    getFunctionName(query),
-    args,
-  ]);
+  return sent.flatMap((message) =>
+    sentMessage
+      .parse(Result.getOrThrow(parseJson(message)))
+      .modifications.map(({ udfPath, args }) => [udfPath, args[0]]),
+  );
 }
 
 const signedIn: PageConvexToken = { value: Redacted.make("token") };
 
-test("the overview asks early for exactly the queries it reads, so Convex runs none of them twice", () => {
+test("the overview asks early for exactly the queries it reads, so Convex runs none of them twice", async () => {
   const read = [
     currentUserQuery(),
     convexQuery(api.memberships.current),
@@ -46,13 +81,13 @@ test("the overview asks early for exactly the queries it reads, so Convex runs n
     convexQuery(api.analytics.dailyRegistrationsForOrg, {}),
   ].map(({ queryKey: [, name, args] }) => [name, args]);
 
-  expect(earlyQueries("/dashboard", signedIn)).toEqual(read);
+  expect(await earlyQueries("/dashboard", signedIn)).toEqual(read);
 });
 
-test("a page without a Convex token asks nothing before it has signed in", () => {
-  expect(earlyQueries("/dashboard", {})).toEqual([]);
+test("a page without a Convex token asks nothing before it has signed in", async () => {
+  expect(await earlyQueries("/dashboard", {})).toEqual([]);
 });
 
-test("other dashboard pages do not ask for the overview", () => {
-  expect(earlyQueries("/dashboard/events", signedIn)).toEqual([]);
+test("other dashboard pages do not ask for the overview", async () => {
+  expect(await earlyQueries("/dashboard/events", signedIn)).toEqual([]);
 });

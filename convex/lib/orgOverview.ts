@@ -11,29 +11,29 @@ type OverviewEvent = Pick<
   "_id" | "name" | "status" | "startDate" | "endDate" | "startTime" | "endTime" | "updatedAt"
 >;
 
-function isEnded(event: OverviewEvent, now: number): boolean {
-  return event.endDate !== undefined && event.endDate < now;
+function isEnded(event: OverviewEvent, today: number): boolean {
+  return event.endDate !== undefined && event.endDate < today;
 }
 
-function isCurrent(event: OverviewEvent, now: number): boolean {
+function isCurrent(event: OverviewEvent, today: number): boolean {
   return (
     isPublicEventStatus(event.status) &&
     event.startDate !== undefined &&
-    event.startDate <= now &&
-    !isEnded(event, now)
+    event.startDate <= today &&
+    !isEnded(event, today)
   );
 }
 
-function isUpcoming(event: OverviewEvent, now: number): boolean {
-  return isPublicEventStatus(event.status) && !isEnded(event, now) && !isCurrent(event, now);
+function isUpcoming(event: OverviewEvent, today: number): boolean {
+  return isPublicEventStatus(event.status) && !isEnded(event, today) && !isCurrent(event, today);
 }
 
-function bucket(event: OverviewEvent, now: number): OverviewBucket | null {
+function bucket(event: OverviewEvent, today: number): OverviewBucket | null {
   if (event.status === "draft") return "draft";
 
-  if (isCurrent(event, now)) return "current";
+  if (isCurrent(event, today)) return "current";
 
-  if (isUpcoming(event, now)) return "upcoming";
+  if (isUpcoming(event, today)) return "upcoming";
 
   return null;
 }
@@ -49,10 +49,10 @@ function byMostRecentlyUpdated(a: OverviewEvent, b: OverviewEvent): number {
   return b.updatedAt - a.updatedAt;
 }
 
-/** Select up to `limit` Events (default `OVERVIEW_WORKING_SET_LIMIT`) prioritised as current by soonest start, then upcoming by soonest start, then Drafts by most recently updated, excluding ended non-Draft Events. */
+/** Select up to `limit` Events (default `OVERVIEW_WORKING_SET_LIMIT`) for the Organisation's calendar day `today`, prioritised as current by soonest start, then upcoming by soonest start, then Drafts by most recently updated, excluding ended non-Draft Events. */
 export function selectOverviewWorkingSet<T extends OverviewEvent>(
   events: T[],
-  now: number,
+  today: number,
   limit = OVERVIEW_WORKING_SET_LIMIT,
 ): T[] {
   const current: T[] = [];
@@ -60,7 +60,7 @@ export function selectOverviewWorkingSet<T extends OverviewEvent>(
   const drafts: T[] = [];
 
   for (const event of events) {
-    const kind = bucket(event, now);
+    const kind = bucket(event, today);
 
     if (kind === "current") current.push(event);
     else if (kind === "upcoming") upcoming.push(event);

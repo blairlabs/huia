@@ -60,6 +60,39 @@ test("the overview working set finds an upcoming Event behind LIST_LIMIT past Ev
   expect(workingSet.hasEvents).toBe(true);
 });
 
+test.each([
+  { timeZone: "Pacific/Auckland", lateOnLastDay: "2026-03-10T23:00:00+13:00" },
+  { timeZone: "America/New_York", lateOnLastDay: "2026-03-10T23:00:00-04:00" },
+])(
+  "the overview working set keeps an Event late on its last day in $timeZone",
+  async ({ timeZone, lateOnLastDay }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(lateOnLastDay));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    const { t, orgId, asAdmin } = await setUpOrganization();
+    const lastDay = Date.UTC(2026, 2, 10);
+
+    const eventId = await t.run(async (ctx) => {
+      await ctx.db.patch("organizations", orgId, { timeZone });
+
+      return await insertEvent(ctx, {
+        orgId,
+        name: "Conference",
+        status: "open",
+        startDate: lastDay - DAY_MS,
+        endDate: lastDay,
+      });
+    });
+
+    const workingSet = await asAdmin.query(api.events.queries.workingSetForOrg, {});
+
+    expect(workingSet.events.map((event) => event._id)).toEqual([eventId]);
+  },
+);
+
 test("an Organisation with no Events reports an empty working set", async () => {
   const { asAdmin } = await setUpOrganization();
 

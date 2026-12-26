@@ -466,6 +466,21 @@ describe.concurrent("check:changed", () => {
     expect(repo.logged()).toContain("--silent exec vp test run");
   });
 
+  it("a change reverted while the landing page dependencies install leaves nothing to check", async () => {
+    const repo = createRepo(`echo "$*" >> "$LOG"; [ "$3" = install ] && rm logo.svg; exit 0`, {
+      "site/package.json": "{}\n",
+    });
+
+    repo.write("logo.svg", "<svg/>\n");
+
+    const result = await repo.run();
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(result.stdout).toMatch(/check:changed: no changes since [0-9a-f]{12}\.\n$/u);
+    expect(repo.logged()).toEqual([LANDING_INSTALL]);
+    expect(repo.cached()).toBe(false);
+  });
+
   it("a ref with no merge base says how to continue", async () => {
     expect(await createRepo("exit 0").run(["nope"])).toEqual({
       status: 1,

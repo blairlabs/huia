@@ -656,9 +656,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   const shortBase = base.slice(0, 12);
   const changes = yield* listChangedFiles(base);
 
-  if (changes.files.length === 0)
-    return yield* Console.log(`check:changed: no changes since ${shortBase}.`);
-
   /** A documentation-only change is only formatted, which needs no landing page dependencies. */
   const installed =
     (!isDocsOnly(changes.files) || changesLandingPage(changes.files)) &&
@@ -666,6 +663,9 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
 
   /** Files can change during the install, so the key and the steps come from a list made after it. */
   const { untracked, statuses, files } = installed ? yield* listChangedFiles(base) : changes;
+
+  if (files.length === 0)
+    return yield* Console.log(`check:changed: no changes since ${shortBase}.`);
 
   const cache = force
     ? undefined

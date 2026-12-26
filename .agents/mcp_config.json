@@ -2,7 +2,7 @@
   "mcpServers": {
     "traits": {
       "command": "node",
-      "args": ["node_modules/traits/dist/bin.js", "mcp"],
+      "args": ["scripts/traits-mcp.ts", "mcp"],
       "tools": {
         "check_traits": {
           "eager": true

@@ -3,7 +3,7 @@
   "mcpServers": {
     "traits": {
       "command": "node",
-      "args": ["node_modules/traits/dist/bin.js", "mcp"],
+      "args": ["scripts/traits-mcp.ts", "mcp"],
       "description": "Derive coding-preference traits and check code against them"
     }
   }

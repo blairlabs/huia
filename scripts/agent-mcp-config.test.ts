@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -9,15 +10,6 @@ const readRepoFile = (file: string) => readFileSync(path.join(ROOT, file), "utf8
 
 const traitsServer = z.object({ command: z.string(), args: z.array(z.string()) });
 const jsonMcpConfig = z.object({ mcpServers: z.object({ traits: traitsServer }) });
-
-/** The traits bin as package.json declares it, relative to the repository root. */
-function traitsBinPath() {
-  const { bin } = z
-    .object({ bin: z.object({ traits: z.string() }) })
-    .parse(JSON.parse(readRepoFile("node_modules/traits/package.json")));
-
-  return path.posix.join("node_modules/traits", bin.traits);
-}
 
 /**
  * Reads `command` and `args` from the `[mcp_servers.traits]` table of the Codex config. A TOML
@@ -37,7 +29,7 @@ function codexTraitsServer() {
   });
 }
 
-/** Each agent starts the server with node directly, so no pnpm wrapper stays resident per session. */
+/** Each agent starts the server through the node launcher, so no pnpm wrapper stays resident per session. */
 describe("agent MCP configs", () => {
   const configs = {
     ".mcp.json": () => jsonMcpConfig.parse(JSON.parse(readRepoFile(".mcp.json"))).mcpServers.traits,
@@ -48,10 +40,17 @@ describe("agent MCP configs", () => {
     ".codex/config.toml": codexTraitsServer,
   };
 
-  it.each(Object.entries(configs))("%s starts the installed traits bin with node", (_, read) => {
-    const bin = traitsBinPath();
+  it.each(Object.entries(configs))("%s starts traits through the node launcher", (_, read) => {
+    expect(read()).toEqual({ command: "node", args: ["scripts/traits-mcp.ts", "mcp"] });
+  });
 
-    expect(read()).toEqual({ command: "node", args: [bin, "mcp"] });
-    expect(existsSync(path.join(ROOT, bin))).toBe(true);
+  it("the launcher's traits/bin import is the bin package.json declares", () => {
+    const { bin } = z
+      .object({ bin: z.object({ traits: z.string() }) })
+      .parse(JSON.parse(readRepoFile("node_modules/traits/package.json")));
+
+    expect(createRequire(import.meta.url).resolve("traits/bin")).toBe(
+      realpathSync(path.join(ROOT, "node_modules/traits", bin.traits)),
+    );
   });
 });

@@ -18,7 +18,7 @@
     "circular-dependencies": "error",
     "unresolved-imports": "off"
   },
-  "supportEntry": ["traits.ts"],
+  "supportEntry": ["traits.ts", "scripts/traits-mcp.ts"],
   "entry": [
     "src/worker.ts",
     "src/components/ui/*.tsx",

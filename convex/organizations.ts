@@ -156,10 +156,22 @@ function publicEventCard(event: Doc<"events">) {
   };
 }
 
-/** Paginates public non-Draft Events ending on or after `today` (undated Events last), ordered ascending by last day and enriched with card details and images; rejects pages above `PUBLIC_EVENT_PAGE_SIZE`. */
+/**
+ * Paginates public non-Draft Events ending on or after the Organisation's calendar day at `now`
+ * (undated Events last), ordered ascending by last day and enriched with card details and images.
+ * The caller passes `now` so the query stays deterministic; it can be any instant in that day, such
+ * as `publicEventsNow()`.
+ *
+ * @throws {ConvexError} When the page is larger than `PUBLIC_EVENT_PAGE_SIZE`, or neither `now` nor `today` is passed.
+ */
 export const listPublicEvents = publicQuery({
-  args: { paginationOpts: paginationOptsValidator, today: v.number() },
-  handler: async (ctx, { paginationOpts, today }) => {
+  args: {
+    paginationOpts: paginationOptsValidator,
+    now: v.optional(v.number()),
+    /** Deprecated UTC-midnight day, used as-is without `now`. Tabs loaded before `now` replaced it still send it, and so does the old Worker on fresh requests between the Convex deploy and the Worker deploy; remove it in a later release. */
+    today: v.optional(v.number()),
+  },
+  handler: async (ctx, { paginationOpts, now, today: legacyToday }) => {
     if (paginationOpts.numItems > PUBLIC_EVENT_PAGE_SIZE) {
       throw new ConvexError(
         `Cannot load more than ${PUBLIC_EVENT_PAGE_SIZE} public events at once`,
@@ -169,6 +181,10 @@ export const listPublicEvents = publicQuery({
     const org = await ctx.db.query("organizations").first();
 
     if (!org) return emptyPage<never>();
+
+    const today = now === undefined ? legacyToday : todayInTimeZone(org.timeZone, now);
+
+    if (today === undefined) throw new ConvexError("Pass `now` to list public events");
 
     const page = await ctx.db
       .query("events")

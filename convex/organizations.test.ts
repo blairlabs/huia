@@ -455,3 +455,63 @@ test("the Event feed lists upcoming non-draft Events by publish time, falling ba
     { slug: "legacy", status: "closed", publishedAt: legacyCreatedAt },
   ]);
 });
+
+const december2026 = (date: number) => Date.UTC(2026, 11, date);
+const aucklandMidnight = Date.UTC(2026, 11, 26, 11);
+const utcMidnight = december2026(27);
+
+async function seedDecemberEvents(timeZone: string) {
+  const t = convexTest(schema, modules);
+
+  await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    await ctx.db.patch("organizations", org._id, { timeZone });
+
+    for (const date of [25, 26, 27]) {
+      const event = await insertEvent(ctx, { orgId: org._id, slug: `dec-${date}` });
+      await ctx.db.patch("events", event._id, { lastDaySort: december2026(date) });
+    }
+  });
+
+  return async (day: { now?: number; today?: number }) => {
+    const page = await t.query(api.organizations.listPublicEvents, {
+      paginationOpts: { numItems: 10, cursor: null },
+      ...day,
+    });
+
+    return page.page.map((event) => event.slug);
+  };
+}
+
+test("public Events start from the organisation's calendar day at `now`, either side of local midnight", async () => {
+  const cases = [
+    { timeZone: "Pacific/Auckland", now: aucklandMidnight - 1, slugs: ["dec-26", "dec-27"] },
+    { timeZone: "Pacific/Auckland", now: aucklandMidnight, slugs: ["dec-27"] },
+    { timeZone: "Pacific/Auckland", now: utcMidnight - 1, slugs: ["dec-27"] },
+    { timeZone: "UTC", now: aucklandMidnight, slugs: ["dec-26", "dec-27"] },
+    { timeZone: "UTC", now: utcMidnight - 1, slugs: ["dec-26", "dec-27"] },
+    { timeZone: "UTC", now: utcMidnight, slugs: ["dec-27"] },
+  ];
+
+  for (const { timeZone, now, slugs } of cases) {
+    const listSlugs = await seedDecemberEvents(timeZone);
+
+    expect({ timeZone, now, slugs: await listSlugs({ now }) }).toEqual({ timeZone, now, slugs });
+  }
+});
+
+test("public Events still honour `today` from tabs loaded before `now` replaced it", async () => {
+  for (const timeZone of ["Pacific/Auckland", "UTC"]) {
+    const listSlugs = await seedDecemberEvents(timeZone);
+
+    expect(await listSlugs({ today: december2026(26) })).toEqual(["dec-26", "dec-27"]);
+    expect(await listSlugs({ today: december2026(27) })).toEqual(["dec-27"]);
+  }
+});
+
+test("public Events prefer `now` over `today` and refuse a request with neither", async () => {
+  const listSlugs = await seedDecemberEvents("Pacific/Auckland");
+
+  expect(await listSlugs({ now: aucklandMidnight, today: december2026(25) })).toEqual(["dec-27"]);
+  await expect(listSlugs({})).rejects.toThrow("Pass `now` to list public events");
+});

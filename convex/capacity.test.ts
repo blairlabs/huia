@@ -602,7 +602,7 @@ test("a lapsed hold is released at its expiry and frees the public spot", async 
 
   const page = await t.query(api.organizations.listPublicEvents, {
     paginationOpts: { numItems: 10, cursor: null },
-    today: 0,
+    now: 0,
   });
 
   expect(page.page.find((card) => card.slug === event.slug)?.spotsRemaining).toBe(1);

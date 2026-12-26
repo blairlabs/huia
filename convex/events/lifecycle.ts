@@ -161,12 +161,7 @@ export const cascadeDelete = internalMutation({
 
     await Promise.all(regs.map((reg) => ctx.db.delete("registrations", reg._id)));
 
-    await countRegistrationDays(
-      ctx,
-      event.orgId,
-      regs.map((reg) => reg.createdDay),
-      -1,
-    );
+    await countRegistrationDays(ctx, event.orgId, regs, -1);
 
     const tickets = await ctx.db
       .query("tickets")

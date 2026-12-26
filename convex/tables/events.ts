@@ -173,8 +173,10 @@ export const eventTables = {
   registrationDays: defineTable({
     orgId: v.id("organizations"),
     day: v.number(),
+    /** Set on every row written since the rollup was sharded (see `registrationDayShard`); readers sum a day's rows whatever their shard. */
+    shard: v.optional(v.number()),
     count: v.number(),
-  }).index("by_org_and_day", ["orgId", "day"]),
+  }).index("by_org_and_day_and_shard", ["orgId", "day", "shard"]),
 
   discountCodes: defineTable({
     eventId: v.id("events"),

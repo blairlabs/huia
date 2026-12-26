@@ -505,7 +505,7 @@ export async function insertRegistrationWithTicket(
     updatedAt: now,
   });
 
-  await countRegistrationDays(ctx, args.event.orgId, [createdDay], 1);
+  await countRegistrationDays(ctx, args.event.orgId, [{ _id: registrationId, createdDay }], 1);
 
   const accessToken = randomToken();
 

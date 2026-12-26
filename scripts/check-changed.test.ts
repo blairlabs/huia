@@ -132,7 +132,9 @@ function createRepo(pnpm: string) {
     root: repo,
     temp,
     lock: path.join(temp, "huia-check-changed.lock"),
-    cached: () => existsSync(path.join(repo, "node_modules/.cache/check-changed.json")),
+    cached: () => existsSync(path.join(repo, "node_modules/.cache/check-changed/result.json")),
+    lastLog: () =>
+      readFileSync(path.join(repo, "node_modules/.cache/check-changed/last.log"), "utf8"),
     write: (file: string, content: string) => writeFileSync(path.join(repo, file), content),
     logged: () =>
       readFileSync(log, "utf8")
@@ -178,6 +180,39 @@ describe.concurrent("check:changed", () => {
 
     expect((await repo.run()).stdout).toContain("> format (1 files)  pass");
     expect(repo.logged()).toHaveLength(2);
+  });
+
+  it("a failed run is replayed until a file changes or --force is passed, and its full output is saved", async () => {
+    const repo = createRepo('echo "$3 $4" >> "$LOG"; echo "broken in NOTES.md"; exit 1');
+    repo.write("NOTES.md", "one\n");
+
+    const first = await repo.run();
+
+    expect(first.status).toBe(1);
+    expect(first.stdout).toContain("\nFull output: node_modules/.cache/check-changed/last.log\n");
+    expect(repo.lastLog()).toMatch(
+      /^check:changed: 1 files since \w+\n\[format \(1 files\)\] broken in NOTES\.md\n> format \(1 files\) {2}FAIL {2}\d+\.\ds\n\ncheck:changed summary\n {2}FAIL {2}format/u,
+    );
+    expect(repo.logged()).toEqual(["vp fmt"]);
+
+    const replayed = await repo.run();
+
+    expect(replayed.status).toBe(1);
+    expect(replayed.stdout).toMatch(
+      /^Nothing changed since the last failing run; its failed steps were:\n\n\[format \(1 files\)\] broken in NOTES\.md\n> format \(1 files\) {2}FAIL .*\n\ncheck:changed summary\n/u,
+    );
+    expect(replayed.stdout).toMatch(
+      /check:changed: inputs unchanged since this failure; fix something or pass --force to re-run\.\n$/u,
+    );
+    expect(repo.logged()).toHaveLength(1);
+
+    expect((await repo.run(["HEAD", "--force"])).stdout).toContain("> format (1 files)  FAIL");
+    expect(repo.logged()).toHaveLength(2);
+
+    repo.write("NOTES.md", "two\n");
+
+    expect((await repo.run()).stdout).toContain("> format (1 files)  FAIL");
+    expect(repo.logged()).toHaveLength(3);
   });
 
   it.each([
@@ -264,7 +299,7 @@ describe.concurrent("check:changed", () => {
 
 /** These pass only if steps start within a real-time window: steps must overlap within 0.2 s, and a step must print before a 0.5 s timeout. So they run alone, not beside other runs of the script. */
 describe("check:changed, timed runs", () => {
-  it("a failed step exits 1, shows its output, lets the others finish within CHECK_CHANGED_CONCURRENCY and is not cached", async () => {
+  it("a failed step exits 1, shows its output, lets the others finish within CHECK_CHANGED_CONCURRENCY and is cached", async () => {
     const repo = createRepo(
       `echo start >> "$LOG"; sleep 0.2; echo end >> "$LOG"
 case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac`,
@@ -288,7 +323,7 @@ case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac
       "  pass  react",
       "  pass  fallow",
     ]);
-    expect(repo.cached()).toBe(false);
+    expect(repo.cached()).toBe(true);
 
     let running = 0;
     let peak = 0;
@@ -302,7 +337,7 @@ case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac
     expect(peak).toBe(2);
   });
 
-  it("a step that runs too long is killed with everything it started", async () => {
+  it("a step that runs too long is killed with everything it started, and the run is not cached", async () => {
     const repo = createRepo(`printf partial; ${HANGING_STEP}`);
     repo.write("NOTES.md", "one\n");
 
@@ -312,6 +347,8 @@ case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac
     expect(result.stdout).toContain("[format (1 files)] partial\n");
     expect(result.stdout).toContain("> format (1 files)  TIMEOUT  killed after 0.5s");
     expect(result.stdout).toContain("Raise CHECK_CHANGED_TIMEOUT");
+    expect(result.stdout).toContain("  failure not cached: a step timed out\n");
+    expect(repo.cached()).toBe(false);
     expect(repo.logged().filter(groupIsRunning)).toEqual([]);
   });
 });

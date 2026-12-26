@@ -20,20 +20,25 @@ it.effect("a missing cache means nothing passed before", () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect("a cache entry is read back", () =>
+it.effect.each([
+  { key: "abc", passed: true, output: ["  pass  lint"] },
+  { key: "abc", passed: false, output: ["[lint] error", "  FAIL  lint"] },
+])("a cache entry is read back (passed: $passed)", (entry) =>
   Effect.gen(function* () {
-    const entry = { key: "abc", summary: ["pass  lint"] };
-
     expect(yield* readCache(cacheFile(JSON.stringify(entry)))).toEqual(entry);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect.each(["{not json", JSON.stringify({ key: 1 }), "[]"])(
-  "cache content that is not an entry (%s) is ignored so the next pass rewrites it",
-  (content) =>
-    Effect.gen(function* () {
-      expect(yield* readCache(cacheFile(content))).toBeUndefined();
-    }).pipe(Effect.provide(NodeServices.layer)),
+it.effect.each([
+  "{not json",
+  JSON.stringify({ key: 1 }),
+  "[]",
+  JSON.stringify({ key: "abc", summary: ["  pass  lint"] }),
+  JSON.stringify({ key: "abc", passed: false, output: [1] }),
+])("cache content that is not an entry (%s) is ignored so the next pass rewrites it", (content) =>
+  Effect.gen(function* () {
+    expect(yield* readCache(cacheFile(content))).toBeUndefined();
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("a cache that exists but cannot be read is reported instead of treated as missing", () =>

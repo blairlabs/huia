@@ -1,6 +1,5 @@
 import type * as SentryClient from "@/lib/sentry-client";
 import { isUnexpectedError } from "@/lib/errors";
-import { whenIdle } from "@/lib/when-idle";
 
 let sentry: Promise<SentryClientModule | null> | undefined;
 
@@ -50,7 +49,8 @@ function loadErrorTracking(): void {
 
 /** Schedules client-side Sentry initialisation during browser idle time (with a 5-second timeout), or on the next macrotask when `requestIdleCallback` is unavailable. */
 export function startErrorTrackingWhenIdle(): void {
-  whenIdle(loadErrorTracking, 5000);
+  if ("requestIdleCallback" in window) requestIdleCallback(loadErrorTracking, { timeout: 5000 });
+  else setTimeout(loadErrorTracking);
 }
 
 /** Reports `cause` to Sentry when it is an unexpected error, ignoring expected user-facing Convex errors, `notFound`, and `redirect` errors. */

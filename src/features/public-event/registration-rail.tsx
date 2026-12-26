@@ -20,7 +20,6 @@ import { preloadRegistrationForm } from "@/features/public-event/registration-fo
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { casesHandled } from "@/shared/defects";
-import { whenIdle } from "@/lib/when-idle";
 
 function spotsLeftLabel(spots: number): string {
   return spots === 1 ? "1 spot left" : `${spots} spots left`;
@@ -52,8 +51,8 @@ function SpotsMeter({ event }: { event: PublicEvent["event"] }) {
 }
 
 /**
- * Large Register button. While it is shown, the Registration form downloads when the browser is
- * idle, or sooner on hover or focus, so pressing it shows the form at once.
+ * Large Register button. Once it has hydrated, the Registration form starts downloading, so it
+ * downloads after the page's own code rather than competing with it.
  */
 export function RegisterButton({
   ref,
@@ -64,7 +63,7 @@ export function RegisterButton({
   className?: string;
   onClick: MouseEventHandler<HTMLButtonElement>;
 }) {
-  useEffect(() => whenIdle(preloadRegistrationForm, 2000), []);
+  useEffect(preloadRegistrationForm, []);
 
   return (
     <Button

@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import * as Match from "effect/Match";
 import * as Result from "effect/Result";
 import { vOnEmailEventArgs } from "@convex-dev/resend";
@@ -183,13 +184,20 @@ export async function countCampaignAudience(
   return Math.max(0, registrationTotal - suppressedRegistrations);
 }
 
-async function countHandedOffDelivery(ctx: MutationCtx, campaignId: Id<"emailCampaigns">) {
+/** Adds `handedOff` to the Campaign's `dispatchedCount` in one write, so watching queries re-run once per hand-off transaction rather than once per email. */
+async function countHandedOffDeliveries(
+  ctx: MutationCtx,
+  campaignId: Id<"emailCampaigns">,
+  handedOff: number,
+) {
+  if (handedOff === 0) return;
+
   const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
   if (campaign?.dispatchedCount === undefined) return;
 
   await ctx.db.patch("emailCampaigns", campaignId, {
-    dispatchedCount: campaign.dispatchedCount + 1,
+    dispatchedCount: campaign.dispatchedCount + handedOff,
   });
 }
 
@@ -508,90 +516,133 @@ export const batchSendData = internalQuery({
   },
 });
 
-/** Hand off a rendered Campaign email for one pending delivery, marking it `suppressed` or `failed` (if the Registration was removed), or returning `stale` without a write if the email changed. */
-export const enqueueDelivery = internalMutation({
-  args: {
-    deliveryId: v.id("emailDeliveries"),
-    toAddress: v.string(),
-    subject: v.string(),
-    html: v.string(),
-    replyTo: v.union(v.string(), v.null()),
-  },
-  handler: async (ctx, args) => {
-    const delivery = await ctx.db.get("emailDeliveries", args.deliveryId);
+/** A Campaign email rendered for one pending delivery, ready to hand off. */
+const renderedCampaignEmail = v.object({
+  deliveryId: v.id("emailDeliveries"),
+  toAddress: v.string(),
+  subject: v.string(),
+  html: v.string(),
+  replyTo: v.union(v.string(), v.null()),
+});
 
-    if (!delivery) return { kind: "done" as const };
+type RenderedCampaignEmail = Infer<typeof renderedCampaignEmail>;
 
-    const queuedStatus = nextDeliveryStatus(delivery.status, "queued");
+/** What handing off one rendered email did: `handed-off` counts toward the Campaign, `stale` means the address changed and the email must be rendered again. */
+type HandOffOutcome = "handed-off" | "settled" | "stale";
 
-    if (queuedStatus === null) return { kind: "done" as const };
+/** Hands off a rendered Campaign email for one pending delivery, marking it `suppressed` or `failed` (if the Registration was removed or the send was refused), or returning `stale` without a write if the email changed. */
+async function handOffCampaignEmail(
+  ctx: MutationCtx,
+  args: RenderedCampaignEmail,
+): Promise<HandOffOutcome> {
+  const delivery = await ctx.db.get("emailDeliveries", args.deliveryId);
 
-    const registration = await ctx.db.get("registrations", delivery.registrationId);
+  if (!delivery) return "settled";
 
-    if (!registration) {
-      await applyDeliveryUpdate(ctx, delivery, {
-        event: "failed",
-        error: "Participant no longer registered",
-      });
+  const queuedStatus = nextDeliveryStatus(delivery.status, "queued");
 
-      return { kind: "done" as const };
-    }
+  if (queuedStatus === null) return "settled";
 
-    if (registration.attendeeEmail !== args.toAddress) return { kind: "stale" as const };
+  const registration = await ctx.db.get("registrations", delivery.registrationId);
 
-    const sent = await sendEmail(ctx, {
-      to: args.toAddress,
-      replyTo: args.replyTo,
-      subject: args.subject,
-      html: args.html,
-      seed: { purpose: "campaign-delivery", deliveryId: delivery._id },
+  if (!registration) {
+    await applyDeliveryUpdate(ctx, delivery, {
+      event: "failed",
+      error: "Participant no longer registered",
     });
 
-    if (Result.isFailure(sent)) {
-      writeLog(
-        "error",
-        "Campaign email could not be queued. Check the logged reason and the Resend dashboard.",
-        {
-          campaignId: delivery.campaignId,
-          deliveryId: delivery._id,
-          operation: sent.failure.operation,
-          reason: sent.failure.reason,
-        },
-      );
+    return "settled";
+  }
 
-      await applyDeliveryUpdate(ctx, delivery, {
-        event: "failed",
-        error: Match.valueTags(sent.failure, {
-          EmailConfigError: () => "Email delivery is not configured",
-          ResendProviderRejectedError: () => "Send failed",
-        }),
-      });
+  if (registration.attendeeEmail !== args.toAddress) return "stale";
 
-      return { kind: "done" as const };
-    }
+  const sent = await sendEmail(ctx, {
+    to: args.toAddress,
+    replyTo: args.replyTo,
+    subject: args.subject,
+    html: args.html,
+    seed: { purpose: "campaign-delivery", deliveryId: delivery._id },
+  });
 
-    const now = Date.now();
+  if (Result.isFailure(sent)) {
+    writeLog(
+      "error",
+      "Campaign email could not be queued. Check the logged reason and the Resend dashboard.",
+      {
+        campaignId: delivery.campaignId,
+        deliveryId: delivery._id,
+        operation: sent.failure.operation,
+        reason: sent.failure.reason,
+      },
+    );
 
-    if ("suppressed" in sent.success) {
-      await ctx.db.patch("emailDeliveries", delivery._id, {
-        status: "suppressed",
-        toAddress: args.toAddress,
-        error: emailSuppressionMessage(sent.success.suppressed),
-        updatedAt: now,
-      });
+    await applyDeliveryUpdate(ctx, delivery, {
+      event: "failed",
+      error: Match.valueTags(sent.failure, {
+        EmailConfigError: () => "Email delivery is not configured",
+        ResendProviderRejectedError: () => "Send failed",
+      }),
+    });
 
-      return { kind: "done" as const };
-    }
+    return "settled";
+  }
 
+  const now = Date.now();
+
+  if ("suppressed" in sent.success) {
     await ctx.db.patch("emailDeliveries", delivery._id, {
-      status: queuedStatus,
+      status: "suppressed",
       toAddress: args.toAddress,
-      ...sent.success,
+      error: emailSuppressionMessage(sent.success.suppressed),
       updatedAt: now,
     });
-    await countHandedOffDelivery(ctx, delivery.campaignId);
 
-    return { kind: "done" as const };
+    return "settled";
+  }
+
+  await ctx.db.patch("emailDeliveries", delivery._id, {
+    status: queuedStatus,
+    toAddress: args.toAddress,
+    ...sent.success,
+    updatedAt: now,
+  });
+
+  return "handed-off";
+}
+
+/**
+ * Hand off rendered Campaign emails for pending deliveries in one transaction, and add the handed-off ones to the Campaign's `dispatchedCount` with one write.
+ *
+ * A delivery that is no longer pending is skipped, so a retried call sends nothing twice.
+ *
+ * @returns The deliveries whose Participant's address changed since rendering, to render again.
+ */
+export const enqueueDeliveries = internalMutation({
+  args: { campaignId: v.id("emailCampaigns"), emails: v.array(renderedCampaignEmail) },
+  handler: async (ctx, { campaignId, emails }) => {
+    const staleDeliveryIds: Id<"emailDeliveries">[] = [];
+    let handedOff = 0;
+
+    for (const email of emails) {
+      const outcome = await handOffCampaignEmail(ctx, email);
+
+      switch (outcome) {
+        case "handed-off":
+          handedOff += 1;
+          break;
+        case "stale":
+          staleDeliveryIds.push(email.deliveryId);
+          break;
+        case "settled":
+          break;
+        default:
+          casesHandled(outcome);
+      }
+    }
+
+    await countHandedOffDeliveries(ctx, campaignId, handedOff);
+
+    return { staleDeliveryIds };
   },
 });
 

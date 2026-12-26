@@ -19,7 +19,13 @@ import {
 } from "@/convex/test/huiaFixtures.testHelper";
 import { buildVariableMap } from "@/shared/template-variables";
 import { itemAt } from "@/shared/item-at-test-helper";
-import { finishCampaignBatch, handleEmailEvent } from "@/convex/communications/campaignDispatch";
+import { Resend } from "@convex-dev/resend";
+import { register as registerResend } from "@convex-dev/resend/test";
+import {
+  enqueueDeliveries,
+  finishCampaignBatch,
+  handleEmailEvent,
+} from "@/convex/communications/campaignDispatch";
 import {
   conflictingWrites,
   recordDatabaseAccess,
@@ -941,18 +947,18 @@ test("an address suppressed after dispatch is left out of the final recipient co
   });
 });
 
-test("enqueueDelivery records an expected EmailConfigError on the delivery instead of throwing", async () => {
+test("enqueueDeliveries records an expected EmailConfigError on the delivery instead of throwing", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "");
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   const { t, event, user } = await setUpCampaign(1);
 
-  const { deliveryId } = await t.run(async (ctx) => {
+  const { campaignId, deliveryId } = await t.run(async (ctx) => {
     const registration = await ctx.db.query("registrations").first();
 
     if (!registration) throw new Error("Expected a registration");
 
-    const campaignId = await ctx.db.insert("emailCampaigns", {
+    const insertedCampaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
       subject: "Update",
       fields: [],
@@ -964,7 +970,7 @@ test("enqueueDelivery records an expected EmailConfigError on the delivery inste
     });
 
     const id = await ctx.db.insert("emailDeliveries", {
-      campaignId,
+      campaignId: insertedCampaignId,
       eventId: event._id,
       registrationId: registration._id,
       toAddress: registration.attendeeEmail,
@@ -972,18 +978,23 @@ test("enqueueDelivery records an expected EmailConfigError on the delivery inste
       updatedAt: Date.now(),
     });
 
-    return { deliveryId: id };
+    return { campaignId: insertedCampaignId, deliveryId: id };
   });
 
-  const result = await t.mutation(internal.communications.campaignDispatch.enqueueDelivery, {
-    deliveryId,
-    toAddress: "participant0@example.com",
-    subject: "Update",
-    html: "<p>Update</p>",
-    replyTo: null,
+  const result = await t.mutation(internal.communications.campaignDispatch.enqueueDeliveries, {
+    campaignId,
+    emails: [
+      {
+        deliveryId,
+        toAddress: "participant0@example.com",
+        subject: "Update",
+        html: "<p>Update</p>",
+        replyTo: null,
+      },
+    ],
   });
 
-  expect(result).toEqual({ kind: "done" });
+  expect(result).toEqual({ staleDeliveryIds: [] });
   expect(loggedLines(logged)).toContainEqual(
     expect.objectContaining({
       message:
@@ -1002,7 +1013,7 @@ test("enqueueDelivery records an expected EmailConfigError on the delivery inste
   });
 });
 
-test("enqueueDelivery fails the deliveries of deleted registrations and sends one Campaign failure notice", async () => {
+test("enqueueDeliveries fails the deliveries of deleted registrations and sends one Campaign failure notice", async () => {
   const { t, event, campaignId } = await setUpCampaign(2);
 
   await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
@@ -1021,15 +1032,16 @@ test("enqueueDelivery fails the deliveries of deleted registrations and sends on
       await ctx.db.delete("registrations", delivery.registrationId);
   });
 
-  for (const delivery of deliveries) {
-    await t.mutation(internal.communications.campaignDispatch.enqueueDelivery, {
+  await t.mutation(internal.communications.campaignDispatch.enqueueDeliveries, {
+    campaignId,
+    emails: deliveries.map((delivery) => ({
       deliveryId: delivery._id,
       toAddress: delivery.toAddress,
       subject: "Event update",
       html: "<p>Update</p>",
       replyTo: null,
-    });
-  }
+    })),
+  });
 
   const failed = { status: "failed", error: "Participant no longer registered" };
 
@@ -1044,7 +1056,7 @@ test("enqueueDelivery fails the deliveries of deleted registrations and sends on
   expect(notices).toMatchObject([{ args: [{ kind: "campaign.failed" }] }]);
 });
 
-test("sendBatch isolates an enqueueDelivery defect to its recipient, finishes the batch, and rethrows", async () => {
+test("sendBatch isolates an enqueueDeliveries defect to its recipient, finishes the batch, and rethrows", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "re_test");
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -1315,4 +1327,199 @@ test("sendTest with a testId already used for another event sends and spends a s
 
   expect(outbox).toHaveLength(2);
   expect(slots.map((slot) => slot.eventId)).toEqual([fixture.first._id, fixture.second._id]);
+});
+
+function useDevOutbox() {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+}
+
+function renderedEmails(deliveries: Doc<"emailDeliveries">[]) {
+  return deliveries.map((delivery) => ({
+    deliveryId: delivery._id,
+    toAddress: delivery.toAddress,
+    subject: "Event update",
+    html: "<p>Update</p>",
+    replyTo: null,
+  }));
+}
+
+function outboxRecipients(t: TestConvex<typeof schema>) {
+  return t.run(async (ctx) =>
+    (await ctx.db.query("devOutbox").take(1000)).map((email) => email.to),
+  );
+}
+
+test("a batch hands off all its emails in one transaction that writes the campaign once", async () => {
+  useDevOutbox();
+  const { t, campaignId } = await setUpCampaign(100);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const deliveries = await deliveriesFor(t, campaignId);
+
+  const handOff = await t.run(async (ctx) => {
+    const recorded = recordDatabaseAccess(ctx);
+    await runMutationHandler(enqueueDeliveries, recorded.ctx, {
+      campaignId,
+      emails: renderedEmails(deliveries),
+    });
+
+    return recorded.access;
+  });
+
+  expect(handOff.writes.filter((write) => write.table === "emailCampaigns")).toHaveLength(1);
+  expect(await outboxRecipients(t)).toHaveLength(100);
+  expect(await readCampaign(t, campaignId)).toMatchObject({ dispatchedCount: 100 });
+  expect(
+    (await deliveriesFor(t, campaignId)).every((delivery) => delivery.status === "queued"),
+  ).toBe(true);
+});
+
+test("a Resend rejection in the middle of a batch fails only that email and hands off the rest", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { t, campaignId } = await setUpCampaign(3);
+
+  registerResend(t);
+
+  vi.spyOn(Resend.prototype, "sendEmail").mockRejectedValueOnce(
+    new Error("Subject is required when not using a template"),
+  );
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const deliveries = await deliveriesFor(t, campaignId);
+
+  await t.run(
+    async (ctx) => await ctx.db.delete("registrations", itemAt(deliveries, 0).registrationId),
+  );
+
+  const result = await t.mutation(internal.communications.campaignDispatch.enqueueDeliveries, {
+    campaignId,
+    emails: renderedEmails(deliveries),
+  });
+
+  expect(result).toEqual({ staleDeliveryIds: [] });
+  expect(await deliveriesFor(t, campaignId)).toMatchObject([
+    { status: "failed", error: "Participant no longer registered" },
+    { status: "failed", error: "Send failed" },
+    { status: "queued", resendEmailId: expect.any(String) },
+  ]);
+  expect(await readCampaign(t, campaignId)).toMatchObject({ dispatchedCount: 1 });
+});
+
+test("handing off a batch again sends no email twice and counts none twice", async () => {
+  useDevOutbox();
+  const { t, campaignId } = await setUpCampaign(3);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const emails = renderedEmails(await deliveriesFor(t, campaignId));
+
+  await t.mutation(internal.communications.campaignDispatch.enqueueDeliveries, {
+    campaignId,
+    emails,
+  });
+  await t.mutation(internal.communications.campaignDispatch.enqueueDeliveries, {
+    campaignId,
+    emails,
+  });
+
+  expect(await outboxRecipients(t)).toHaveLength(3);
+  expect(await readCampaign(t, campaignId)).toMatchObject({ dispatchedCount: 3 });
+});
+
+test("webhooks for emails already handed off do not conflict with handing off the rest", async () => {
+  useDevOutbox();
+  const { t, campaignId } = await setUpCampaign(4);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const deliveries = await deliveriesFor(t, campaignId);
+  const handedOff = deliveries.slice(0, 2);
+
+  await t.run(async (ctx) => {
+    for (const [index, delivery] of handedOff.entries()) {
+      await ctx.db.patch("emailDeliveries", delivery._id, {
+        status: "queued",
+        resendEmailId: emailId(`email_${index}`),
+        updatedAt: Date.now(),
+      });
+    }
+  });
+
+  const handOff = await t.run(async (ctx) => {
+    const recorded = recordDatabaseAccess(ctx);
+    await runMutationHandler(enqueueDeliveries, recorded.ctx, {
+      campaignId,
+      emails: renderedEmails(deliveries.slice(2)),
+    });
+
+    return recorded.access;
+  });
+
+  const webhooks: DatabaseAccess = { reads: [], writes: [] };
+
+  for (const [index] of handedOff.entries()) {
+    const webhook = await t.run(async (ctx) => {
+      const recorded = recordDatabaseAccess(ctx);
+      await runMutationHandler(handleEmailEvent, recorded.ctx, {
+        id: emailId(`email_${index}`),
+        event: resendEvent("email.delivered"),
+      });
+
+      return recorded.access;
+    });
+
+    webhooks.writes.push(...webhook.writes);
+  }
+
+  expect(webhooks.writes).toHaveLength(2);
+  expect(conflictingWrites(handOff, webhooks)).toEqual([]);
+});
+
+test("recovering a stalled batch mid-send fails that batch once and sends every other participant exactly once", async () => {
+  useDevOutbox();
+  const { t, campaignId } = await setUpCampaign(250);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const firstBatch = new Set((await deliveriesFor(t, campaignId)).map((delivery) => delivery._id));
+
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch("emailCampaigns", campaignId, {
+        updatedAt: Date.now() - STALLED_BATCH_MS - 60_000,
+      }),
+  );
+  captureLogLines();
+  await t.mutation(internal.communications.campaignDispatch.recoverStalledCampaigns, {});
+  await t.mutation(internal.communications.campaignDispatch.reconcileQueuedDeliveries, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  const deliveries = await deliveriesFor(t, campaignId);
+  const recipients = await outboxRecipients(t);
+
+  expect(deliveries).toHaveLength(250);
+  expect(
+    deliveries.every((delivery) =>
+      firstBatch.has(delivery._id)
+        ? delivery.status === "failed" && delivery.error === "Send did not complete"
+        : ["queued", "sent", "delivered"].includes(delivery.status),
+    ),
+  ).toBe(true);
+  expect(recipients).toHaveLength(150);
+  expect(new Set(recipients).size).toBe(150);
+  expect(new Set(recipients)).toEqual(
+    new Set(
+      deliveries
+        .filter((delivery) => !firstBatch.has(delivery._id))
+        .map((delivery) => delivery.toAddress),
+    ),
+  );
+  expect(await readCampaign(t, campaignId)).toMatchObject({
+    status: "sent",
+    dispatchedCount: 150,
+  });
 });

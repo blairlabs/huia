@@ -1,11 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect, Match } from "effect";
-import { handleLiveMcpRequest } from "@/features/mcp/mcp-http-handler";
-import { requireConvexSiteUrl } from "@/lib/auth-server";
 import { env } from "@/lib/env";
 import { runServerRoute } from "@/lib/server-runtime";
 
 async function serveMcp({ request }: { request: Request }) {
+  const [{ handleLiveMcpRequest }, { requireConvexSiteUrl }] = await Promise.all([
+    import("@/features/mcp/mcp-http-handler"),
+    import("@/lib/auth-server"),
+  ]);
+
   return await runServerRoute(
     { request, route: "/mcp" },
     Effect.flatMap(Effect.fromResult(requireConvexSiteUrl()), (convexSiteUrl) =>
@@ -26,7 +29,7 @@ async function serveMcp({ request }: { request: Request }) {
   );
 }
 
-/** Server route handling MCP HTTP requests for connected AI assistants. */
+/** Server route handling MCP HTTP requests for connected AI assistants. It loads the MCP handler on its first request, so that the first page request in a new Worker isolate does not load MCP and Better Auth with the router. */
 export const Route = createFileRoute("/mcp")({
   server: {
     handlers: {

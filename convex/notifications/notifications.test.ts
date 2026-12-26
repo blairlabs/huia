@@ -354,9 +354,8 @@ async function notificationRows(t: TestConvex<typeof schema>, orgId: Id<"organiz
 function eventSummary(overrides: Partial<NotificationEventSummary> = {}): NotificationEventSummary {
   return {
     name: "Test Event",
-    registeredCount: 1,
+    counts: { registeredCount: 1, heldCount: 0 },
     waitlistCount: 0,
-    heldCount: 0,
     capacity: 0,
     status: "open",
     ...overrides,
@@ -364,8 +363,10 @@ function eventSummary(overrides: Partial<NotificationEventSummary> = {}): Notifi
 }
 
 function countedMessageFields(kind: NotificationEventType, registeredCount: number) {
-  return buildNotificationMessage({ kind, event: eventSummary({ registeredCount, capacity: 9 }) })
-    .fields;
+  return buildNotificationMessage({
+    kind,
+    event: eventSummary({ counts: { registeredCount, heldCount: 0 }, capacity: 9 }),
+  }).fields;
 }
 
 test("counts are read for exactly the notifications whose message shows them", () => {
@@ -423,7 +424,6 @@ test("long input stays inside Pushover's message and title limits", () => {
     event: eventSummary({
       name: "E".repeat(4_000),
       location: "L".repeat(4_000),
-      registeredCount: 0,
       waitlistCount: 1,
     }),
   });

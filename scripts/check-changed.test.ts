@@ -304,7 +304,7 @@ describe.concurrent("check:changed", () => {
     expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
   });
 
-  it("a changed module runs only the tests that import or name it, as check-changed.test.ts names shared/json.ts", async () => {
+  it("a changed shared module also runs every script test, since the scripts they start import it", async () => {
     const repo = createRepo('echo "$*" >> "$LOG"');
     repo.write("shared/json.ts", `${readFileSync(path.join(ROOT, "shared/json.ts"), "utf8")}\n`);
 
@@ -312,12 +312,19 @@ describe.concurrent("check:changed", () => {
 
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(result.stdout).toContain("> test (tests related to 1 changed files)  pass");
-    expect(repo.logged()).toContain(
-      "--silent exec vp test related --run --passWithNoTests scripts/check-changed.test.ts shared/json.ts",
+
+    const testRun = itemAt(
+      repo.logged().filter((line) => line.includes(" vp test ")),
+      0,
+    );
+
+    expect(testRun).toMatch(/^--silent exec vp test related --run --passWithNoTests /u);
+    expect(testRun.split(" ")).toEqual(
+      expect.arrayContaining(["shared/json.ts", "scripts/pre-commit.test.ts"]),
     );
   });
 
-  it("a stylesheet-only change runs its sibling test and every test that reads it", async () => {
+  it("a stylesheet-only change runs the tests that import it, its sibling test and every test that reads it", async () => {
     const repo = createRepo('echo "$*" >> "$LOG"', {
       "src/styles.css": ".a {}\n",
       "src/styles.test.ts": "export {};\n",
@@ -329,7 +336,7 @@ describe.concurrent("check:changed", () => {
 
     expect(await repo.run()).toMatchObject({ status: 0, stderr: "" });
     expect(repo.logged()).toContain(
-      "--silent exec vp test related --run --passWithNoTests scripts/check-changed.test.ts src/styles.test.ts src/theme.test.ts",
+      "--silent exec vp test related --run --passWithNoTests scripts/check-changed.test.ts src/styles.css src/styles.test.ts src/theme.test.ts",
     );
   });
 
@@ -350,14 +357,14 @@ describe.concurrent("check:changed", () => {
       expect.arrayContaining([
         "scripts/lib/stepBudget.ts",
         "scripts/lib/stepBudget.test.ts",
-        "scripts/check-changed.test.ts",
+        "scripts/pre-commit.test.ts",
       ]),
     );
   });
 
-  it("a deleted file runs every test", async () => {
-    const repo = createRepo('echo "$*" >> "$LOG"');
-    rmSync(path.join(repo.root, "scripts/bench-qr-decoder.test.ts"));
+  it("a deleted file, even an asset, runs every test", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"', { "public/logo.svg": "<svg/>\n" });
+    rmSync(path.join(repo.root, "public/logo.svg"));
 
     const result = await repo.run();
 

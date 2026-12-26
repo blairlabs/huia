@@ -25,8 +25,8 @@ const FORMATTABLE = /\.[cm]?[jt]sx?$|\.jsonc?$|\.css$|\.md$|\.html$|\.ya?ml$/u;
 const DOCS = /(?:^|\/)(?:docs|\.agents|\.claude\/skills)\/|\.md$/u;
 const TEST_FILE = /\.test\.tsx?$/u;
 
-/** Tests here start the scripts they cover as child processes, so no import connects a changed script to them. */
-const SCRIPT_TESTS = /^(?:scripts|tools)\//u;
+/** Tests under scripts and tools start the scripts they cover as child processes, so no import connects a changed script, or the shared module it imports, to them. */
+const SCRIPT_TESTS = /^(?:scripts|tools|shared)\//u;
 const EXTENSION = /\.[^./]+$/u;
 
 const CONFIG =
@@ -432,9 +432,11 @@ const planTests = Effect.fn("planTests")(function* ({
 
   const code = present.filter((file) => CODE.test(file));
 
+  const withExtension = present.filter((file) => EXTENSION.test(file));
+
   const siblings = yield* Effect.filter(
-    present
-      .filter((file) => EXTENSION.test(file) && !TEST_FILE.test(file))
+    withExtension
+      .filter((file) => !TEST_FILE.test(file))
       .flatMap((file) =>
         [".test.ts", ".test.tsx"].map((suffix) => file.replace(EXTENSION, suffix)),
       ),
@@ -447,7 +449,9 @@ const planTests = Effect.fn("planTests")(function* ({
     ? (yield* gitLines("ls-files", "--", "scripts", "tools")).filter((file) => TEST_FILE.test(file))
     : [];
 
-  const files = [...new Set([...code, ...siblings, ...readers, ...scriptTests])].toSorted();
+  const files = [
+    ...new Set([...withExtension, ...siblings, ...readers, ...scriptTests]),
+  ].toSorted();
 
   if (files.length === 0) return undefined;
 
@@ -674,6 +678,10 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
 
   const deleted = statuses.some((line) => line.startsWith("D\t"));
 
+  const nonDocDeleted = statuses.some(
+    (line) => line.startsWith("D\t") && !DOCS.test(line.slice(2)),
+  );
+
   const addedOrDeleted =
     untracked.length > 0 || deleted || statuses.some((line) => line.startsWith("A\t"));
 
@@ -699,7 +707,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   } else {
     const tests = yield* planTests({
       present,
-      runAll: configChanged || (codeChanged && (deleted || convexFileAddedOrDeleted)),
+      runAll: configChanged || nonDocDeleted || (codeChanged && convexFileAddedOrDeleted),
     });
 
     if (codeChanged || configChanged) {

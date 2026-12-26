@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { randomBytes } from "node:crypto";
 import { Context, Data, Effect, Predicate, Result } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
@@ -12,9 +11,6 @@ export type Params = { [key: string]: Param };
 
 /** Recursive value type permitted inside parsed Stripe request parameters. */
 export type Param = string | number | boolean | null | Param[] | Params;
-
-/** Stripe API version shape (`"v1"` or `"v2"`) used when formatting error payloads. */
-export type ApiMode = "v1" | "v2";
 
 /** Parsed HTTP request passed to Stripe emulator route handlers. */
 export type EmulatorRequest = {
@@ -94,8 +90,8 @@ export const html = (body: string, status = 200): Reply => ({ kind: "html", stat
 /** Builds an HTTP redirect `Reply` targeting `location`. */
 export const redirect = (location: string): Reply => ({ kind: "redirect", location });
 
-/** Generates a Stripe-style identifier formatted as `${prefix}_` followed by up to `length` alphanumeric characters (defaults to `24`). */
-export function randomId(prefix: string, length = 24): string {
+/** Generates a Stripe-style identifier formatted as `${prefix}_` followed by up to `length` alphanumeric characters. */
+export function randomId(prefix: string, length: number): string {
   return `${prefix}_${randomBytes(length).toString("base64url").replaceAll(/[-_]/g, "").slice(0, length)}`;
 }
 
@@ -104,14 +100,11 @@ export const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 type ErrorDetails = { type?: string; code?: string; message: string; param?: string };
 
-/** Builds a Stripe-formatted JSON error `Reply` for `"v1"` or `"v2"` API responses, defaulting `type` to `"invalid_request_error"`. */
+/** Builds a Stripe-formatted JSON error `Reply`, defaulting `type` to `"invalid_request_error"`. */
 export function stripeError(
-  mode: ApiMode,
   status: number,
   { type = "invalid_request_error", code, message, param }: ErrorDetails,
 ): Reply {
-  if (mode === "v2") return json({ error: { type, code: code ?? type, message } }, status);
-
   return json(
     {
       error: {
@@ -127,7 +120,7 @@ export function stripeError(
 
 /** Builds Stripe's `400 invalid_request_error` reply, marking `param` as the invalid parameter when given. */
 export function invalid(message: string, param?: string): Reply {
-  return stripeError("v1", 400, { message, param, code: param ? "parameter_invalid" : undefined });
+  return stripeError(400, { message, param, code: param ? "parameter_invalid" : undefined });
 }
 
 function arrayify(value: Param): Param {
@@ -278,13 +271,6 @@ export function str(params: Params | undefined, ...path: string[]): string | und
   for (const key of path) node = isParams(node) ? node[key] : undefined;
 
   return Predicate.isString(node) ? node : undefined;
-}
-
-/** Coerces a parameter value into an array, returning `[]` for `undefined` or wrapping a single scalar/object in a one-element array. */
-export function list(value: Param | undefined): Param[] {
-  if (value === undefined) return [];
-
-  return Array.isArray(value) ? value : [value];
 }
 
 /** Returns `value` as a `Params` record when it is a plain parameter object, or an empty object otherwise. */

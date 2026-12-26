@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { Effect } from "effect";
 import { invalid, json, nowSeconds, randomId, route, stripeError, str } from "./http.ts";
 import type { EmulatorRequest, Reply } from "./http.ts";
@@ -17,7 +16,7 @@ function createRefund(req: EmulatorRequest): Reply {
   );
 
   if (!session) {
-    return stripeError("v1", 404, {
+    return stripeError(404, {
       code: "resource_missing",
       param: "payment_intent",
       message: `No such payment_intent: '${paymentIntent}'`,
@@ -59,7 +58,7 @@ function retrieveRefund(id: string): Reply {
   const refund = state.refunds[id];
 
   if (!refund) {
-    return stripeError("v1", 404, {
+    return stripeError(404, {
       code: "resource_missing",
       param: "refund",
       message: `No such refund: '${id}'`,

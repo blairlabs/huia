@@ -14,7 +14,7 @@ import {
   stripeError,
   toResponse,
 } from "./http.ts";
-import type { ApiMode, Reply } from "./http.ts";
+import type { Reply } from "./http.ts";
 import { page } from "./pages.ts";
 import { refundRoutes } from "./refunds.ts";
 import { resetRoute } from "./reset.ts";
@@ -40,20 +40,15 @@ const routes = HttpRouter.addAll([
   ...disputeRoutes,
 ]);
 
-function apiMode(path: string): ApiMode | undefined {
-  if (path.startsWith("/v1/")) return "v1";
-
-  if (path.startsWith("/v2/")) return "v2";
-
-  return undefined;
+function isApiPath(path: string): boolean {
+  return path.startsWith("/v1/");
 }
 
 function unauthorizedReply(path: string, authorization: string | undefined): Reply | undefined {
-  const mode = apiMode(path);
+  if (!isApiPath(path) || authorization === `Bearer ${STRIPE_EMULATOR_SECRET_KEY}`)
+    return undefined;
 
-  if (!mode || authorization === `Bearer ${STRIPE_EMULATOR_SECRET_KEY}`) return undefined;
-
-  return stripeError(mode, 401, {
+  return stripeError(401, {
     message:
       "Invalid API Key provided. The Stripe emulator only accepts its dev key. Configure your Stripe client with STRIPE_EMULATOR_SECRET_KEY from scripts/emulators/stripe/config.ts.",
   });
@@ -63,7 +58,7 @@ function unimplementedRoute(method: string, path: string) {
   return Effect.as(
     Console.warn(`unimplemented route: ${method} ${path}`),
     toResponse(
-      stripeError(apiMode(path) ?? "v1", 404, {
+      stripeError(404, {
         message: `Unrecognized request URL (${method}: ${path}). The Stripe emulator does not implement this route; add it under scripts/emulators/stripe/.`,
       }),
     ),
@@ -74,7 +69,7 @@ function serverError(cause: unknown) {
   return Effect.as(
     Console.error(cause),
     toResponse(
-      stripeError("v1", 500, {
+      stripeError(500, {
         type: "api_error",
         message: cause instanceof Error ? cause.message : String(cause),
       }),
@@ -109,7 +104,7 @@ export const serveStripeEmulator = Effect.fn("serveStripeEmulator")(function* (o
       ),
     );
 
-    if (apiMode(path)) yield* Console.log(`${method} ${path} ${response.status}`);
+    if (isApiPath(path)) yield* Console.log(`${method} ${path} ${response.status}`);
 
     return response;
   }).pipe(

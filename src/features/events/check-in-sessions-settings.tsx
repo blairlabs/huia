@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { useMutation } from "convex/react";
+import { convexQuery } from "@convex-dev/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { BadgeCheckIcon, PlusIcon } from "lucide-react";
@@ -21,7 +22,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
-import { checkInCountsQuery } from "@/features/events/event-table-queries";
 import type { EventDoc } from "@/lib/convex-queries";
 import { toast, toastError } from "@/lib/toast";
 import {
@@ -342,12 +342,15 @@ function SessionRow({
 /** Event settings page for Check-in sessions: adding the first extra session enables multi-session Check-in, and the page handles renaming, reordering, deletion, and active-session selection. */
 export function EventCheckInSettings({ event }: { event: EventDoc }) {
   const reorder = useMutation(api.events.checkInSessions.reorder);
-  const { data: counts } = useQuery(checkInCountsQuery(event._id));
+  const multiSession = isMultiSessionEvent(event);
+
+  const { data: counts } = useQuery(
+    convexQuery(api.events.queries.checkInCounts, multiSession ? { eventId: event._id } : "skip"),
+  );
 
   const sessionCount = (sessionId: string) =>
     counts ? (counts.sessionCheckedInCounts[sessionId] ?? 0) : undefined;
 
-  const multiSession = isMultiSessionEvent(event);
   const activeSession = getActiveCheckInSession(event);
   const anyDeleting = event.checkInSessions.some(isCheckInSessionDeleting);
 

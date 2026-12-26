@@ -56,7 +56,7 @@ import {
   participantsCsvFilename,
 } from "@/features/participants/participant-csv";
 import type { CsvRegistration } from "@/features/participants/participant-csv";
-import { checkInCountsQuery, participantsListQuery } from "@/features/events/event-table-queries";
+import { participantsListQuery } from "@/features/events/event-table-queries";
 import { SessionCheckInFilterPopover } from "@/features/participants/session-check-in-filter";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 import {
@@ -437,9 +437,9 @@ function emptyMatchCopy(canNext: boolean, pageNumber: number) {
   };
 }
 
-function participantPageTotal(
+/** The filtered row count when known, subscribing to Check-in counts only for a filter that needs them. */
+function useParticipantPageTotal(
   event: Doc<"events">,
-  checkedInCount: number | undefined,
   checkIn: CheckInFilter | undefined,
   sessionCheckIn: SessionCheckInFilter | undefined,
 ): number | null {
@@ -449,13 +449,22 @@ function participantPageTotal(
     ? activeSessionCheckInRules(event.checkInSessions, sessionCheckIn)
     : [];
 
+  const { data: counts } = useQuery(
+    convexQuery(
+      api.events.queries.checkInCounts,
+      checkIn && sessionRules.length === 0 ? { eventId: event._id } : "skip",
+    ),
+  );
+
   if (sessionRules.length > 0) return null;
 
   if (checkIn === undefined) return registered;
 
-  if (checkedInCount === undefined) return null;
+  if (!counts) return null;
 
-  return checkIn === "checked-in" ? checkedInCount : Math.max(0, registered - checkedInCount);
+  return checkIn === "checked-in"
+    ? counts.checkedInCount
+    : Math.max(0, registered - counts.checkedInCount);
 }
 
 function ParticipantsCheckInFilter({
@@ -658,15 +667,7 @@ export function ParticipantsDataTable({
       },
     });
 
-  const { data: checkInCounts } = useQuery(checkInCountsQuery(eventId));
-
-  const total = participantPageTotal(
-    event,
-    checkInCounts?.checkedInCount,
-    queryState.checkIn,
-    queryState.sessionCheckIn,
-  );
-
+  const total = useParticipantPageTotal(event, queryState.checkIn, queryState.sessionCheckIn);
   const registered = countRegistrations(event);
   const noMatchCopy = emptyMatchCopy(pages.canNext, pages.pageNumber);
 

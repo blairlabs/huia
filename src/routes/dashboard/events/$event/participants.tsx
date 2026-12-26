@@ -4,11 +4,7 @@ import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
-import {
-  FIRST_TABLE_PAGE,
-  checkInCountsQuery,
-  participantsListQuery,
-} from "@/features/events/event-table-queries";
+import { FIRST_TABLE_PAGE, participantsListQuery } from "@/features/events/event-table-queries";
 import { ParticipantsDataTable } from "@/features/participants/participants-table";
 import { participantsSearchSchema } from "@/features/participants/participants-search";
 import type { ParticipantsSearch } from "@/features/participants/participants-search";
@@ -41,7 +37,6 @@ export const Route = createFileRoute("/dashboard/events/$event/participants")({
         await Promise.all([
           query(eventByIdQuery(eventId)),
           query(convexQuery(api.participantFields.listForParticipantTable, { eventId })),
-          query(checkInCountsQuery(eventId)),
           args.deps.initial ? query(participantsListQuery(eventId, FIRST_TABLE_PAGE)) : undefined,
         ]);
       }),

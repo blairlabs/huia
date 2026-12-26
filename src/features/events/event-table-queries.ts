@@ -22,11 +22,6 @@ export const DEFAULT_AUDIT_LOG_FILTERS: FunctionArgs<typeof api.auditLog.listPag
   order: "desc",
 };
 
-/** Builds query options for an Event's unique Check-in count and per-session Check-in counts. */
-export function checkInCountsQuery(eventId: Id<"events">) {
-  return convexQuery(api.events.queries.checkInCounts, { eventId });
-}
-
 /** Builds query options for a paginated Participants list, defaulting to newest Registrations; only the default unfiltered first page is retained for dashboard reuse. */
 export function participantsListQuery(
   eventId: Id<"events">,

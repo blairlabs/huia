@@ -14,7 +14,7 @@ import geistMonoLatinExtendedRegular from "@fontsource/geist-mono/files/geist-mo
 import geistMonoLatinExtendedMedium from "@fontsource/geist-mono/files/geist-mono-latin-ext-500-normal.woff?url";
 import geistMonoLatinExtendedSemibold from "@fontsource/geist-mono/files/geist-mono-latin-ext-600-normal.woff?url";
 import geistMonoLatinExtendedBold from "@fontsource/geist-mono/files/geist-mono-latin-ext-700-normal.woff?url";
-import geistSerifRegular from "@/features/badges/fonts/GeistSerif-Regular.woff2?url";
+import geistSerifRegular from "@/features/badges/fonts/GeistSerif-Regular.woff?url";
 import notoArabicRegular from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff?url";
 import notoArabicMedium from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-500-normal.woff?url";
 import notoArabicSemibold from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-600-normal.woff?url";

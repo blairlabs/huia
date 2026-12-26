@@ -4,9 +4,10 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import path from "node:path";
 import { Console, Data, Effect, FileSystem, Option, Predicate, Result, Stream } from "effect";
 import type { PlatformError } from "effect";
-import { Argument, Command } from "effect/cli";
+import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readCache } from "./lib/checkCache.ts";
+import type { CacheEntry } from "./lib/checkCache.ts";
 import { CliExit, exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { checkConvexGeneratedModules } from "./lib/convexGeneratedModules.ts";
 import { errnoCode, failWithErrno } from "./lib/errno.ts";
@@ -30,7 +31,12 @@ const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/skills\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$|^site\/pnpm-lock\.yaml$/u;
 
 const ANTI_SLOP_TSCONFIG = "tools/oxlint/tsconfig.anti-slop.json";
-const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
+const CACHE_DIR = "node_modules/.cache/check-changed";
+const CACHE = path.join(ROOT, CACHE_DIR, "result.json");
+const LAST_LOG = `${CACHE_DIR}/last.log`;
+
+/** Files pnpm rewrites on install, hashed into the cache key so a run that failed for want of dependencies is not replayed after installing them. */
+const INSTALL_STATE = ["node_modules/.modules.yaml", "site/node_modules/.modules.yaml"] as const;
 const LOCK = path.join(tmpdir(), "huia-check-changed.lock");
 const REPO_FILES_PATHSPEC = ["--", ".", ":(exclude).repos"] as const;
 
@@ -38,7 +44,8 @@ type Step = { name: string; args: ReadonlyArray<string> };
 
 type Outcome = "pass" | "FAIL" | "TIMEOUT";
 
-type StepResult = { name: string; outcome: Outcome; time: string };
+/** `output` holds every line the step printed, its result line last. */
+type StepResult = { name: string; outcome: Outcome; time: string; output: ReadonlyArray<string> };
 
 class CheckInputError extends Data.TaggedError("CheckInputError")<{
   readonly operation: "mergeBase" | "git" | "inputKey" | "writeReactDoctorFiles";
@@ -193,7 +200,7 @@ const inputKey = Effect.fn("inputKey")(function* (
     .update(`${base}\0${process.version}\0${reactDoctorScope}\0`)
     .update(diff);
 
-  for (const file of files) {
+  for (const file of [...files, ...INSTALL_STATE]) {
     hash.update(`\0${file}\0`);
 
     const content = yield* readRegularFile(path.join(ROOT, file)).pipe(
@@ -222,18 +229,30 @@ function platformMessage({ reason }: PlatformError.PlatformError): string {
   return reason.cause instanceof Error ? reason.cause.message : reason.message;
 }
 
-/** Record a passing run. A cache that cannot be written is only a warning, because the checks still passed. */
-const writeCache = Effect.fn("writeCache")(
-  function* (key: string, summary: ReadonlyArray<string>) {
-    const fs = yield* FileSystem.FileSystem;
-    const temp = `${CACHE}.${process.pid}`;
+/** Write `content` to `file` through a temporary file, so a reader never sees half of it. */
+const writeFileAtomic = Effect.fnUntraced(function* (file: string, content: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const temp = `${file}.${process.pid}`;
 
-    yield* fs.makeDirectory(path.dirname(CACHE), { recursive: true });
-    yield* fs.writeFileString(temp, JSON.stringify({ key, summary }));
-    yield* fs.rename(temp, CACHE);
+  yield* fs.writeFileString(temp, content);
+  yield* fs.rename(temp, file);
+});
+
+/** Write the full output of a finished run to `LAST_LOG`, and record `entry` as the result to replay, or remove the last one when `entry` is `undefined`. Either failing is only a warning, because the checks still ran. */
+const recordRun = Effect.fn("recordRun")(
+  function* (log: ReadonlyArray<string>, entry: CacheEntry | undefined) {
+    const fs = yield* FileSystem.FileSystem;
+
+    yield* fs.makeDirectory(path.join(ROOT, CACHE_DIR), { recursive: true });
+    yield* writeFileAtomic(path.join(ROOT, LAST_LOG), `${log.join("\n")}\n`);
+
+    if (entry === undefined) yield* fs.remove(CACHE, { force: true });
+    else yield* writeFileAtomic(CACHE, JSON.stringify(entry));
+
+    yield* Console.log(`\nFull output: ${LAST_LOG}`);
   },
   Effect.catchTag("PlatformError", (error) =>
-    Console.warn(`  pass not cached: ${platformMessage(error)}`),
+    Console.warn(`  run not recorded: ${platformMessage(error)}`),
   ),
 );
 
@@ -270,23 +289,32 @@ const runStepProcess = Effect.fnUntraced(function* (step: Step, write: (chunk: s
 
 const runStep = Effect.fn("runStep")(function* (step: Step, timeoutSeconds: number) {
   const started = performance.now();
+  const output: string[] = [];
   let pending = "";
+
+  const print = (line: string) => {
+    output.push(line);
+    console.log(line);
+  };
 
   const write = (chunk: string) => {
     const lines = `${pending}${chunk}`.split("\n");
     pending = lines.pop() ?? "";
 
-    for (const line of lines) console.log(`[${step.name}] ${line}`);
+    for (const line of lines) print(`[${step.name}] ${line}`);
   };
 
   const passed = yield* runStepProcess(step, write).pipe(
     Effect.catchTag("PlatformError", (error) =>
-      Effect.as(Console.log(`[${step.name}] ${platformMessage(error)}`), false),
+      Effect.as(
+        Effect.sync(() => print(`[${step.name}] ${platformMessage(error)}`)),
+        false,
+      ),
     ),
     Effect.timeoutOption(timeoutSeconds * 1000),
   );
 
-  if (pending !== "") yield* Console.log(`[${step.name}] ${pending}`);
+  if (pending !== "") print(`[${step.name}] ${pending}`);
 
   const outcome: Outcome = Option.match(passed, {
     onNone: () => "TIMEOUT",
@@ -297,9 +325,9 @@ const runStep = Effect.fn("runStep")(function* (step: Step, timeoutSeconds: numb
     ? `killed after ${timeoutSeconds}s`
     : `${((performance.now() - started) / 1000).toFixed(1)}s`;
 
-  yield* Console.log(`> ${step.name}  ${outcome}  ${time}`);
+  print(`> ${step.name}  ${outcome}  ${time}`);
 
-  const result: StepResult = { name: step.name, outcome, time };
+  const result: StepResult = { name: step.name, outcome, time, output };
 
   return result;
 });
@@ -335,8 +363,8 @@ const writeReactDoctorFiles = Effect.fn("writeReactDoctorFiles")(function* (
 });
 
 type CheckPlan = {
+  header: string;
   base: string;
-  files: ReadonlyArray<string>;
   key: string;
   steps: ReadonlyArray<Step>;
   skipped: ReadonlyArray<string>;
@@ -344,13 +372,13 @@ type CheckPlan = {
 };
 
 /**
- * Run the planned steps, print their summary and cache a pass. The caller holds the machine lock until this returns.
+ * Run the planned steps, print their summary, save their full output to `LAST_LOG` and cache the result unless a step timed out. The caller holds the machine lock until this returns.
  *
  * @returns Nothing when every step passed, `CliExit` when one did not, or `InvalidEnvNumberError` when `CHECK_CHANGED_CONCURRENCY` is invalid.
  */
 const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
+  header,
   base,
-  files,
   key,
   steps,
   skipped,
@@ -402,29 +430,77 @@ const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
 
   yield* Console.log(`\n${summary.join("\n")}`);
 
-  if (failed) return yield* new CliExit({ exitCode: 1 });
+  const failedOutput = results.flatMap((result) =>
+    result.outcome === "pass" ? [] : [...result.output, ""],
+  );
 
-  const finalKey = yield* resolveReactDoctorScope(base).pipe(
-    Effect.flatMap((scope) => inputKey(base, files, scope)),
+  const log = [header, ...results.flatMap((result) => result.output), "", ...summary];
+  const notCached = yield* uncacheableReason(base, key, results);
+
+  if (notCached !== undefined) {
+    yield* Console.log(`  ${failed ? "failure" : "pass"} not cached: ${notCached}`);
+  }
+
+  yield* recordRun(
+    log,
+    notCached === undefined
+      ? { key, passed: !failed, output: [...failedOutput, ...summary] }
+      : undefined,
+  );
+
+  if (failed) return yield* new CliExit({ exitCode: 1 });
+});
+
+/**
+ * Decide whether a finished run can be replayed: not when a step timed out, which says more about the machine than the inputs, nor when the inputs changed during the run.
+ *
+ * @returns `undefined` when the run can be cached, or the reason it cannot.
+ */
+const uncacheableReason = Effect.fnUntraced(function* (
+  base: string,
+  key: string,
+  results: ReadonlyArray<StepResult>,
+) {
+  if (results.some((result) => result.outcome === "TIMEOUT")) return "a step timed out";
+
+  const finalKey = yield* Effect.all([listChangedFiles(base), resolveReactDoctorScope(base)]).pipe(
+    Effect.flatMap(([{ files }, scope]) => inputKey(base, files, scope)),
     Effect.result,
   );
 
-  if (Result.isSuccess(finalKey) && finalKey.success === key) {
-    return yield* writeCache(key, summary);
-  }
+  if (Result.isFailure(finalKey)) return finalKey.failure.message;
 
-  const reason = Result.isFailure(finalKey)
-    ? finalKey.failure.message
-    : "files changed during the run";
-
-  yield* Console.log(`  pass not cached: ${reason}`);
+  return finalKey.success === key ? undefined : "files changed during the run";
 });
 
-const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const base = yield* mergeBase(ref);
-  const shortBase = base.slice(0, 12);
+/**
+ * Print the recorded output of the last run, whose inputs match the current ones.
+ *
+ * @returns Nothing when that run passed, or `CliExit` when it failed.
+ */
+const replayRun = Effect.fn("replayRun")(function* ({ passed, output }: CacheEntry) {
+  if (passed) {
+    yield* Console.log("Nothing changed since the last passing run.\n");
+    yield* Console.log(output.join("\n"));
 
+    return yield* Console.log(`\nFull output: ${LAST_LOG}`);
+  }
+
+  yield* Console.log("Nothing changed since the last failing run; its failed steps were:\n");
+  yield* Console.log(output.join("\n"));
+  yield* Console.log(
+    `\nFull output: ${LAST_LOG}\ncheck:changed: inputs unchanged since this failure; fix something or pass --force to re-run.`,
+  );
+
+  return yield* new CliExit({ exitCode: 1 });
+});
+
+/**
+ * List the files that differ from `base`, tracked or untracked.
+ *
+ * @returns The untracked files, the `git diff --name-status` lines and every changed file sorted, or `CheckInputError` when git fails.
+ */
+const listChangedFiles = Effect.fn("listChangedFiles")(function* (base: string) {
   const untracked = yield* gitLines(
     "ls-files",
     "--others",
@@ -450,24 +526,31 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
 
   const files = [...new Set([...changed, ...untracked])].toSorted();
 
+  return { untracked, statuses, files };
+});
+
+const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: boolean) {
+  const fs = yield* FileSystem.FileSystem;
+  const base = yield* mergeBase(ref);
+  const shortBase = base.slice(0, 12);
+  const { untracked, statuses, files } = yield* listChangedFiles(base);
+
   if (files.length === 0)
     return yield* Console.log(`check:changed: no changes since ${shortBase}.`);
 
   const reactDoctorScope = yield* resolveReactDoctorScope(base);
 
-  const cache = yield* readCache(CACHE).pipe(
-    Effect.catchTag("CheckCacheError", (error) =>
-      Effect.as(Console.warn(`check:changed: ${error.message}`), undefined),
-    ),
-  );
+  const cache = force
+    ? undefined
+    : yield* readCache(CACHE).pipe(
+        Effect.catchTag("CheckCacheError", (error) =>
+          Effect.as(Console.warn(`check:changed: ${error.message}`), undefined),
+        ),
+      );
 
   const key = yield* inputKey(base, files, reactDoctorScope);
 
-  if (cache?.key === key) {
-    yield* Console.log("Nothing changed since the last passing run.\n");
-
-    return yield* Console.log(cache.summary.join("\n"));
-  }
+  if (cache?.key === key) return yield* replayRun(cache);
 
   const convexFileAddedOrDeleted =
     untracked.some((file) => file.startsWith("convex/")) ||
@@ -479,7 +562,9 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
     positiveNumberFromEnv("CHECK_CHANGED_TIMEOUT", 900),
   );
 
-  yield* Console.log(`check:changed: ${files.length} files since ${shortBase}`);
+  const header = `check:changed: ${files.length} files since ${shortBase}`;
+
+  yield* Console.log(header);
 
   const present = yield* Effect.filter(files, (file) =>
     fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false)),
@@ -600,7 +685,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
     );
   });
 
-  yield* runPlannedSteps({ base, files, key, steps, skipped, timeoutSeconds });
+  yield* runPlannedSteps({ header, base, key, steps, skipped, timeoutSeconds });
 }, Effect.scoped);
 
 const checkChangedCommand = Command.make(
@@ -610,8 +695,15 @@ const checkChangedCommand = Command.make(
       Argument.withDescription("Git ref to compare with, from its merge base with HEAD."),
       Argument.withDefault("origin/main"),
     ),
+    force: Flag.Boolean("force").pipe(
+      Flag.withDescription(
+        "Run every step even when nothing changed since the last run, as after a flaky failure or a change outside the repository.",
+      ),
+      Flag.withDefault(false),
+      Flag.withoutNegation,
+    ),
   },
-  ({ ref }) => checkChanged(ref),
+  ({ ref, force }) => checkChanged(ref, force),
 ).pipe(Command.withDescription("Run the checks that the changes since a ref need."));
 
 const exitWithFailure = ({ message }: { readonly message: string }) =>

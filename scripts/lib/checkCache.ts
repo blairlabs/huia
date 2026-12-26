@@ -1,9 +1,11 @@
-import { Data, Effect, FileSystem, Result } from "effect";
+import { Data, Effect, FileSystem, Predicate, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
 import { failWithErrno } from "./errno.ts";
 
-/** Record of the last passing `check:changed` run: the input key it passed for and its printed summary. */
-export type CacheEntry = { key: string; summary: ReadonlyArray<string> };
+/**
+ * Record of the last finished `check:changed` run: the input key it ran for, whether every step passed, and the lines to replay when the inputs are unchanged (the summary, preceded by the output of each failed step).
+ */
+export type CacheEntry = { key: string; passed: boolean; output: ReadonlyArray<string> };
 
 /** Failure returned when the `check:changed` cache file exists but cannot be read. */
 export class CheckCacheError extends Data.TaggedError("CheckCacheError")<{
@@ -21,15 +23,18 @@ function isCacheEntry(value: unknown): value is CacheEntry {
     value !== null &&
     "key" in value &&
     typeof value.key === "string" &&
-    "summary" in value &&
-    Array.isArray(value.summary)
+    "passed" in value &&
+    typeof value.passed === "boolean" &&
+    "output" in value &&
+    Array.isArray(value.output) &&
+    value.output.every(Predicate.isString)
   );
 }
 
 /**
- * Read the last passing run from the cache file at `cachePath`.
+ * Read the last finished run from the cache file at `cachePath`.
  *
- * @returns The cache entry, `undefined` when the file is missing or its content is not a cache entry (a passing run rewrites it), or `CheckCacheError` when the file exists but cannot be read.
+ * @returns The cache entry, `undefined` when the file is missing or its content is not a cache entry (the next finished run rewrites it), or `CheckCacheError` when the file exists but cannot be read.
  */
 export const readCache = Effect.fn("readCache")(function* (cachePath: string) {
   const fs = yield* FileSystem.FileSystem;

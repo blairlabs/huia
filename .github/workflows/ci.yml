@@ -34,7 +34,6 @@ jobs:
       - run: pnpm lint
       - run: pnpm format --check
       - run: pnpm typecheck:anti-slop
-      - run: pnpm test
       - run: pnpm check:worker
       - run: pnpm fallow
       - run: pnpm check:licenses
@@ -52,6 +51,31 @@ jobs:
             echo "::error::Convex generated code is out of date. Run 'pnpm exec convex codegen' (or 'pnpm dev') and commit the result."
             exit 1
           fi
+
+  # The suite is most of CI's time, so it runs in parallel shards beside the other checks.
+  test:
+    name: test (${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C site install --frozen-lockfile
+      - run: pnpm test --shard=${{ matrix.shard }}/4
 
   security-and-config:
     runs-on: ubuntu-24.04-arm

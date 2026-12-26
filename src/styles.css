@@ -140,7 +140,6 @@
   --hero: oklch(14.5% 0 none);
   --destructive-solid-foreground: var(--color-white);
   --success-solid-foreground: var(--color-white);
-  --cursor-shadow: rgb(0 0 0 / 53.333%);
   --spotlight: --alpha(var(--color-white) / 15%);
 }
 

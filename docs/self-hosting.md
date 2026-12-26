@@ -37,7 +37,7 @@ Follow the numbered steps in order, running every command from the root of the c
 
 Make sure you have:
 
-- Node.js 24 or later and pnpm.
+- Node.js 24.2 or later and pnpm.
 - A Convex team.
 - A Cloudflare account with a `workers.dev` name: open **Workers & Pages** in the Cloudflare dashboard once to choose it. Alchemy's state store is served there, and your site will be too unless you give it a domain.
 - For your own domain, such as `events.example.org`, its zone on that Cloudflare account.

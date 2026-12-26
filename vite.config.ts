@@ -54,8 +54,11 @@ function shuffleSeedReporter(): Reporter {
 
       if (!failed || seed == null) return;
 
+      const shard = vitest?.config.shard;
+      const shardFlag = shard ? ` --shard=${shard.index}/${shard.count}` : "";
+
       vitest?.logger.error(
-        `Tests ran in the random order of seed ${seed}. To repeat it: pnpm test --sequence.seed=${seed}\n`,
+        `Tests ran in the random order of seed ${seed}. To repeat it: pnpm test --sequence.seed=${seed}${shardFlag}\n`,
       );
     },
   };

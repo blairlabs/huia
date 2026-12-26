@@ -2,7 +2,7 @@ import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex
 import { ConvexError } from "convex/values";
 import { Cause, Data, Effect, Redacted, Result } from "effect";
 import { api } from "@/convex/_generated/api";
-import type { PageOverviewData } from "@/features/overview/use-page-overview-data";
+import type { PageOverviewData, PageUser } from "@/features/overview/use-page-overview-data";
 import { quietConvexHttpClient } from "@/lib/server-convex-client";
 import { serverErrorFields, writeServerLog } from "@/lib/server-log";
 import { casesHandled } from "@/shared/defects";
@@ -72,8 +72,6 @@ function logFirstFailure(outcomes: QueryOutcome[]): void {
 /** Names every field of `T`, optional ones included, so that a field added to a query fails the type check here until someone decides whether the page's HTML should carry it. It checks one level: a nested object needs its own. */
 type EveryField<T> = { [K in keyof Required<T>]: T[K] };
 
-type User = NonNullable<PageOverviewData["user"]>;
-
 type Access = NonNullable<PageOverviewData["access"]>;
 
 type Org = NonNullable<PageOverviewData["org"]>;
@@ -90,16 +88,14 @@ type WorkingSet = NonNullable<PageOverviewData["workingSet"]>;
 
 type WorkingSetEvent = WorkingSet["events"][number];
 
-function pageUser(user: User): EveryField<User> {
+function pageUser(user: PageUser): EveryField<PageUser> {
   return {
     _id: user._id,
     _creationTime: user._creationTime,
-    subject: user.subject,
     email: user.email,
     name: user.name,
     nameCustomized: user.nameCustomized,
     profilePictureUrl: user.profilePictureUrl,
-    avatarStorageId: user.avatarStorageId,
     avatarCustomized: user.avatarCustomized,
     updatedAt: user.updatedAt,
   };
@@ -184,7 +180,9 @@ function pageDailyRegistrations({
 /**
  * Runs the overview page's queries for the session a page is being rendered for, so the page can
  * stream their results instead of leaving the browser to connect to Convex and ask for each.
- * Convex checks the token and the person's Access on every query, as it does for the browser.
+ * Convex checks the token and the person's Access on every query, as it does for the browser. The
+ * queries run side by side, so the Organisation, events and registrations are left out unless the
+ * Access query also found a member: someone removed between two queries gets none of them.
  *
  * @returns A promise that never rejects: the results, `undefined` for any that
  * failed, were refused or took over two seconds, which the browser then loads itself; or `undefined`
@@ -238,9 +236,15 @@ export async function loadPageOverviewData(
 
       const { user, access, org, workingSet, dailyRegistrations } = loaded;
 
-      return {
+      const person = {
         user: Result.getOrUndefined(Result.map(user, (doc) => doc && pageUser(doc))),
         access: Result.getOrUndefined(Result.map(access, pageAccess)),
+      };
+
+      if (person.access?.kind !== "member") return person;
+
+      return {
+        ...person,
         org: Result.getOrUndefined(Result.map(org, pageOrg)),
         workingSet: Result.getOrUndefined(Result.map(workingSet, pageWorkingSet)),
         dailyRegistrations: Result.getOrUndefined(

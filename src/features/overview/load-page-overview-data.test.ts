@@ -18,7 +18,16 @@ const WORKING_SET = "events/queries:workingSetForOrg";
 const DAILY = "analytics:dailyRegistrationsForOrg";
 
 const ANSWERS = new Map<string, Value>([
-  [USER, { _id: "user", email: "ana@example.com", name: "Ana Moana" }],
+  [
+    USER,
+    {
+      _id: "user",
+      subject: "auth-user",
+      avatarStorageId: "avatar",
+      email: "ana@example.com",
+      name: "Ana Moana",
+    },
+  ],
   [ACCESS, { kind: "member", role: "admin" }],
   [
     ORG,
@@ -137,6 +146,16 @@ test("a field the page does not name stays out of its data", async () => {
   expect(data).not.toContain("s3cret");
 });
 
+test("the person's auth subject and avatar file id stay out of the page", async () => {
+  stubConvex(({ path }) => answered(ANSWERS.get(path)));
+
+  const { user } = (await load()) ?? {};
+
+  expect(user).toMatchObject({ email: "ana@example.com" });
+  expect(user).not.toHaveProperty("subject");
+  expect(user).not.toHaveProperty("avatarStorageId");
+});
+
 test("a signed-out page asks Convex for nothing", async () => {
   const queries = stubConvex(refused);
 
@@ -170,6 +189,35 @@ test("a person whose Access was removed gets only their own user record, and not
   expect(access).toEqual({ kind: "none" });
   expect(Object.values(rest).filter((result) => result !== undefined)).toEqual([]);
   expect(logged).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["has just lost their Access", () => answered({ kind: "none" })],
+  ["has an Access query that failed", () => new Response("boom", { status: 500 })],
+])(
+  "a person who %s gets only their own record, whatever the other queries found",
+  async (_reason, answerAccess) => {
+    const queries = stubConvex(({ path }) =>
+      path === ACCESS ? answerAccess() : answered(ANSWERS.get(path)),
+    );
+
+    const data = await load();
+
+    expect(queries).toHaveLength(ANSWERS.size);
+    expect(data?.user).toMatchObject({ name: "Ana Moana" });
+    expect(JSON.stringify(data)).not.toMatch(/Wrenfield|Tech Night|count/u);
+  },
+);
+
+test("a person whose Access query takes over two seconds gets only their own record", async () => {
+  vi.useFakeTimers();
+  stubConvex(({ path }) => (path === ACCESS ? new Promise(() => {}) : answered(ANSWERS.get(path))));
+
+  const loading = load();
+  await vi.advanceTimersByTimeAsync(2000);
+
+  expect(Object.keys((await loading) ?? {}).toSorted()).toEqual(["access", "user"]);
+  await expect(loading).resolves.toMatchObject({ user: { name: "Ana Moana" }, access: undefined });
 });
 
 test("a query that fails is left out and logged, and the page keeps the others", async () => {

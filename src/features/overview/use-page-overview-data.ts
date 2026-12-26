@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { convexQuery } from "@convex-dev/react-query";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { currentUserQuery, organizationQuery } from "@/lib/convex-queries";
 import type { OrgDoc } from "@/lib/convex-queries";
+import type { RouterContext } from "@/lib/router-context";
+import { useIsPageSession } from "@/lib/use-page-session";
 import { accessHasPermission } from "@/shared/permissions";
 import { todayInTimeZone } from "@/shared/time-zone";
 
+/** The person's User record without `subject` and `avatarStorageId`, which only Convex functions read. */
+export type PageUser = Omit<
+  NonNullable<FunctionReturnType<typeof api.users.current>>,
+  "subject" | "avatarStorageId"
+>;
+
 /** Results of the overview page's queries, streamed with the page. A missing one is left for the browser to load. */
 export type PageOverviewData = {
-  user?: FunctionReturnType<typeof api.users.current>;
+  user?: PageUser | null;
   access?: FunctionReturnType<typeof api.memberships.current>;
   org?: OrgDoc;
   workingSet?: FunctionReturnType<typeof api.events.queries.workingSetForOrg>;
@@ -34,12 +42,28 @@ type PageQueryResult =
  * that already has a live result or error keeps it, so a late stream never brings back an older
  * value. The events and registrations are left out for a person
  * whose role sends them to another page, and registrations for another day than the browser's today.
+ *
+ * @returns A function that removes the streamed results no live result has replaced yet.
  */
-export function seedPageOverviewData(queryClient: QueryClient, data: PageOverviewData): void {
+function seedPageOverviewData(queryClient: QueryClient, data: PageOverviewData): () => void {
+  const queryCache = queryClient.getQueryCache();
+  const seeded: { query: Query; dataUpdateCount: number }[] = [];
+
   function seed(queryKey: QueryKey, value: PageQueryResult) {
     const status = queryClient.getQueryState(queryKey)?.status ?? "pending";
 
-    if (value !== undefined && status === "pending") queryClient.setQueryData(queryKey, value);
+    if (value === undefined || status !== "pending") return;
+
+    queryClient.setQueryData(queryKey, value);
+    const query = queryCache.find({ queryKey });
+
+    if (query) seeded.push({ query, dataUpdateCount: query.state.dataUpdateCount });
+  }
+
+  function removeSeeded() {
+    for (const { query, dataUpdateCount } of seeded) {
+      if (query.state.dataUpdateCount === dataUpdateCount) queryCache.remove(query);
+    }
   }
 
   const { user, access, org, workingSet, dailyRegistrations } = data;
@@ -48,7 +72,7 @@ export function seedPageOverviewData(queryClient: QueryClient, data: PageOvervie
   seed(convexQuery(api.memberships.current).queryKey, access);
   seed(organizationQuery().queryKey, org);
 
-  if (!accessHasPermission(access, "analytics:read")) return;
+  if (!accessHasPermission(access, "analytics:read")) return removeSeeded;
 
   seed(convexQuery(api.events.queries.workingSetForOrg, {}).queryKey, workingSet);
 
@@ -57,6 +81,8 @@ export function seedPageOverviewData(queryClient: QueryClient, data: PageOvervie
 
     seed(convexQuery(api.analytics.dailyRegistrationsForOrg, { today }).queryKey, days);
   }
+
+  return removeSeeded;
 }
 
 /** Takes the streamed data out of the router context, so that only the first mount of the dashboard can have it. */
@@ -72,36 +98,45 @@ function takeStreamedData(
 /**
  * Puts the overview data streamed with the page into the query cache once it arrives. Only the mount
  * that hydrates the page takes the data, so a later visit, perhaps by another person, never uses it.
+ * When that mount or the page's session ends, data still on its way is dropped, and streamed results
+ * that no live result has replaced leave the cache.
  *
- * @returns Whether the person and their Access have arrived, so the dashboard can show its data
- * before its Convex client has authenticated.
+ * @returns Whether the person and their Access have arrived and the browser is still in their
+ * session, so the dashboard can show its data before its Convex client has authenticated.
  */
-export function usePageOverviewData(
-  streamed: StreamedPageOverviewData,
-  queryClient: QueryClient,
-): boolean {
+export function usePageOverviewData({
+  pageOverviewData,
+  pageConvexToken,
+  queryClient,
+}: Pick<RouterContext, "pageOverviewData" | "pageConvexToken" | "queryClient">): boolean {
+  const isPageSession = useIsPageSession(pageConvexToken);
   const [hasArrived, setHasArrived] = useState(false);
   const taken = useRef<Promise<PageOverviewData | undefined>>(undefined);
 
   useEffect(() => {
-    let isMounted = true;
-    taken.current ??= takeStreamedData(streamed);
+    taken.current ??= takeStreamedData(pageOverviewData);
+
+    if (!isPageSession) return;
+
+    let isCurrent = true;
+    let removeSeeded: (() => void) | undefined;
 
     async function showStreamedData() {
       const data = await taken.current;
 
-      if (!isMounted || !data) return;
+      if (!isCurrent || !data) return;
 
-      seedPageOverviewData(queryClient, data);
+      removeSeeded = seedPageOverviewData(queryClient, data);
       setHasArrived(Boolean(data.user && data.access));
     }
 
     void showStreamedData();
 
     return () => {
-      isMounted = false;
+      isCurrent = false;
+      removeSeeded?.();
     };
-  }, [streamed, queryClient]);
+  }, [pageOverviewData, queryClient, isPageSession]);
 
-  return hasArrived;
+  return isPageSession && hasArrived;
 }

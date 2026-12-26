@@ -252,6 +252,41 @@ describe.concurrent("check:changed", () => {
     expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
   });
 
+  it("a change to code and docs runs only the tests related to its code files", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    mkdirSync(path.join(repo.root, "src"));
+    repo.write("src/example.ts", "export const value = 1;\n");
+    repo.write("docs/guide.md", "# Changed guide\n");
+
+    const result = await repo.run();
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(result.stdout).toContain("> test (related to changed files)  pass");
+    expect(repo.logged().filter((line) => line.includes(" vp test "))).toEqual([
+      "--silent exec vp test related --run --passWithNoTests src/example.ts",
+    ]);
+  });
+
+  it.each([
+    ["a script", "scripts/example.ts", "export const value = 1;\n"],
+    ["a test helper", "src/example-test-helper.ts", "export const value = 1;\n"],
+    ["deployment code", "deploy/example.ts", "export const value = 1;\n"],
+    ["a file tests read from disk", "src/styles.css", "body {}\n"],
+  ])("a change to %s runs every test", async (_, file, content) => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    mkdirSync(path.join(repo.root, path.dirname(file)), { recursive: true });
+    repo.write(file, content);
+    mkdirSync(path.join(repo.root, "src"), { recursive: true });
+    repo.write("src/other.ts", "export const other = 1;\n");
+
+    const result = await repo.run();
+
+    expect(result.stdout).toContain("> test (all files)  pass");
+    expect(repo.logged().filter((line) => line.includes(" vp test "))).toEqual([
+      "--silent exec vp test run",
+    ]);
+  });
+
   it("a ref with no merge base says how to continue", async () => {
     expect(await createRepo("exit 0").run(["nope"])).toEqual({
       status: 1,

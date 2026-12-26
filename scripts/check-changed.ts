@@ -26,6 +26,12 @@ const DOCS = /(?:^|\/)(?:docs|\.agents|\.claude\/skills)\/|\.md$/u;
 const CONFIG =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json|doctor\.config\.jsonc)$/u;
 
+/**
+ * Files outside the module graph `vp test related` walks: test setup, generated Convex code, the schema every Convex test loads, and code that tests reach by spawning a process or reading from disk. A change to one runs every test, as does a change to any file that is neither code nor docs, because a test can read it from disk, as tests read `src/styles.css` and the workflows.
+ */
+const TESTS_ALL =
+  /^(?:convex\/test\/|convex\/_generated\/|convex\/schema\.ts$|scripts\/|deploy\/|tools\/)|(?:testHelper|test-helper)[^/]*$/u;
+
 const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/skills\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$|^site\/pnpm-lock\.yaml$/u;
 
@@ -497,6 +503,25 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
   const steps: Step[] = [];
   const skipped: string[] = [];
 
+  const testsAll =
+    configChanged ||
+    convexFileAddedOrDeleted ||
+    files.some((file) => TESTS_ALL.test(file) || !(CODE.test(file) || DOCS.test(file)));
+
+  const testStep: Step = testsAll
+    ? { name: "test (all files)", args: ["vp", "test", "run"] }
+    : {
+        name: "test (related to changed files)",
+        args: [
+          "vp",
+          "test",
+          "related",
+          "--run",
+          "--passWithNoTests",
+          ...present.filter((file) => CODE.test(file)),
+        ],
+      };
+
   if (configChanged) {
     steps.push({
       name: "format (all files; config changed)",
@@ -526,10 +551,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
             "--report-unused-disable-directives-severity=error",
           ],
         },
-        {
-          name: "test (all files; a subset is not faster at this size)",
-          args: ["vp", "test", "run"],
-        },
+        testStep,
         { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
       );
 

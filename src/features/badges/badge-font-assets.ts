@@ -6,6 +6,18 @@ import geistLatinExtendedRegular from "@fontsource/geist/files/geist-latin-ext-4
 import geistLatinExtendedMedium from "@fontsource/geist/files/geist-latin-ext-500-normal.woff?url";
 import geistLatinExtendedSemibold from "@fontsource/geist/files/geist-latin-ext-600-normal.woff?url";
 import geistLatinExtendedBold from "@fontsource/geist/files/geist-latin-ext-700-normal.woff?url";
+import geistVietnameseRegular from "@fontsource/geist/files/geist-vietnamese-400-normal.woff?url";
+import geistVietnameseMedium from "@fontsource/geist/files/geist-vietnamese-500-normal.woff?url";
+import geistVietnameseSemibold from "@fontsource/geist/files/geist-vietnamese-600-normal.woff?url";
+import geistVietnameseBold from "@fontsource/geist/files/geist-vietnamese-700-normal.woff?url";
+import geistCyrillicRegular from "@fontsource/geist/files/geist-cyrillic-400-normal.woff?url";
+import geistCyrillicMedium from "@fontsource/geist/files/geist-cyrillic-500-normal.woff?url";
+import geistCyrillicSemibold from "@fontsource/geist/files/geist-cyrillic-600-normal.woff?url";
+import geistCyrillicBold from "@fontsource/geist/files/geist-cyrillic-700-normal.woff?url";
+import geistCyrillicExtendedRegular from "@fontsource/geist/files/geist-cyrillic-ext-400-normal.woff?url";
+import geistCyrillicExtendedMedium from "@fontsource/geist/files/geist-cyrillic-ext-500-normal.woff?url";
+import geistCyrillicExtendedSemibold from "@fontsource/geist/files/geist-cyrillic-ext-600-normal.woff?url";
+import geistCyrillicExtendedBold from "@fontsource/geist/files/geist-cyrillic-ext-700-normal.woff?url";
 import geistMonoRegular from "@fontsource/geist-mono/files/geist-mono-latin-400-normal.woff?url";
 import geistMonoMedium from "@fontsource/geist-mono/files/geist-mono-latin-500-normal.woff?url";
 import geistMonoSemibold from "@fontsource/geist-mono/files/geist-mono-latin-600-normal.woff?url";
@@ -15,6 +27,22 @@ import geistMonoLatinExtendedMedium from "@fontsource/geist-mono/files/geist-mon
 import geistMonoLatinExtendedSemibold from "@fontsource/geist-mono/files/geist-mono-latin-ext-600-normal.woff?url";
 import geistMonoLatinExtendedBold from "@fontsource/geist-mono/files/geist-mono-latin-ext-700-normal.woff?url";
 import geistSerifRegular from "@/features/badges/fonts/GeistSerif-Regular.woff2?url";
+import notoGreekRegular from "@fontsource/noto-sans/files/noto-sans-greek-400-normal.woff?url";
+import notoGreekMedium from "@fontsource/noto-sans/files/noto-sans-greek-500-normal.woff?url";
+import notoGreekSemibold from "@fontsource/noto-sans/files/noto-sans-greek-600-normal.woff?url";
+import notoGreekBold from "@fontsource/noto-sans/files/noto-sans-greek-700-normal.woff?url";
+import notoGreekExtendedRegular from "@fontsource/noto-sans/files/noto-sans-greek-ext-400-normal.woff?url";
+import notoGreekExtendedMedium from "@fontsource/noto-sans/files/noto-sans-greek-ext-500-normal.woff?url";
+import notoGreekExtendedSemibold from "@fontsource/noto-sans/files/noto-sans-greek-ext-600-normal.woff?url";
+import notoGreekExtendedBold from "@fontsource/noto-sans/files/noto-sans-greek-ext-700-normal.woff?url";
+import notoThaiRegular from "@fontsource/noto-sans-thai/files/noto-sans-thai-thai-400-normal.woff?url";
+import notoThaiMedium from "@fontsource/noto-sans-thai/files/noto-sans-thai-thai-500-normal.woff?url";
+import notoThaiSemibold from "@fontsource/noto-sans-thai/files/noto-sans-thai-thai-600-normal.woff?url";
+import notoThaiBold from "@fontsource/noto-sans-thai/files/noto-sans-thai-thai-700-normal.woff?url";
+import notoHebrewRegular from "@fontsource/noto-sans-hebrew/files/noto-sans-hebrew-hebrew-400-normal.woff?url";
+import notoHebrewMedium from "@fontsource/noto-sans-hebrew/files/noto-sans-hebrew-hebrew-500-normal.woff?url";
+import notoHebrewSemibold from "@fontsource/noto-sans-hebrew/files/noto-sans-hebrew-hebrew-600-normal.woff?url";
+import notoHebrewBold from "@fontsource/noto-sans-hebrew/files/noto-sans-hebrew-hebrew-700-normal.woff?url";
 import notoArabicRegular from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff?url";
 import notoArabicMedium from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-500-normal.woff?url";
 import notoArabicSemibold from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-600-normal.woff?url";
@@ -31,6 +59,7 @@ import notoKrRegular from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-40
 import notoKrMedium from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-500-normal.woff?url";
 import notoKrSemibold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-600-normal.woff?url";
 import notoKrBold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-700-normal.woff?url";
+import notoEmojiRegular from "@fontsource/noto-emoji/files/noto-emoji-emoji-400-normal.woff?url";
 import type { BadgeLineFontWeight } from "@/shared/badge-config";
 
 /**
@@ -48,10 +77,12 @@ export type BadgeFontDefinition = {
 };
 
 /**
- * Fallback badge font family covering non-Latin scripts, with its weight files.
+ * Fallback badge font family with its weight files. `script` matches the text the family is for: it
+ * is downloaded for a PDF only when matching text has a character that no earlier family can draw.
  */
 export type BadgeFallbackFontDefinition = {
   family: string;
+  script: RegExp;
   weights: BadgeFontSources;
 };
 
@@ -59,24 +90,6 @@ export type BadgeFallbackFontDefinition = {
  * Primary font families selectable for badge text lines.
  */
 export const BADGE_FONT_FAMILIES = ["Geist", "Geist Mono", "Geist Serif"] as const;
-
-/**
- * CJK fallback font families appended after the selected primary font.
- */
-export const BADGE_CJK_FONT_FAMILIES = ["Noto Sans SC", "Noto Sans JP", "Noto Sans KR"] as const;
-
-/**
- * Arabic fallback font family appended after the primary and CJK fonts.
- */
-export const BADGE_ARABIC_FONT_FAMILY = "Noto Sans Arabic";
-
-/**
- * Fallback font families in render precedence order after the primary font.
- */
-export const BADGE_FALLBACK_FONT_FAMILIES = [
-  ...BADGE_CJK_FONT_FAMILIES,
-  BADGE_ARABIC_FONT_FAMILY,
-] as const;
 
 /**
  * Returns the registered family name for the Latin Extended subset of a primary badge font family.
@@ -121,43 +134,132 @@ export const BADGE_FONTS: [BadgeFontDefinition, ...BadgeFontDefinition[]] = [
   },
 ];
 
+/** Monochrome emoji fallback font family. */
+export const BADGE_EMOJI_FONT_FAMILY = "Noto Emoji";
+
+const CJK_TEXT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u;
+
 /**
- * CJK fallback font definitions for Chinese, Japanese, and Korean glyphs.
+ * All fallback badge font definitions in render precedence order. The browser preview tries each in
+ * turn, so the small files come before the CJK ones. Noto Emoji is monochrome, and one weight serves all.
  */
-export const BADGE_CJK_FONTS: BadgeFallbackFontDefinition[] = [
+export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
+  {
+    family: "Geist Vietnamese",
+    script: /\p{Script=Latin}/u,
+    weights: {
+      400: geistVietnameseRegular,
+      500: geistVietnameseMedium,
+      600: geistVietnameseSemibold,
+      700: geistVietnameseBold,
+    },
+  },
+  {
+    family: "Geist Cyrillic",
+    script: /\p{Script=Cyrillic}/u,
+    weights: {
+      400: geistCyrillicRegular,
+      500: geistCyrillicMedium,
+      600: geistCyrillicSemibold,
+      700: geistCyrillicBold,
+    },
+  },
+  {
+    family: "Geist Cyrillic Extended",
+    script: /\p{Script=Cyrillic}/u,
+    weights: {
+      400: geistCyrillicExtendedRegular,
+      500: geistCyrillicExtendedMedium,
+      600: geistCyrillicExtendedSemibold,
+      700: geistCyrillicExtendedBold,
+    },
+  },
+  {
+    family: "Noto Sans Greek",
+    script: /\p{Script=Greek}/u,
+    weights: {
+      400: notoGreekRegular,
+      500: notoGreekMedium,
+      600: notoGreekSemibold,
+      700: notoGreekBold,
+    },
+  },
+  {
+    family: "Noto Sans Greek Extended",
+    script: /\p{Script=Greek}/u,
+    weights: {
+      400: notoGreekExtendedRegular,
+      500: notoGreekExtendedMedium,
+      600: notoGreekExtendedSemibold,
+      700: notoGreekExtendedBold,
+    },
+  },
+  {
+    family: "Noto Sans Thai",
+    script: /[\u0E00-\u0E7F]/u,
+    weights: {
+      400: notoThaiRegular,
+      500: notoThaiMedium,
+      600: notoThaiSemibold,
+      700: notoThaiBold,
+    },
+  },
+  {
+    family: "Noto Sans Hebrew",
+    script: /\p{Script=Hebrew}/u,
+    weights: {
+      400: notoHebrewRegular,
+      500: notoHebrewMedium,
+      600: notoHebrewSemibold,
+      700: notoHebrewBold,
+    },
+  },
   {
     family: "Noto Sans SC",
-    weights: { 400: notoScRegular, 500: notoScMedium, 600: notoScSemibold, 700: notoScBold },
+    script: CJK_TEXT,
+    weights: {
+      400: notoScRegular,
+      500: notoScMedium,
+      600: notoScSemibold,
+      700: notoScBold,
+    },
   },
   {
     family: "Noto Sans JP",
-    weights: { 400: notoJpRegular, 500: notoJpMedium, 600: notoJpSemibold, 700: notoJpBold },
+    script: CJK_TEXT,
+    weights: {
+      400: notoJpRegular,
+      500: notoJpMedium,
+      600: notoJpSemibold,
+      700: notoJpBold,
+    },
   },
   {
     family: "Noto Sans KR",
-    weights: { 400: notoKrRegular, 500: notoKrMedium, 600: notoKrSemibold, 700: notoKrBold },
+    script: CJK_TEXT,
+    weights: {
+      400: notoKrRegular,
+      500: notoKrMedium,
+      600: notoKrSemibold,
+      700: notoKrBold,
+    },
   },
-];
-
-/**
- * Arabic fallback font definition.
- */
-export const BADGE_ARABIC_FONT: BadgeFallbackFontDefinition = {
-  family: BADGE_ARABIC_FONT_FAMILY,
-  weights: {
-    400: notoArabicRegular,
-    500: notoArabicMedium,
-    600: notoArabicSemibold,
-    700: notoArabicBold,
+  {
+    family: "Noto Sans Arabic",
+    script: /\p{Script=Arabic}/u,
+    weights: {
+      400: notoArabicRegular,
+      500: notoArabicMedium,
+      600: notoArabicSemibold,
+      700: notoArabicBold,
+    },
   },
-};
-
-/**
- * All fallback badge font definitions in render precedence order.
- */
-export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
-  ...BADGE_CJK_FONTS,
-  BADGE_ARABIC_FONT,
+  {
+    family: BADGE_EMOJI_FONT_FAMILY,
+    script: /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u,
+    weights: { 400: notoEmojiRegular },
+  },
 ];
 
 /**

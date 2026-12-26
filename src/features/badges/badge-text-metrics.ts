@@ -2,9 +2,10 @@ import type { Font } from "fontkit";
 import { Array as Arr, Data, Effect } from "effect";
 import { splitGraphemes } from "@/shared/locale";
 import {
-  BADGE_ARABIC_FONT,
-  BADGE_CJK_FONTS,
+  BADGE_FALLBACK_FONTS,
+  BADGE_EMOJI_FONT_FAMILY,
   BADGE_FONTS,
+  badgeLatinExtendedFontFamily,
   closestBadgeFontWeight,
 } from "@/features/badges/badge-font-assets";
 import type { BadgeLine, BadgeLineFontWeight } from "@/shared/badge-config";
@@ -13,6 +14,12 @@ import { memoizeSuccesses } from "@/features/badges/memoize-successes";
 
 /** Font family, weight, and size in points for a badge text line. */
 export type BadgeTextStyle = Pick<BadgeLine, "fontFamily" | "fontWeight" | "fontSizePt">;
+
+/** The part of a badge text style that picks its font files. */
+export type BadgeFontStyle = Pick<BadgeTextStyle, "fontFamily" | "fontWeight">;
+
+/** Consecutive text drawn in one registered PDF font family. */
+export type BadgeFontRun = { family: string; text: string };
 
 /** Measured text dimensions in points. */
 export type BadgeTextMetrics = {
@@ -27,14 +34,19 @@ export type BadgeTextMetrics = {
  * styles whose stack was not loaded are rejected.
  */
 export type BadgeTextMeasurer = {
-  printableText: (text: string, style: BadgeTextStyle) => string;
+  /** Replaces what no badge font can draw with `[?]`, keeping line breaks. */
+  drawableText: (text: string, style: BadgeFontStyle) => string;
+  /** `drawableText` on one trimmed line. */
+  printableText: (text: string, style: BadgeFontStyle) => string;
+  /** Splits drawable text into runs of one registered font family each; empty text has no runs. */
+  fontRuns: (text: string, style: BadgeFontStyle) => BadgeFontRun[];
   measure: (text: string, style: BadgeTextStyle) => BadgeTextMetrics;
 };
 
 /**
  * Font family and weight plus the texts whose glyph coverage must be loaded.
  */
-export type BadgeTextRequest = Pick<BadgeTextStyle, "fontFamily" | "fontWeight"> & {
+export type BadgeTextRequest = BadgeFontStyle & {
   texts: string[];
 };
 
@@ -81,63 +93,95 @@ export function resolveBadgeFontWeight(
   return closestBadgeFontWeight(resolveBadgeFontFamily(family), weight);
 }
 
-function latinFontSources(family: string, weight: BadgeLineFontWeight): string[] {
+type FontFile = { family: string; src: string };
+
+function latinFontFiles(family: string, weight: BadgeLineFontWeight): FontFile[] {
   const font = badgeFontDefinition(family);
 
-  return [font.weights[weight], font.latinExtendedWeights[weight]].filter(
-    (src): src is string => src !== undefined,
-  );
-}
-
-function cjkFontSources(weight: BadgeLineFontWeight): string[] {
-  return BADGE_CJK_FONTS.map((font) => font.weights[weight]).filter(
-    (src): src is string => src !== undefined,
-  );
+  return [
+    { family: font.family, src: font.weights[weight] },
+    {
+      family: badgeLatinExtendedFontFamily(font.family),
+      src: font.latinExtendedWeights[weight],
+    },
+  ].filter((file): file is FontFile => file.src !== undefined);
 }
 
 function stackKey(family: string, weight: BadgeLineFontWeight): string {
   return `${resolveBadgeFontFamily(family)}:${resolveBadgeFontWeight(family, weight)}`;
 }
 
-type FontStack = [primary: Font, ...fallbacks: Font[]];
+type StackFont = { family: string; font: Font };
 
-function hasGlyph(fonts: Font[], codePoint: number): boolean {
-  return fonts.some((font) => font.hasGlyphForCodePoint(codePoint));
+type FontStack = [primary: StackFont, ...fallbacks: StackFont[]];
+
+function hasGlyph(stack: StackFont[], codePoint: number): boolean {
+  return stack.some(({ font }) => font.hasGlyphForCodePoint(codePoint));
 }
-
-const CJK_TEXT =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u;
-
-const ARABIC_TEXT = /\p{Script=Arabic}/u;
 
 const SOFT_HYPHEN = "\u00AD";
 
-function codePoints(text: string): number[] {
-  const points: number[] = [];
+/** ASCII, so every primary font can draw it; no badge font has U+25A1 or U+FFFD. */
+const MISSING_GLYPH_PLACEHOLDER = "[?]";
 
-  for (const char of text) points.push(char.codePointAt(0) ?? 0);
+/** Every primary font has every printable ASCII character. */
+const ASCII_TEXT = /^[\n\u0020-\u007E]*$/u;
 
-  return points;
-}
+const WHITESPACE = /^\s+$/u;
 
-function isDrawable(fonts: Font[], grapheme: string): boolean {
-  return codePoints(grapheme).every((codePoint) => hasGlyph(fonts, codePoint));
-}
+const LINE_BREAK = /[\n\r\u2028\u2029]/u;
 
-function hasUncoveredText(fonts: Font[], texts: string[], pattern: RegExp): boolean {
-  return texts.some((text) =>
-    splitGraphemes(text.normalize("NFC")).some(
-      (grapheme) => pattern.test(grapheme) && !isDrawable(fonts, grapheme),
-    ),
+const INVISIBLE = /^\p{Default_Ignorable_Code_Point}$/u;
+
+const VARIATION_SELECTOR = /^\p{Variation_Selector}$/u;
+
+function isDrawable(stack: StackFont[], grapheme: string): boolean {
+  return Array.from(grapheme).every(
+    (char) => VARIATION_SELECTOR.test(char) || hasGlyph(stack, char.codePointAt(0) ?? 0),
   );
 }
 
-function printableText(stack: Font[], text: string): string {
-  const drawable = splitGraphemes(text.normalize("NFC").replaceAll(SOFT_HYPHEN, "")).filter(
-    (grapheme) => /^\s+$/u.test(grapheme) || isDrawable(stack, grapheme),
+function hasUncoveredText(stack: StackFont[], texts: string[], pattern: RegExp): boolean {
+  return texts.some(
+    (text) =>
+      pattern.test(text) &&
+      splitGraphemes(text.normalize("NFC")).some(
+        (grapheme) => pattern.test(grapheme) && !isDrawable(stack, grapheme),
+      ),
   );
+}
 
-  return drawable.join("").replaceAll(/\s+/gu, " ").trim();
+function drawableGrapheme(stack: StackFont[], grapheme: string): string {
+  if (LINE_BREAK.test(grapheme)) return "\n";
+
+  if (isDrawable(stack, grapheme)) return grapheme;
+
+  if (WHITESPACE.test(grapheme)) return " ";
+
+  const visible = Array.from(grapheme)
+    .filter((char) => !INVISIBLE.test(char))
+    .join("");
+
+  return isDrawable(stack, visible) ? visible : MISSING_GLYPH_PLACEHOLDER;
+}
+
+/** One placeholder stands for a whole run of missing characters, so a long word doesn't fill its line. */
+function drawableText(stack: StackFont[], text: string): string {
+  if (ASCII_TEXT.test(text)) return text;
+
+  const parts: string[] = [];
+
+  for (const grapheme of splitGraphemes(text.normalize("NFC").replaceAll(SOFT_HYPHEN, ""))) {
+    const part = drawableGrapheme(stack, grapheme);
+
+    if (part !== MISSING_GLYPH_PLACEHOLDER || parts.at(-1) !== part) parts.push(part);
+  }
+
+  return parts.join("");
+}
+
+function printableText(stack: StackFont[], text: string): string {
+  return drawableText(stack, text).replaceAll(/\s+/gu, " ").trim();
 }
 
 const fetchFontBytes = Effect.fnUntraced(function* (
@@ -159,8 +203,8 @@ const fetchFontBytes = Effect.fnUntraced(function* (
 });
 
 /**
- * Creates a badge text measurer loader that caches fonts by URL and adds CJK or
- * Arabic font sources only when the requested texts need their glyphs.
+ * Creates a badge text measurer loader that caches fonts by URL and adds each
+ * fallback font only when the requested texts need its glyphs.
  * @returns A loader that succeeds with the measurer, or fails with `BadgeFontError` when a font cannot be fetched or parsed.
  */
 export function createBadgeFontLoader(
@@ -178,32 +222,32 @@ export function createBadgeFontLoader(
     }),
   );
 
+  const loadStackFont = ({ family, src }: FontFile) =>
+    loadFont(src).pipe(Effect.map((font): StackFont => ({ family, font })));
+
   const loadStack = Effect.fnUntraced(function* (
     request: BadgeTextRequest,
   ): Effect.fn.Return<FontStack, BadgeFontError> {
     const weight = resolveBadgeFontWeight(request.fontFamily, request.fontWeight);
 
-    const latinSources = latinFontSources(request.fontFamily, weight);
+    const latinFiles = latinFontFiles(request.fontFamily, weight);
 
-    if (!Arr.isArrayNonEmpty(latinSources)) {
+    if (!Arr.isArrayNonEmpty(latinFiles)) {
       return shouldNeverHappen(
         `Expected a font file for badge font ${request.fontFamily} ${weight}`,
       );
     }
 
-    const stack: FontStack = yield* Effect.forEach(latinSources, loadFont, {
+    const stack: FontStack = yield* Effect.forEach(latinFiles, loadStackFont, {
       concurrency: "unbounded",
     });
 
-    for (const src of cjkFontSources(weight)) {
-      if (!hasUncoveredText(stack, request.texts, CJK_TEXT)) break;
-      stack.push(yield* loadFont(src));
+    for (const { family, script, weights } of BADGE_FALLBACK_FONTS) {
+      const src = weights[closestBadgeFontWeight(family, weight)];
+
+      if (src && hasUncoveredText(stack, request.texts, script))
+        stack.push(yield* loadStackFont({ family, src }));
     }
-
-    const arabicSrc = BADGE_ARABIC_FONT.weights[weight];
-
-    if (arabicSrc && hasUncoveredText(stack, request.texts, ARABIC_TEXT))
-      stack.push(yield* loadFont(arabicSrc));
 
     return stack;
   });
@@ -230,7 +274,7 @@ export function createBadgeFontLoader(
 
     const stacks = new Map(loaded);
 
-    function stackFor(style: BadgeTextStyle): FontStack {
+    function stackFor(style: BadgeFontStyle): FontStack {
       const stack = stacks.get(stackKey(style.fontFamily, style.fontWeight));
 
       if (!stack) {
@@ -241,36 +285,64 @@ export function createBadgeFontLoader(
     }
 
     return {
+      drawableText: (text, style) => drawableText(stackFor(style), text),
+      fontRuns: (text, style) =>
+        fontRuns(stackFor(style), text).map((run) => ({
+          family: run.stackFont.family,
+          text: run.text,
+        })),
       printableText: (text, style) => printableText(stackFor(style), text),
       measure: (text, style) => measureText(stackFor(style), text, style.fontSizePt),
     };
   });
 }
 
-type FontRun = { font: Font; text: string };
+type FontRun = { stackFont: StackFont; text: string };
 
-function pickFont(stack: FontStack, codePoint: number): Font {
-  return stack.find((font) => font.hasGlyphForCodePoint(codePoint)) ?? stack[0];
+function fontCovering(stack: FontStack, text: string): StackFont | undefined {
+  return stack.find((stackFont) => isDrawable([stackFont], text));
 }
 
+/**
+ * Picks one font per grapheme, so an emoji sequence joins, and splits a grapheme only when no font has
+ * all of it. Whitespace stays in the run before it, except after emoji, whose font has a very wide space.
+ */
 function fontRuns(stack: FontStack, text: string): FontRun[] {
+  if (ASCII_TEXT.test(text)) return text ? [{ stackFont: stack[0], text }] : [];
+
   const runs: FontRun[] = [];
 
-  for (const char of text) {
-    const font = pickFont(stack, char.codePointAt(0) ?? 0);
+  function append(stackFont: StackFont, part: string) {
     const current = runs.at(-1);
 
-    if (current && current.font === font) current.text += char;
-    else runs.push({ font, text: char });
+    if (current && current.stackFont === stackFont) current.text += part;
+    else runs.push({ stackFont, text: part });
+  }
+
+  for (const grapheme of splitGraphemes(text)) {
+    const previous = runs.at(-1)?.stackFont;
+
+    if (WHITESPACE.test(grapheme)) {
+      append(
+        previous && previous.family !== BADGE_EMOJI_FONT_FAMILY ? previous : stack[0],
+        grapheme,
+      );
+      continue;
+    }
+
+    const covering = fontCovering(stack, grapheme);
+
+    if (covering) append(covering, grapheme);
+    else for (const char of grapheme) append(fontCovering(stack, char) ?? stack[0], char);
   }
 
   return runs;
 }
 
 function measureText(stack: FontStack, text: string, sizePt: number): BadgeTextMetrics {
-  const [primary] = stack;
+  const primary = stack[0].font;
   const runs = fontRuns(stack, text);
-  const metricFonts = runs.length > 0 ? runs.map((run) => run.font) : [primary];
+  const metricFonts = runs.length > 0 ? runs.map((run) => run.stackFont.font) : [primary];
   let widthPt = 0;
   let ascentPt = 0;
   let descentPt = 0;
@@ -282,8 +354,9 @@ function measureText(stack: FontStack, text: string, sizePt: number): BadgeTextM
   }
 
   for (const run of runs) {
-    const scale = sizePt / run.font.unitsPerEm;
-    const { positions } = run.font.layout(run.text, undefined, undefined, undefined, "ltr");
+    const { font } = run.stackFont;
+    const scale = sizePt / font.unitsPerEm;
+    const { positions } = font.layout(run.text, undefined, undefined, undefined, "ltr");
     widthPt += positions.reduce((sum, position) => sum + position.xAdvance, 0) * scale;
   }
 

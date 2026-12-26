@@ -282,7 +282,16 @@ importers:
       '@fontsource/geist-mono':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/noto-emoji':
+        specifier: ^5.3.3
+        version: 5.3.3
+      '@fontsource/noto-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/noto-sans-arabic':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/noto-sans-hebrew':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/noto-sans-jp':
@@ -294,6 +303,9 @@ importers:
       '@fontsource/noto-sans-sc':
         specifier: ^5.3.2
         version: 5.3.2
+      '@fontsource/noto-sans-thai':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@modelcontextprotocol/server':
         specifier: 2.6.0
         version: 2.6.0
@@ -1788,8 +1800,14 @@ packages:
   '@fontsource/geist@5.3.1':
     resolution: {integrity: sha512-6qMzazwZ7/0dEGlaMOdLrTa79YpWIEs/OLQ7OOD2K2dSnAguZj08gcVa6/6rviX7Gp+OLMaUYRpA8xnW37A0+w==}
 
+  '@fontsource/noto-emoji@5.3.3':
+    resolution: {integrity: sha512-0wFmVhOtfbVWn3BUVWqpNWioXd7jsiCDlWdwx7lXRggSoG/2OAIKOO2CyratupbUb7l/u3O+9xCW4Ya6wG4Haw==}
+
   '@fontsource/noto-sans-arabic@5.3.1':
     resolution: {integrity: sha512-kQoLozJlnAR0r5FUiY/oeZ1B73CDFvETdtgG4nmmDaZli8R4jWWxoBQbeq2LB/jDmf9k35/NwgnZe4xfwBITcg==}
+
+  '@fontsource/noto-sans-hebrew@5.3.1':
+    resolution: {integrity: sha512-Rd/EtsNcgRZcemhBIuJcKQs8xVjkulaV2YHW+75dS37fA4Q+ASw82++JuM+9WVWjjUqMb3JphGnYosh5V05ryw==}
 
   '@fontsource/noto-sans-jp@5.3.2':
     resolution: {integrity: sha512-u0L7ctzYPVNcNXSgnclPMaf/VTTmT5bE4FucRZFpQKnezCx9Q2HNFBgMGy6U6FfYkxdymu5WWstp3dxicyRsnA==}
@@ -1799,6 +1817,12 @@ packages:
 
   '@fontsource/noto-sans-sc@5.3.2':
     resolution: {integrity: sha512-xtDKISO6CeW/gY7TlhAl6DGonszf4cxSqUyqeEOev+JjnKyJBVvnGq9ldXCyypcO3np86qI48Y8EYSwQ++sj2w==}
+
+  '@fontsource/noto-sans-thai@5.3.1':
+    resolution: {integrity: sha512-M+qikKwXc9QFa788AL0/ML9/4YMM9FZ5+sJw7d0N3IzhV6n4qcau+aLVuHhMb1jKl0Eyv5qDvtWoC5Pv2+iBFg==}
+
+  '@fontsource/noto-sans@5.3.1':
+    resolution: {integrity: sha512-jCGTbYXOPiAZJXQdxQU9DXhjBxLyfd4htSC8rcy0S7KQg0jsHQ7XfCasA4Uoth4ehDe4r+dhSpFb+Jy7ZRoohA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -7241,13 +7265,21 @@ snapshots:
 
   '@fontsource/geist@5.3.1': {}
 
+  '@fontsource/noto-emoji@5.3.3': {}
+
   '@fontsource/noto-sans-arabic@5.3.1': {}
+
+  '@fontsource/noto-sans-hebrew@5.3.1': {}
 
   '@fontsource/noto-sans-jp@5.3.2': {}
 
   '@fontsource/noto-sans-kr@5.3.2': {}
 
   '@fontsource/noto-sans-sc@5.3.2': {}
+
+  '@fontsource/noto-sans-thai@5.3.1': {}
+
+  '@fontsource/noto-sans@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

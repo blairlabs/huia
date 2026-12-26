@@ -1,9 +1,4 @@
-import {
-  BADGE_FALLBACK_FONTS,
-  BADGE_FALLBACK_FONT_FAMILIES,
-  BADGE_FONTS,
-  badgeLatinExtendedFontFamily,
-} from "@/features/badges/badge-font-assets";
+import { BADGE_FALLBACK_FONTS, BADGE_FONTS } from "@/features/badges/badge-font-assets";
 import type { BadgeFontSources } from "@/features/badges/badge-font-assets";
 
 const BADGE_LATIN_EXTENDED_UNICODE_RANGE =
@@ -70,15 +65,7 @@ export const BADGE_FONT_FACE_CSS = [
 export function badgeFontStack(primary: string): string {
   return [
     `"${primary}"`,
-    ...BADGE_FALLBACK_FONT_FAMILIES.map((family) => `"${family}"`),
+    ...BADGE_FALLBACK_FONTS.map(({ family }) => `"${family}"`),
     "sans-serif",
   ].join(", ");
-}
-
-/**
- * Build the PDF font-family fallback list: the primary family, its
- * latin-extended companion, then the badge fallback families.
- */
-export function badgeFontFamiliesPdf(primary: string): string[] {
-  return [primary, badgeLatinExtendedFontFamily(primary), ...BADGE_FALLBACK_FONT_FAMILIES];
 }

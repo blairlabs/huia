@@ -13,10 +13,10 @@ import schema from "@/convex/schema";
 import { loggedLines } from "@/convex/lib/log.testHelper";
 import {
   insertAdmin,
+  insertCampaign,
   insertEvent,
   insertOrganization,
   insertRegistration,
-  richTextDoc,
 } from "@/convex/test/huiaFixtures.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -37,21 +37,12 @@ async function seedQueuedDelivery(t: TestApp, resendEmailId: EmailId) {
     const { user } = await insertAdmin(ctx, organization._id);
     const { registration } = await insertRegistration(ctx, { event });
 
-    const campaignId = await ctx.db.insert("emailCampaigns", {
-      eventId: event._id,
-      subject: "Event update",
-      fields: [],
-      status: "sent",
+    const { _id: campaignId } = await insertCampaign(ctx, {
+      event,
       createdByUserId: user._id,
+      status: "sent",
       recipientCount: 1,
       batchesStarted: 1,
-      updatedAt: Date.now(),
-    });
-
-    await ctx.db.insert("emailCampaignBodies", {
-      campaignId,
-      eventId: event._id,
-      body: richTextDoc("Hello {{ name }}"),
     });
 
     const deliveryId = await ctx.db.insert("emailDeliveries", {

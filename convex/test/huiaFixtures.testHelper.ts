@@ -257,6 +257,44 @@ export async function insertDiscountCode(
   return requireInserted(await ctx.db.get("discountCodes", id), "discount code");
 }
 
+/** Insert a test Campaign for an Event with its body (defaults to sending, with no recipients yet) and return the Campaign. */
+export async function insertCampaign(
+  ctx: MutationCtx,
+  args: {
+    event: Doc<"events">;
+    createdByUserId: Id<"users">;
+    subject?: string;
+    body?: RichTextContent;
+    fields?: Doc<"emailCampaigns">["fields"];
+    status?: Doc<"emailCampaigns">["status"];
+    recipientCount?: number;
+    batchesStarted?: number;
+    scheduledFor?: number;
+    sentAt?: number;
+  },
+): Promise<Doc<"emailCampaigns">> {
+  const id = await ctx.db.insert("emailCampaigns", {
+    eventId: args.event._id,
+    subject: args.subject ?? "Test Campaign",
+    fields: args.fields ?? [],
+    status: args.status ?? "sending",
+    createdByUserId: args.createdByUserId,
+    recipientCount: args.recipientCount ?? 0,
+    batchesStarted: args.batchesStarted ?? 0,
+    scheduledFor: args.scheduledFor,
+    sentAt: args.sentAt,
+    updatedAt: Date.now(),
+  });
+
+  await ctx.db.insert("emailCampaignBodies", {
+    campaignId: id,
+    eventId: args.event._id,
+    body: args.body ?? richTextDoc("Hello"),
+  });
+
+  return requireInserted(await ctx.db.get("emailCampaigns", id), "campaign");
+}
+
 /** Insert a pending Checkout whose expiry timestamps are already in the past, optionally holding a seat or discount reservation. */
 export async function insertExpiredCheckout(
   ctx: MutationCtx,

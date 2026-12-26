@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import {
+  insertCampaign,
   insertEvent,
   insertRegistration,
   richTextDoc,
@@ -330,39 +331,23 @@ describe("MCP read tools", () => {
         updatedAt: Date.now(),
       });
 
-      const campaign1Id = await ctx.db.insert("emailCampaigns", {
-        eventId: openEvent._id,
-        subject: "Welcome to Tech Night",
-        fields: [],
-        status: "sent",
+      const { _id: campaign1Id } = await insertCampaign(ctx, {
+        event: openEvent,
         createdByUserId: admin._id,
+        subject: "Welcome to Tech Night",
+        status: "sent",
         recipientCount: 2,
         batchesStarted: 1,
         sentAt: Date.now(),
-        updatedAt: Date.now(),
-      });
-
-      await ctx.db.insert("emailCampaignBodies", {
-        campaignId: campaign1Id,
-        eventId: openEvent._id,
         body: richTextDoc("See you at 6pm!"),
       });
 
-      const campaign2Id = await ctx.db.insert("emailCampaigns", {
-        eventId: openEvent._id,
-        subject: "Reminder tomorrow",
-        fields: [],
-        status: "scheduled",
+      const { _id: campaign2Id } = await insertCampaign(ctx, {
+        event: openEvent,
         createdByUserId: admin._id,
-        recipientCount: 0,
-        batchesStarted: 0,
+        subject: "Reminder tomorrow",
+        status: "scheduled",
         scheduledFor: Date.now() + 86_400_000,
-        updatedAt: Date.now(),
-      });
-
-      await ctx.db.insert("emailCampaignBodies", {
-        campaignId: campaign2Id,
-        eventId: openEvent._id,
         body: richTextDoc("Bring your badge."),
       });
 

@@ -37,7 +37,7 @@ const checkoutDetail = v.union(
   }),
 );
 
-/** Table definitions for paid Checkout sessions (including Seat holds and refunds) and Payment disputes. */
+/** Table definitions for paid Checkout sessions (including Seat holds and refunds), each Event's revenue total, and Payment disputes. */
 export const checkoutTables = {
   checkoutSessions: defineTable({
     eventId: v.id("events"),
@@ -84,6 +84,16 @@ export const checkoutTables = {
     .index("by_event_and_disputed", ["eventId", "disputed"])
     .index("by_completed_registration", ["detail.registrationId"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
+
+  /**
+   * One row per Event that has taken money: the sum of `amountCents` over its completed Checkouts,
+   * kept in step by the Checkout completion transition so revenue reads one document. A separate
+   * table keeps this write off the `events` document every Event page subscribes to.
+   */
+  eventRevenue: defineTable({
+    eventId: v.id("events"),
+    paidCents: v.number(),
+  }).index("by_event", ["eventId"]),
 
   paymentDisputes: defineTable({
     stripeDisputeId: v.string(),

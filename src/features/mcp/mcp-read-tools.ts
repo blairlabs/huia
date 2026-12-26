@@ -408,8 +408,7 @@ const listDisputedTicketsTool = defineMcpTool({
 const getEventRevenueTool = defineMcpTool({
   name: "get_event_revenue",
   title: "Get event revenue",
-  description:
-    "Get total completed Checkout revenue in cents for an Event, plus whether the read cap was reached.",
+  description: "Get total completed Checkout revenue in cents for an Event.",
   scope: "read",
   permission: "payments:read",
   annotations: READ_TOOL_ANNOTATIONS,
@@ -420,7 +419,6 @@ const getEventRevenueTool = defineMcpTool({
     eventId: z.string(),
     paidCents: z.number(),
     currency: z.string(),
-    capped: z.boolean(),
   }),
   fallbackError: "Could not get event revenue. Try again.",
   ids: { eventId: "events" },
@@ -433,7 +431,6 @@ const getEventRevenueTool = defineMcpTool({
       eventId,
       paidCents: revenue.paidCents,
       currency: CURRENCY_CODE,
-      capped: revenue.capped,
     });
   },
 });

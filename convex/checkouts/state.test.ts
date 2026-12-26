@@ -536,6 +536,7 @@ test("completing moves the Seat hold into the Registration and opens the Ticket 
     updatedAt: NOW,
   });
   expect(reserved.effects).toEqual([
+    { type: "addEventRevenue", eventId: ids.eventId },
     {
       type: "scheduleTicketHandoffClose",
       checkoutId: ids.checkoutId,
@@ -557,6 +558,7 @@ test("completing moves the Seat hold into the Registration and opens the Ticket 
 
   expect(unreserved.effects).toEqual([
     { type: "consumeDiscountUse", discountCodeId: ids.discountCodeId },
+    { type: "addEventRevenue", eventId: ids.eventId },
     {
       type: "scheduleTicketHandoffClose",
       checkoutId: ids.checkoutId,
@@ -585,6 +587,7 @@ test("a payment that lands after expiry completes and consumes the released disc
   expect(completed.fields).toMatchObject({ status: "completed", detail: { kind: "completed" } });
   expect(completed.effects).toEqual([
     { type: "consumeDiscountUse", discountCodeId: ids.discountCodeId },
+    { type: "addEventRevenue", eventId: ids.eventId },
     {
       type: "scheduleTicketHandoffClose",
       checkoutId: ids.checkoutId,

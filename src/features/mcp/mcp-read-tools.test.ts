@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
+import { addEventRevenue } from "@/convex/checkouts/revenue";
 import {
   insertEvent,
   insertRegistration,
@@ -323,6 +324,8 @@ describe("MCP read tools", () => {
         expiresAt: Date.now() + 1_800_000,
         updatedAt: Date.now(),
       });
+
+      await addEventRevenue(ctx, openEvent._id, 2_500 + 2_000);
 
       await ctx.db.insert("paymentDisputes", {
         stripeDisputeId: "dp_test_1",
@@ -760,7 +763,6 @@ describe("MCP read tools", () => {
           eventId: z.string(),
           paidCents: z.number(),
           currency: z.string(),
-          capped: z.boolean(),
         })
         .parse(
           assertStructuredAndJsonText(
@@ -775,7 +777,6 @@ describe("MCP read tools", () => {
         eventId: seeded.openEventId,
         paidCents: 4_500,
         currency: "NZD",
-        capped: false,
       });
 
       const analytics = z

@@ -3,7 +3,10 @@ import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
+import { itemAt } from "@/shared/item-at-test-helper";
+import { SESSION_ATTACH_LEASE_MS } from "@/shared/limits";
 import {
   insertAdmin,
   insertDiscountCode,
@@ -150,7 +153,6 @@ test("revenue sums what completed checkouts paid", async () => {
 
   expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).toEqual({
     paidCents: 3_750,
-    capped: false,
   });
 });
 
@@ -462,4 +464,225 @@ test("the dispute badge follows the most recently updated dispute within a statu
     attendeeEmail: "paid@example.com",
     disputeStatus: "under_review",
   });
+});
+
+async function scannedPaidCents(t: TestConvexApp, eventId: Id<"events">) {
+  return await t.run(async (ctx) => {
+    let paidCents = 0;
+
+    const completed = ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", "completed"));
+
+    for await (const row of completed) paidCents += row.amountCents;
+
+    return paidCents;
+  });
+}
+
+async function expectRevenueMatchesScan(
+  t: TestConvexApp,
+  asAdmin: ReturnType<TestConvexApp["withIdentity"]>,
+  eventId: Id<"events">,
+) {
+  const { paidCents } = await asAdmin.query(api.payments.revenueForEvent, { eventId });
+
+  expect(paidCents).toBe(await scannedPaidCents(t, eventId));
+
+  return paidCents;
+}
+
+test("revenue counts a late payment once and leaves overflow refunds out", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { allowMultipleRegistrationsPerEmail: false });
+  });
+
+  await checkout(t, event.slug, "paid@example.com", { stripeSessionId: "cs_paid" });
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_paid" });
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(2_500);
+
+  const lateId = await requireCheckout(t, event.slug, "late@example.com");
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: lateId,
+    stripeSessionId: "cs_late",
+  });
+  vi.advanceTimersByTime(CHECKOUT_TTL_MS + 1);
+  await t.mutation(internal.checkouts.lifecycle.releaseIfLapsed, { checkoutId: lateId });
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(2_500);
+
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_late" });
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(5_000);
+
+  const overflowId = await requireCheckout(t, event.slug, "twice@example.com");
+  vi.advanceTimersByTime(SESSION_ATTACH_LEASE_MS + 1);
+  await checkout(t, event.slug, "twice@example.com", { stripeSessionId: "cs_twice" });
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(7_500);
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: overflowId,
+    stripeSessionId: "cs_overflow",
+  });
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_overflow" });
+  await t.mutation(internal.checkouts.lifecycle.markRefunded, { checkoutId: overflowId });
+
+  expect(await t.run((ctx) => ctx.db.get("checkoutSessions", overflowId))).toMatchObject({
+    status: "refunded",
+  });
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(7_500);
+});
+
+function seededRandom(seed: number) {
+  let state = seed;
+
+  return (below: number) => {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+
+    return state % below;
+  };
+}
+
+test("revenue matches a scan of completed checkouts after every step of a mixed sequence", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { allowMultipleRegistrationsPerEmail: false });
+  });
+
+  const random = seededRandom(20_261_226);
+  const emails = ["a", "b", "c", "d", "e", "f"].map((name) => `${name}@example.com`);
+  const discountCodes = [undefined, "HALF", "FREE"];
+  const sessions: { checkoutId: Id<"checkoutSessions">; stripeSessionId: string }[] = [];
+  const attached = new Set<string>();
+  const statusesSeen = new Set<string>();
+
+  async function attach(session: (typeof sessions)[number]) {
+    if (attached.has(session.stripeSessionId)) return;
+
+    attached.add(session.stripeSessionId);
+    await t.mutation(internal.checkouts.lifecycle.attachSession, session);
+  }
+
+  for (let step = 0; step < 120; step += 1) {
+    const op = random(5);
+    const known = sessions.length > 0 ? itemAt(sessions, random(sessions.length)) : null;
+
+    if (op === 0 || !known) {
+      const prepared = await prepareVerified(t, {
+        eventSlug: event.slug,
+        attendeeName: "Random Participant",
+        attendeeEmail: itemAt(emails, random(emails.length)),
+        answers: {},
+        discountCode: discountCodes[random(discountCodes.length)],
+        submissionKey: nextSubmissionKey(),
+      }).catch(() => null);
+
+      if (prepared?.kind === "paid") {
+        const session = { checkoutId: prepared.checkoutId, stripeSessionId: `cs_${step}` };
+        sessions.push(session);
+
+        if (random(2) === 0) await attach(session);
+      }
+    } else if (op === 1 || op === 2) {
+      await attach(known);
+      await t.mutation(internal.checkouts.lifecycle.complete, {
+        stripeSessionId: known.stripeSessionId,
+      });
+    } else if (op === 3) {
+      vi.advanceTimersByTime(CHECKOUT_TTL_MS + 1);
+      await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
+    } else {
+      await t.mutation(
+        random(2) === 0
+          ? internal.checkouts.lifecycle.markRefunded
+          : internal.checkouts.lifecycle.markRefundFailed,
+        { checkoutId: known.checkoutId },
+      );
+    }
+
+    await expectRevenueMatchesScan(t, asAdmin, event._id);
+
+    const statuses = await t.run(async (ctx) =>
+      (
+        await ctx.db
+          .query("checkoutSessions")
+          .withIndex("by_event", (q) => q.eq("eventId", event._id))
+          .take(200)
+      ).map((row) => row.status),
+    );
+
+    for (const status of statuses) statusesSeen.add(status);
+  }
+
+  expect(statusesSeen).toEqual(new Set(["pending", "completed", "expired", "refunded"]));
+});
+
+test("the revenue backfill totals completed checkouts, and running it again changes nothing", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+
+  await checkout(t, event.slug, "counted@example.com", { stripeSessionId: "cs_counted" });
+  await t.run(async (ctx) => {
+    const { registration } = await insertRegistration(ctx, { event, email: "old@example.com" });
+    await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: "Old Participant",
+      attendeeEmail: "old@example.com",
+      searchText: "old participant old@example.com",
+      fieldValues: {},
+      amountCents: 1_800,
+      status: "completed",
+      detail: {
+        kind: "completed",
+        registrationId: registration._id,
+        completedAt: Date.now(),
+        ticketHandoffOpen: false,
+      },
+      submissionKey: nextSubmissionKey(),
+      stripeExpiresAt: 0,
+      expiresAt: 0,
+      updatedAt: Date.now(),
+    });
+  });
+
+  const emptyEventId = await t.run(
+    async (ctx) => (await insertEvent(ctx, { orgId: event.orgId, ticketPriceCents: 900 }))._id,
+  );
+
+  expect(
+    (await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).paidCents,
+  ).toBe(2_500);
+
+  for (let run = 0; run < 2; run += 1) {
+    await t.mutation(internal.checkouts.revenue.backfillEventRevenue, {});
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(4_300);
+    expect(await expectRevenueMatchesScan(t, asAdmin, emptyEventId)).toBe(0);
+  }
+});
+
+test("a duplicated event starts with no revenue and a deleted event leaves no revenue row", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+
+  await checkout(t, event.slug, "paid@example.com", { stripeSessionId: "cs_paid" });
+
+  const duplicateId = await asAdmin.mutation(api.events.edit.duplicate, {
+    eventId: event._id,
+    name: "Copy",
+  });
+
+  expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: duplicateId })).toEqual({
+    paidCents: 0,
+  });
+
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
+
+  expect(
+    await t.run(
+      async (ctx) =>
+        await ctx.db
+          .query("eventRevenue")
+          .withIndex("by_event", (q) => q.eq("eventId", event._id))
+          .unique(),
+    ),
+  ).toBeNull();
 });

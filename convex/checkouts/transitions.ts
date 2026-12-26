@@ -7,6 +7,7 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import { releaseSeat } from "@/convex/checkouts/seatHold";
+import { addEventRevenue } from "@/convex/checkouts/revenue";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import type { CommittedTransition } from "@/convex/lib/commitTransition";
 import {
@@ -78,6 +79,10 @@ async function runEffect(
       if ((await reserveDiscountUseById(ctx, effect.discountCodeId)).kind === "exhausted") {
         shouldNeverHappen("Checkout completion consumed an exhausted Discount Code");
       }
+
+      return;
+    case "addEventRevenue":
+      await addEventRevenue(ctx, effect.eventId, checkout.amountCents);
 
       return;
     case "scheduleHoldRelease":

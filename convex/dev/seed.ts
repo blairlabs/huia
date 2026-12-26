@@ -34,6 +34,7 @@ import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { NotificationEventType } from "@/shared/notification-events";
 import schema from "@/convex/schema";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
+import { addEventRevenue } from "@/convex/checkouts/revenue";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -268,6 +269,8 @@ async function insertPaidCheckout(
     expiresAt: now,
     updatedAt: now,
   });
+
+  await addEventRevenue(ctx, event._id, amountCents);
 
   return { checkoutId, amountCents };
 }

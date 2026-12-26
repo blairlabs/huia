@@ -19,6 +19,13 @@ import {
 } from "@/convex/test/huiaFixtures.testHelper";
 import { buildVariableMap } from "@/shared/template-variables";
 import { itemAt } from "@/shared/item-at-test-helper";
+import { finishCampaignBatch, handleEmailEvent } from "@/convex/communications/campaignDispatch";
+import {
+  conflictingWrites,
+  recordDatabaseAccess,
+  runMutationHandler,
+} from "@/convex/test/occ.testHelper";
+import type { DatabaseAccess } from "@/convex/test/occ.testHelper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -201,6 +208,62 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
   const campaign = await t.run(async (ctx) => await ctx.db.get("emailCampaigns", campaignId));
   expect(campaign?.status).toBe("sent");
   expect(campaign?.activeBatch).toBeUndefined();
+});
+
+test("webhooks for a batch's handed-off emails do not conflict with finishing the batch", async () => {
+  const { t, campaignId } = await setUpCampaign(100);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const deliveries = await deliveriesFor(t, campaignId);
+  const handedOff = deliveries.slice(0, 98);
+  const stillPending = deliveries.slice(98);
+
+  await t.run(async (ctx) => {
+    for (const [index, delivery] of handedOff.entries()) {
+      await ctx.db.patch("emailDeliveries", delivery._id, {
+        status: "queued",
+        resendEmailId: emailId(`email_${index}`),
+        updatedAt: Date.now(),
+      });
+    }
+  });
+
+  const finishing = await t.run(async (ctx) => {
+    const recorded = recordDatabaseAccess(ctx);
+    await runMutationHandler(finishCampaignBatch, recorded.ctx, { campaignId, batchNumber: 1 });
+
+    return recorded.access;
+  });
+
+  const webhooks: DatabaseAccess = { reads: [], writes: [] };
+
+  for (const [index] of handedOff.entries()) {
+    const webhook = await t.run(async (ctx) => {
+      const recorded = recordDatabaseAccess(ctx);
+      await runMutationHandler(handleEmailEvent, recorded.ctx, {
+        id: emailId(`email_${index}`),
+        event: resendEvent(index % 2 === 0 ? "email.sent" : "email.delivered"),
+      });
+
+      return recorded.access;
+    });
+
+    webhooks.writes.push(...webhook.writes);
+  }
+
+  expect(webhooks.writes).toHaveLength(98);
+  expect(conflictingWrites(finishing, webhooks)).toEqual([]);
+
+  const settled = await deliveriesFor(t, campaignId);
+  const statusOf = new Map(settled.map((delivery) => [delivery._id, delivery]));
+
+  expect(stillPending.map((delivery) => statusOf.get(delivery._id))).toMatchObject([
+    { status: "failed", error: "Send did not complete" },
+    { status: "failed", error: "Send did not complete" },
+  ]);
+  expect(handedOff.every((delivery) => statusOf.get(delivery._id)?.status !== "failed")).toBe(true);
+  expect((await readCampaign(t, campaignId))?.activeBatch).toBeUndefined();
 });
 
 test("dispatch starts a campaign only once", async () => {

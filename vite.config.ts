@@ -566,6 +566,19 @@ const config = defineConfig({
         },
       },
       {
+        /** Proxies Convex's `db`, query and index range builder to record what a mutation reads and writes, so it handles methods and values it cannot type. */
+        files: ["convex/test/occ.testHelper.ts"],
+        rules: {
+          "anti-slop/no-runtime-typeof": "off",
+          "anti-slop/no-unknown-parameters": "off",
+          "quality/no-reflect-get": "off",
+          "quality/no-reflect-apply": "off",
+          "quality/no-unknown-returns": "off",
+          "quality/no-object-parameters": "off",
+          "typescript/no-unsafe-return": "off",
+        },
+      },
+      {
         /** The one place that wraps `convexTest` from the package. */
         files: ["convex/test/convexTest.testHelper.ts"],
         rules: {

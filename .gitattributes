@@ -1,3 +1,4 @@
 .repos/** linguist-vendored
 .agents/** linguist-vendored
+.claude/skills/** linguist-vendored
 convex/_generated/** linguist-generated

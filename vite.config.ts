@@ -128,6 +128,7 @@ const config = defineConfig({
   fmt: {
     ignorePatterns: [
       ".agents/**",
+      ".claude/skills/**",
       ".repos/**",
       "tools/oxlint/anti-slop/**",
       "pnpm-lock.yaml",
@@ -153,6 +154,7 @@ const config = defineConfig({
       ".vercel",
       "node_modules",
       ".agents/**",
+      ".claude/skills/**",
       ".repos/**",
       "tools/oxlint/anti-slop/**",
     ],
@@ -795,7 +797,7 @@ const config = defineConfig({
     env: {
       STRIPE_EMULATOR_STATE_FILE: path.join(tmpdir(), `huia-stripe-emulator-${process.pid}.json`),
     },
-    exclude: [...configDefaults.exclude, ".agents/skills/**", ".repos/**"],
+    exclude: [...configDefaults.exclude, ".agents/skills/**", ".claude/skills/**", ".repos/**"],
     testTimeout: HANG_TIMEOUT_MS,
     hookTimeout: HANG_TIMEOUT_MS,
     sequence: { shuffle: true },

@@ -4,6 +4,7 @@
     "convex/_generated/**",
     "src/routeTree.gen.ts",
     ".agents/**",
+    ".claude/skills/**",
     ".repos/**",
     "tools/oxlint/anti-slop/**",
     "site/**"

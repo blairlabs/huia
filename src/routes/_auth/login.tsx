@@ -33,6 +33,7 @@ export const Route = createFileRoute("/_auth/login")({
       staleTime: "static",
     });
   },
+  headers: () => ({ "Cache-Control": "private, no-cache" }),
   component: Login,
 });
 

@@ -165,6 +165,9 @@ export function LazyRegistrationForm({
  * Renders the Waitlist form, which is in the server render of the page. The server's form stays on
  * screen until its code has downloaded. A Suspense boundary alone would replace it with the spinner, because the
  * signed-in state above it changes just after the page hydrates.
+ *
+ * The server's form is inert, because the live form that replaces it would lose anything typed, and
+ * submitting it would put the name and email in the URL.
  */
 export function LazyWaitlistForm(props: ComponentProps<typeof LoadedWaitlistForm>) {
   const hydrated = useHydrated();
@@ -181,7 +184,7 @@ export function LazyWaitlistForm(props: ComponentProps<typeof LoadedWaitlistForm
   if (keepServerForm) return <KeepServerHtml />;
 
   return (
-    <div>
+    <div inert={import.meta.env.SSR}>
       <LazyForm loader={waitlistFormLoader} formProps={props} earlierFailures={earlierFailures} />
     </div>
   );

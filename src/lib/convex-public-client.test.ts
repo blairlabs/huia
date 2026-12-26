@@ -1,4 +1,4 @@
-import { expect, it, vi } from "@effect/vitest";
+import { afterAll, expect, it, vi } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { api } from "@/convex/_generated/api";
 
@@ -15,6 +15,11 @@ const {
 } = await import("@/lib/convex-public-client");
 
 const { fetchEventFeed } = await import("@/features/organization/fetch-event-feed");
+
+/** Leaves the env stubbed above to no later test file in this worker. */
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 function sitemapFailure(fetchConvex: typeof globalThis.fetch) {
   return Effect.flatMap(ConvexPublicClient, (convex) =>

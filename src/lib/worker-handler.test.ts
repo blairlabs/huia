@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { afterAll, afterEach, expect, test, vi } from "vite-plus/test";
 import { serverLogLines } from "@/lib/server-log-test-helper";
 
 const APP_URL = "https://huia.example.org";
@@ -12,6 +12,9 @@ vi.stubEnv("VITE_CONVEX_SITE_URL", "https://happy-animal-123.convex.site");
 
 vi.stubEnv("HUIA_AUTH_PROXY_SECRET", "s3cret");
 
+/** Loads the Worker and the env modules it reads under the env above, not the copies an earlier test file in this worker loaded. */
+vi.resetModules();
+
 const { createWorkerHandler } = await import("@/lib/worker-handler");
 const { proxyAuthRequest } = await import("@/lib/auth-server");
 const { answerThrownError } = await import("@/lib/server-failures");
@@ -19,6 +22,12 @@ const { answerThrownError } = await import("@/lib/server-failures");
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+/** Leaves neither this file's env nor the modules loaded under it to the next test file in this worker. */
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
 });
 
 /** Sends one request to a Worker that answers with `serve`, and collects the work it leaves running. */

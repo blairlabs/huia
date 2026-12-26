@@ -14,6 +14,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 - Read data through TanStack Query: `convexQuery` from `@convex-dev/react-query` with `useSuspenseQuery` where the server render needs the data, `useQuery` elsewhere. A loader that server-renders a query uses `context.queryClient.query({ ...convexQuery(...), staleTime: "static" })`. Mutations, actions, `usePaginatedQuery` and imperative `useConvex()` stay on `convex/react`.
 - Disable `no-collect-in-query` only for a child collection that is small by construction, and name the bound in the reason.
 - In tests, read a list item with `itemAt` (`@/shared/item-at-test-helper`), not `?.`, which lets a missing item pass quietly.
+- A test file shares its worker with later files (`isolate: false`). Restore every env stub, global stub, spy and fake timer it sets, a module-level one in `afterAll`. A file that loads a module under stubbed env calls `vi.resetModules()` before the import and after its tests.
 - Document exported symbols with `/** JSDoc */`.
 - Prefer a lint rule option or a scoped `overrides` entry to an inline disable.
 

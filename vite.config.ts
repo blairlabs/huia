@@ -799,6 +799,9 @@ const config = defineConfig({
       STRIPE_EMULATOR_STATE_FILE: path.join(tmpdir(), `huia-stripe-emulator-${process.pid}.json`),
     },
     exclude: [...configDefaults.exclude, ".agents/skills/**", ".claude/skills/**", ".repos/**"],
+    /** Reuses each worker across test files instead of starting one per file, which roughly triples the speed of a full run. A test file must therefore leave no state behind: restore what it stubs, end its timers, and keep module-level state per test. */
+    isolate: false,
+    setupFiles: ["convex/test/convexTestCleanup.testHelper.ts"],
     testTimeout: HANG_TIMEOUT_MS,
     hookTimeout: HANG_TIMEOUT_MS,
     sequence: { shuffle: true },

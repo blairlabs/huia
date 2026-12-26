@@ -6,7 +6,7 @@ import type {
   GenericSchema,
   SchemaDefinition,
 } from "convex/server";
-import { afterEach } from "vite-plus/test";
+import { TestRunner, onTestFinished } from "vite-plus/test";
 
 type TestModules = Parameters<ReturnType<typeof createConvexTest>["registerComponent"]>[2];
 
@@ -20,22 +20,24 @@ type ComponentRunner = {
 
 type DiscardScheduledFunctions = () => Promise<void>;
 
-const discardsForRunningTest = new Set<DiscardScheduledFunctions>();
+/** Apps created outside a test, in a `beforeAll` hook, which every test of their file shares. */
+const appsSharedByFile = new Set<DiscardScheduledFunctions>();
 
-/** Vitest runs the last registered `afterEach` first, so this one follows the test file's own, which may still use the app. */
-afterEach(async () => {
-  const discards = [...discardsForRunningTest];
-  discardsForRunningTest.clear();
+/** Ends the scheduled functions of every app created outside a test. `convexTestCleanup.testHelper.ts` calls it after each test, and with `fileEnded` once the file's tests are done, when the apps are forgotten. */
+export async function discardScheduledFunctionsOfSharedApps(fileEnded: boolean): Promise<void> {
+  const discards = [...appsSharedByFile];
+
+  if (fileEnded) appsSharedByFile.clear();
 
   for (const discard of discards) await discard();
-});
+}
 
 /**
  * Creates a `convex-test` app whose scheduled functions end with the test that created it.
  *
  * `convex-test` runs scheduled functions on timers, so one that a test leaves behind would run during the next test, with that test's environment and log capture. When the test ends, this cancels the functions that have not started, in the app and in its components, and waits for the ones that have. To see a scheduled function's effects, wait for it with `finishAllScheduledFunctions`.
  *
- * Create one app per test: an app shared between tests is only cleaned up after the first.
+ * Create one app per test, in the test or a `beforeEach` hook. Its cleanup runs after the test's `afterEach` hooks, which may still use the app. An app created in a `beforeAll` hook is shared by the file's tests: it is cleaned up after each of them and forgotten when the file ends, so none of its functions runs in the next file of a reused worker.
  */
 export function convexTest<Schema extends GenericSchema>(
   schema: SchemaDefinition<Schema, boolean>,
@@ -81,7 +83,8 @@ export function convexTest<Schema extends GenericSchema>(
     }
   }
 
-  discardsForRunningTest.add(discardScheduledFunctions);
+  if (TestRunner.getCurrentTest() === undefined) appsSharedByFile.add(discardScheduledFunctions);
+  else onTestFinished(discardScheduledFunctions);
 
   return {
     ...app,

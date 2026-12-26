@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const ATTEMPT_KEY = "00000000-0000-4000-8000-000000000000";
 const STORAGE_KEY = "huia:checkout-attempt:event-a";
@@ -37,6 +37,11 @@ async function loadCheckoutAttempt() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+/** Leaves no copy of the module bound to a stubbed window for the next test file in this worker. */
+afterAll(() => {
+  vi.resetModules();
 });
 
 describe("checkout attempt storage", () => {

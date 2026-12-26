@@ -723,6 +723,61 @@ test("editing a Waitlist entry's email queues only that entry, not older idle on
   ]);
 });
 
+test("a rescheduled queueNotificationBatch moves past entries whose emails failed", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  const { event, entryIds } = await seedOpenWaitlist(
+    t,
+    Array.from(
+      { length: NOTIFICATION_BATCH_LIMIT + 2 },
+      (_, index) => `entry-${index}@example.com`,
+    ),
+  );
+
+  const batch = { eventId: event._id, reason: "registration-opened" as const };
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, batch);
+
+  const firstBatch = z
+    .array(z.object({ notificationQueuedAt: z.number() }))
+    .length(NOTIFICATION_BATCH_LIMIT)
+    .parse(await scheduledArgs(t, "sendWaitlistOpen"));
+
+  for (const [index, { notificationQueuedAt }] of firstBatch.entries()) {
+    await t.mutation(internal.waitlist.markNotificationFailed, {
+      entryId: itemAt(entryIds, index),
+      notificationQueuedAt,
+      failure: { reason: "email-not-configured" },
+    });
+  }
+
+  const rescheduled = itemAt(await scheduledArgs(t, "queueNotificationBatch"), 0);
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    ...batch,
+    ...z.object({ cursor: z.string().optional() }).parse(rescheduled),
+  });
+
+  const statuses = await t.run(
+    async (ctx) =>
+      await Promise.all(
+        entryIds.map(async (entryId) => {
+          const entry = await ctx.db.get("waitlistEntries", entryId);
+
+          return entry && deriveWaitlistNotificationState(entry).kind;
+        }),
+      ),
+  );
+
+  expect(statuses).toEqual([
+    ...Array.from({ length: NOTIFICATION_BATCH_LIMIT }, () => "failed"),
+    "queued",
+    "queued",
+  ]);
+  expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([rescheduled]);
+});
+
 test("no Waitlist entry is emailed twice when an import and the batch both run", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);

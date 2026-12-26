@@ -749,26 +749,28 @@ export const removeMany = bulkMemberMutation({
   },
 });
 
-/** Queue a bounded batch of pending Waitlist Entries for opening emails when the Event is Open and not Full, rescheduling until drained. */
+/** Queue a bounded batch of pending Waitlist Entries for opening emails when the Event is Open and not Full, rescheduling from `cursor` so one sweep visits each entry at most once. An entry whose email fails is pending again, but waits for the next sweep. */
 export const queueNotificationBatch = internalMutation({
-  args: { eventId: v.id("events"), reason: waitlistEmailReason },
-  handler: async (ctx, { eventId, reason }) => {
+  args: {
+    eventId: v.id("events"),
+    reason: waitlistEmailReason,
+    cursor: v.optional(v.string()),
+  },
+  handler: async (ctx, { eventId, reason, cursor }) => {
     const event = await ctx.db.get("events", eventId);
 
     if (!event || !canEmailWaitlist(event)) return;
 
     const now = Date.now();
 
-    const entries = await ctx.db
+    const pending = await ctx.db
       .query("waitlistEntries")
       .withIndex("by_event_and_pending_notification", (q) =>
         q.eq("eventId", eventId).eq("notificationQueuedAt", undefined).eq("notifiedAt", undefined),
       )
-      .take(NOTIFICATION_BATCH_LIMIT);
+      .paginate({ numItems: NOTIFICATION_BATCH_LIMIT, cursor: cursor ?? null });
 
-    let queued = 0;
-
-    for (const entry of entries) {
+    for (const entry of pending.page) {
       const transition = await applyWaitlistNotificationEvent(ctx, entry, {
         type: "notification-queued",
         at: now,
@@ -781,13 +783,13 @@ export const queueNotificationBatch = internalMutation({
         reason,
         notificationQueuedAt: now,
       });
-      queued += 1;
     }
 
-    if (entries.length === NOTIFICATION_BATCH_LIMIT && queued > 0) {
+    if (!pending.isDone) {
       await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
         eventId,
         reason,
+        cursor: pending.continueCursor,
       });
     }
   },

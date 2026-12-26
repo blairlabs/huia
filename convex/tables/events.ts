@@ -162,6 +162,8 @@ export const eventTables = {
     fieldValues,
     capacityReleasedAt: v.optional(v.number()),
     createdDay: v.number(),
+    /** The `registrationDays` shard this Registration counts in; absent when it was counted before the rollup was sharded. */
+    createdDayShard: v.optional(v.number()),
     updatedAt: v.number(),
   })
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists registrations by creation time; by_event_and_email filters by email.
@@ -173,8 +175,10 @@ export const eventTables = {
   registrationDays: defineTable({
     orgId: v.id("organizations"),
     day: v.number(),
+    /** Set on every row written since the rollup was sharded (see `pickRegistrationDayShard`); readers sum a day's rows whatever their shard. */
+    shard: v.optional(v.number()),
     count: v.number(),
-  }).index("by_org_and_day", ["orgId", "day"]),
+  }).index("by_org_and_day_and_shard", ["orgId", "day", "shard"]),
 
   discountCodes: defineTable({
     eventId: v.id("events"),

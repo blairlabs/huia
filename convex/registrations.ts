@@ -995,7 +995,7 @@ export const remove = memberMutation({
       sessionCheckIns.set(sessionId, (sessionCheckIns.get(sessionId) ?? 0) + 1);
     }
 
-    await countRegistrationDays(ctx, event.orgId, [reg.createdDay], -1);
+    await countRegistrationDays(ctx, event.orgId, [reg], -1);
 
     const counts = eventCountsAfterDeletes(event, {
       registrations: reg.capacityReleasedAt === undefined ? 1 : 0,
@@ -1065,12 +1065,7 @@ export const removeMany = bulkMemberMutation({
       }
     }
 
-    await countRegistrationDays(
-      ctx,
-      event.orgId,
-      registrations.map((reg) => reg.createdDay),
-      -1,
-    );
+    await countRegistrationDays(ctx, event.orgId, registrations, -1);
 
     const counts = eventCountsAfterDeletes(event, {
       registrations: registrations.filter((reg) => reg.capacityReleasedAt === undefined).length,

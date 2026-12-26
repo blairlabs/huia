@@ -4,21 +4,17 @@ import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 
 /**
  * Number of `registrationDays` rows one Organisation day's count is split across.
+ *
  * Every Registration in the Organisation writes its day's count, so a single row per day made concurrent Registrations on different Events conflict and fail.
  * More shards conflict less but cost the dashboard's daily chart more reads. Lowering it leaves rows in the removed shards, which the read limit in `dailyRegistrationsForOrg` would no longer allow for.
  */
 export const REGISTRATION_DAY_SHARDS = 8;
 
-/** Return the `registrationDays` shard a Registration counts in: a 32-bit FNV-1a hash of its id, so deleting it decrements the row its insert incremented. */
-export function registrationDayShard(registrationId: Id<"registrations">): number {
-  let hash = 0x81_1c_9d_c5;
+/** Picks the `registrationDays` shard a new Registration counts in, to store as its `createdDayShard`. */
+export function pickRegistrationDayShard(): number {
+  const [byte = 0] = crypto.getRandomValues(new Uint8Array(1));
 
-  for (let index = 0; index < registrationId.length; index += 1) {
-    hash ^= registrationId.charCodeAt(index);
-    hash = Math.imul(hash, 0x01_00_01_93);
-  }
-
-  return (hash >>> 0) % REGISTRATION_DAY_SHARDS;
+  return byte % REGISTRATION_DAY_SHARDS;
 }
 
 /** Return the UTC-midnight millisecond timestamp for the calendar day of `instant` in the Organisation's Time zone (defaulting to `DEFAULT_TIME_ZONE`). */
@@ -32,22 +28,23 @@ export async function registrationDayAt(
   return todayInTimeZone(org?.timeZone ?? DEFAULT_TIME_ZONE, instant);
 }
 
-/** Adjust the daily `registrationDays` rollup for `orgId` by `delta` for each of `registrations`, in the shard of each Registration, deleting rows whose count drops to zero. */
+/**
+ * Adjusts the daily `registrationDays` rollup for `orgId` by `delta` for each of `registrations`, deleting rows whose count drops to zero or below.
+ *
+ * A Registration counted before the rollup was sharded has no `createdDayShard`, which matches the day's row with no `shard`.
+ */
 export async function countRegistrationDays(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
-  registrations: ReadonlyArray<Pick<Doc<"registrations">, "_id" | "createdDay">>,
+  registrations: ReadonlyArray<Pick<Doc<"registrations">, "createdDay" | "createdDayShard">>,
   delta: 1 | -1,
 ): Promise<void> {
-  const changes = new Map<string, { day: number; shard: number; change: number }>();
+  const changes = new Map<string, { day: number; shard: number | undefined; change: number }>();
 
-  for (const { _id, createdDay } of registrations) {
-    const shard = registrationDayShard(_id);
-    const key = `${createdDay}:${shard}`;
-    const entry = changes.get(key) ?? { day: createdDay, shard, change: 0 };
+  for (const { createdDay: day, createdDayShard: shard } of registrations) {
+    const key = `${day}:${shard}`;
 
-    entry.change += delta;
-    changes.set(key, entry);
+    changes.set(key, { day, shard, change: (changes.get(key)?.change ?? 0) + delta });
   }
 
   for (const { day, shard, change } of changes.values()) {
@@ -58,56 +55,15 @@ export async function countRegistrationDays(
       )
       .unique();
 
-    if (change > 0) {
-      if (row) await ctx.db.patch("registrationDays", row._id, { count: row.count + change });
-      else await ctx.db.insert("registrationDays", { orgId, day, shard, count: change });
+    if (!row) {
+      if (change > 0) await ctx.db.insert("registrationDays", { orgId, day, shard, count: change });
 
       continue;
     }
 
-    const remaining = await takeFromRow(ctx, row, -change);
+    const count = row.count + change;
 
-    if (remaining > 0) await takeFromOtherShards(ctx, orgId, day, remaining);
-  }
-}
-
-/** Subtract up to `amount` from `row`'s count, deleting it at zero, and return how much is left to subtract. */
-async function takeFromRow(
-  ctx: MutationCtx,
-  row: Doc<"registrationDays"> | null,
-  amount: number,
-): Promise<number> {
-  if (!row) return amount;
-
-  const taken = Math.min(row.count, amount);
-
-  if (row.count > taken)
-    await ctx.db.patch("registrationDays", row._id, { count: row.count - taken });
-  else await ctx.db.delete("registrationDays", row._id);
-
-  return amount - taken;
-}
-
-/**
- * Subtract `amount` from the other rows of `day`. A Registration counted before the rollup was sharded is in the day's row with no `shard`,
- * so deleting it finds nothing in its own shard; taking the count from the day's other rows keeps the day's total exact.
- */
-async function takeFromOtherShards(
-  ctx: MutationCtx,
-  orgId: Id<"organizations">,
-  day: number,
-  amount: number,
-): Promise<void> {
-  let remaining = amount;
-
-  const rows = await ctx.db
-    .query("registrationDays")
-    .withIndex("by_org_and_day_and_shard", (q) => q.eq("orgId", orgId).eq("day", day))
-    .take(REGISTRATION_DAY_SHARDS + 1);
-
-  for (const row of rows) {
-    if (remaining === 0) return;
-
-    remaining = await takeFromRow(ctx, row, remaining);
+    if (count > 0) await ctx.db.patch("registrationDays", row._id, { count });
+    else await ctx.db.delete("registrationDays", row._id);
   }
 }

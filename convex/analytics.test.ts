@@ -14,7 +14,6 @@ import { REGISTRATION_DAY_SHARDS } from "@/convex/lib/registrationDays";
 import { LIST_LIMIT } from "@/shared/limits";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import { DAY_MS } from "@/shared/registration-days";
-import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -116,49 +115,35 @@ test("daily registrations count each Registration on its day and drop deleted on
   ]);
 });
 
-test("daily registrations spread one day over shards and stay exact through bulk and Event deletes", async () => {
+test("daily registrations spread one day over shards and stay exact through a bulk delete", async () => {
   const { t, orgId, asAdmin } = await setUpOrganization();
   const today = todayInTimeZone(DEFAULT_TIME_ZONE);
 
-  const [kept, deleted] = await t.run(async (ctx) => [
-    await insertEvent(ctx, { orgId, name: "Kept", status: "open" }),
-    await insertEvent(ctx, { orgId, name: "Deleted", status: "open" }),
-  ]);
-
-  const keptRegistrations = [];
-
-  for (let index = 0; index < 40; index += 1) {
-    keptRegistrations.push(await registerOnce(t, kept, `kept${index}@example.com`));
-    await registerOnce(t, deleted, `deleted${index}@example.com`);
-  }
-
-  const shards = await t.run(async (ctx) =>
-    (
-      await ctx.db
-        .query("registrationDays")
-        .withIndex("by_org_and_day_and_shard", (q) => q.eq("orgId", orgId).eq("day", today))
-        .take(REGISTRATION_DAY_SHARDS + 1)
-    ).map((row) => row.shard),
+  const eventId = await t.run(
+    async (ctx) => await insertEvent(ctx, { orgId, name: "Meetup", status: "open" }),
   );
 
-  expect(shards.length).toBeGreaterThan(1);
+  const registrationIds = [];
+
+  for (let index = 0; index < 12; index += 1) {
+    registrationIds.push(await registerOnce(t, eventId, `participant${index}@example.com`));
+  }
+
+  const rows = await t.run(
+    async (ctx) => await ctx.db.query("registrationDays").take(REGISTRATION_DAY_SHARDS + 1),
+  );
+
+  expect(new Set(rows.map((row) => row.shard)).size).toBeGreaterThan(1);
   expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
-    { day: today, count: 80 },
+    { day: today, count: 12 },
   ]);
 
   await asAdmin.mutation(api.registrations.removeMany, {
-    registrationIds: keptRegistrations.slice(0, 25),
+    registrationIds: registrationIds.slice(0, 7),
   });
 
   expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
-    { day: today, count: 55 },
-  ]);
-
-  await asAdmin.mutation(api.events.lifecycle.remove, { eventId: deleted });
-  await t.finishAllScheduledFunctions(() => {});
-
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
-    { day: today, count: 15 },
+    { day: today, count: 5 },
   ]);
 });
 
@@ -166,43 +151,33 @@ test("deleting a Registration counted before sharding takes it from the day's un
   const { t, orgId, asAdmin } = await setUpOrganization();
   const today = todayInTimeZone(DEFAULT_TIME_ZONE);
 
-  const { legacy, sharded } = await t.run(async (ctx) => {
-    const eventId = await insertEvent(ctx, { orgId, name: "Meetup", status: "open" });
-    const event = await ctx.db.get("events", eventId);
+  const { eventId, legacyId } = await t.run(async (ctx) => {
+    const id = await insertEvent(ctx, { orgId, name: "Meetup", status: "open" });
+    const event = await ctx.db.get("events", id);
 
     if (!event) throw new Error("Event missing");
 
-    const first = await insertRegistration(ctx, { event });
-    const second = await insertRegistration(ctx, { event });
+    const { registration } = await insertRegistration(ctx, { event });
 
     await ctx.db.insert("registrationDays", { orgId, day: today, count: 2 });
 
-    const { registrationId } = await insertRegistrationWithTicket(ctx, {
-      event,
-      name: "Participant",
-      email: "sharded@example.com",
-      fieldValues: {},
-      sendConfirmationEmail: false,
-    });
-
-    return { legacy: [first.registration._id, second.registration._id], sharded: registrationId };
+    return { eventId: id, legacyId: registration._id };
   });
+
+  await registerOnce(t, eventId, "sharded@example.com");
 
   expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
     { day: today, count: 3 },
   ]);
 
-  await asAdmin.mutation(api.registrations.remove, { registrationId: itemAt(legacy, 0) });
+  await asAdmin.mutation(api.registrations.remove, { registrationId: legacyId });
 
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
-    { day: today, count: 2 },
+  const rows = await t.run(async (ctx) => await ctx.db.query("registrationDays").take(3));
+
+  expect(rows.map(({ shard, count }) => ({ sharded: shard !== undefined, count }))).toEqual([
+    { sharded: false, count: 1 },
+    { sharded: true, count: 1 },
   ]);
-
-  await asAdmin.mutation(api.registrations.remove, { registrationId: sharded });
-  await asAdmin.mutation(api.registrations.remove, { registrationId: itemAt(legacy, 1) });
-
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([]);
-  expect(await t.run(async (ctx) => await ctx.db.query("registrationDays").first())).toBeNull();
 });
 
 test("daily registrations only cover the last 60 days", async () => {

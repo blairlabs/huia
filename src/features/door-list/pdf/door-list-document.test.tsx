@@ -65,6 +65,11 @@ function documentProps(participants: DoorListPdfParticipant[]): DoorListPdfDocum
   };
 }
 
+/** Unique markers through one long answer, to show that no part of it is lost at a page break. */
+function answerMarkers(index: number): string[] {
+  return Array.from({ length: 7 + (index % 5) }, (_, part) => `#${index}.${part};`);
+}
+
 function textOf(node: LaidOutNode): string[] {
   const own = node.lines ? [node.lines.map((line) => line.string).join("")] : [];
 
@@ -141,7 +146,8 @@ describe("door-list PDF document", () => {
         : participant(index),
     );
 
-    const pages = await pageTexts(documentProps(participants));
+    const laidOutPages = await layOutPages(documentProps(participants));
+    const pages = laidOutPages.map(textOf);
 
     expect(pages).toHaveLength(11);
 
@@ -164,22 +170,20 @@ describe("door-list PDF document", () => {
 
       expect(namesOnPage).toEqual(emailsOnPage);
     }
-  });
 
-  it("queues a few font loads per participant, so a long list stays under the Promise.all limit", async () => {
-    const participants = Array.from({ length: 300 }, (_, index) => participant(index));
-    const pages = await layOutPages(documentProps(participants));
-    const loads = pages.reduce((sum, page) => sum + fontLoads(page), 0);
+    /** ASCII text needs one font each; the six-family stack on every node overflows `Promise.all` on a long list. */
+    const loads = laidOutPages.reduce((sum, page) => sum + fontLoads(page), 0);
 
-    expect(pages.reduce((sum, page) => sum + textNodesWithoutFont(page), 0)).toBe(0);
+    expect(laidOutPages.reduce((sum, page) => sum + textNodesWithoutFont(page), 0)).toBe(0);
     expect(loads / participants.length).toBeLessThan(6);
   });
 
   it("gives plain ASCII text Geist alone and any other text the fallback stack", () => {
     expect(doorListFontFamily("Aroha O'Connor <aroha@example.org> 1-2")).toBe("Geist");
     expect(doorListFontFamily("")).toBe("Geist");
+    expect(doorListFontFamily("two\nlines")).toBe("Geist");
 
-    for (const text of ["Zoë", "王秀英", "محمد", "Ngāti", "O’Connor", "two\nlines"]) {
+    for (const text of ["Zoë", "王秀英", "محمد", "Ngāti", "O’Connor"]) {
       expect(doorListFontFamily(text)).toEqual([
         "Geist",
         "Geist Latin Extended",
@@ -192,12 +196,18 @@ describe("door-list PDF document", () => {
   });
 
   it("splits a long appendix across pages instead of squashing it onto one", async () => {
-    const sentence =
-      "Severe allergy to peanuts, tree nuts, sesame and shellfish; carries an EpiPen. ";
-
     const participants = Array.from({ length: 600 }, (_, index) => ({
       ...participant(index),
-      fieldValues: { diet: { value: sentence.repeat(7 + (index % 5)) } },
+      fieldValues: {
+        diet: {
+          value: answerMarkers(index)
+            .map(
+              (marker) =>
+                `${marker} Severe allergy to peanuts, tree nuts, sesame and shellfish; carries an EpiPen.`,
+            )
+            .join(" "),
+        },
+      },
     }));
 
     const pages = await pageTexts({
@@ -213,6 +223,9 @@ describe("door-list PDF document", () => {
 
     expect(notes).toEqual(participants.map((row, index) => `${index + 1}. ${row.attendeeName}`));
     expect(Math.max(...notesPerPage)).toBeLessThan(20);
+    expect(pages.flat().flatMap((text) => text.match(/#\d+\.\d+;/gu) ?? [])).toEqual(
+      participants.flatMap((_, index) => answerMarkers(index)),
+    );
 
     pages.forEach((texts, index) => {
       expect(texts.at(-1)).toBe(`Page ${index + 1} of ${pages.length}`);

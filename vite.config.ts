@@ -705,7 +705,7 @@ const config = defineConfig({
         /** react-pdf instantiates a Page `layout` template afresh for each output page, so it keeps no state to lose. */
         files: ["src/features/door-list/pdf/door-list-document.tsx"],
         rules: {
-          "react/no-unstable-nested-components": ["error", { allowAsProps: true }],
+          "react/no-unstable-nested-components": ["error", { propNamePattern: "layout" }],
         },
       },
       {

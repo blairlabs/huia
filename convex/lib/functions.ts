@@ -27,6 +27,7 @@ import {
   requireSessionUser,
   withMemberCapabilities,
 } from "@/convex/lib/auth";
+import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import type { MemberActionContext, MemberContext } from "@/convex/lib/auth";
 import { auditActor, captureMemberAudit, completeAuditBatch } from "@/convex/lib/auditLog";
 import type { MemberAudit } from "@/convex/lib/auditLog";
@@ -500,14 +501,13 @@ export function verifiedSubmissionAction<
         );
       }
 
-      const check: SubmissionCodeVerification = await ctx.runMutation(
-        internal.lib.functionGuards.verifySubmissionCode,
-        {
+      const check: SubmissionCodeVerification = await retryWriteConflicts(() =>
+        ctx.runMutation(internal.lib.functionGuards.verifySubmissionCode, {
           eventSlug,
           email: parsedEmail.data,
           code: parsedCode.data,
           request: verificationRequest,
-        },
+        }),
       );
 
       if (check.kind === "code-rejected") return check;

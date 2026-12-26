@@ -19,6 +19,7 @@ import {
   ResendWebhookVerificationError,
 } from "@/convex/lib/resendErrors";
 import type { ResendProviderUnavailableError } from "@/convex/lib/resendErrors";
+import { retryRefusedMutation } from "@/convex/lib/writeConflicts";
 import type { EmailHandoff } from "@/shared/confirmation-email";
 import { casesHandled } from "@/shared/defects";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
@@ -382,7 +383,9 @@ export function queueEmail(
   ctx: ActionCtx,
   email: OutgoingEmail,
 ): Effect.Effect<SendEmailResult, SendEmailError> {
-  return Effect.promise(() => sendEmail(ctx, email)).pipe(Effect.flatMap(Effect.fromResult));
+  return Effect.promise(() => retryRefusedMutation(() => sendEmail(ctx, email))).pipe(
+    Effect.flatMap(Effect.fromResult),
+  );
 }
 
 /**
@@ -416,7 +419,9 @@ export const sendEmailWithAttachments = Effect.fnUntraced(function* (
       };
     case "devOutbox":
       return {
-        ...(yield* Effect.promise(() => captureInDevOutbox(ctx, prepared, email, attachments))),
+        ...(yield* Effect.promise(() =>
+          retryRefusedMutation(() => captureInDevOutbox(ctx, prepared, email, attachments)),
+        )),
         handoff: "sent" as const,
       };
     default:
@@ -433,13 +438,15 @@ const sendManualEmail = Effect.fnUntraced(function* (
   const replyTo = email.replyTo ? [email.replyTo] : undefined;
 
   const claim = yield* Effect.promise(() =>
-    ctx.runMutation(internal.lib.manualEmails.claim, {
-      idempotencyKey: prepared.idempotencyKey,
-      from: prepared.from,
-      to: prepared.recipient,
-      replyTo,
-      subject: email.subject,
-    }),
+    retryRefusedMutation(() =>
+      ctx.runMutation(internal.lib.manualEmails.claim, {
+        idempotencyKey: prepared.idempotencyKey,
+        from: prepared.from,
+        to: prepared.recipient,
+        replyTo,
+        subject: email.subject,
+      }),
+    ),
   );
 
   if (!claim.needsSend) return claim.resendEmailId;
@@ -465,21 +472,25 @@ const sendManualEmail = Effect.fnUntraced(function* (
     .pipe(
       Effect.tapError((error) =>
         Effect.promise(() =>
-          ctx.runMutation(components.resend.lib.updateManualEmail, {
-            emailId: claim.resendEmailId,
-            status: "failed",
-            errorMessage: error.message,
-          }),
+          retryRefusedMutation(() =>
+            ctx.runMutation(components.resend.lib.updateManualEmail, {
+              emailId: claim.resendEmailId,
+              status: "failed",
+              errorMessage: error.message,
+            }),
+          ),
         ),
       ),
     );
 
   yield* Effect.promise(() =>
-    ctx.runMutation(components.resend.lib.updateManualEmail, {
-      emailId: claim.resendEmailId,
-      status: "sent",
-      resendId,
-    }),
+    retryRefusedMutation(() =>
+      ctx.runMutation(components.resend.lib.updateManualEmail, {
+        emailId: claim.resendEmailId,
+        status: "sent",
+        resendId,
+      }),
+    ),
   );
 
   return claim.resendEmailId;

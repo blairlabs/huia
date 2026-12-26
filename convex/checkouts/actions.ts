@@ -13,6 +13,7 @@ import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCom
 import { internalAction, env } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { Id } from "@/convex/_generated/dataModel";
+import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { writeLog } from "@/convex/lib/log";
 import { getAppUrl } from "@/convex/lib/appUrl";
@@ -209,10 +210,12 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
   const url = session.url;
 
   const attached = yield* Effect.promise(() =>
-    ctx.runMutation(internal.checkouts.lifecycle.attachSession, {
-      checkoutId: prep.checkoutId,
-      stripeSessionId: session.id,
-    }),
+    retryWriteConflicts(() =>
+      ctx.runMutation(internal.checkouts.lifecycle.attachSession, {
+        checkoutId: prep.checkoutId,
+        stripeSessionId: session.id,
+      }),
+    ),
   );
 
   if (attached.superseded) {

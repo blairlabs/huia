@@ -172,10 +172,10 @@ function isCheckNeeded(result: { kind: string }): result is AllowlistCheckNeeded
  * `AllowlistCheckNeeded`, and runs `run` again with the checked Allowlist revision.
  *
  * A failed check is recorded on the Allowlist and refused as `allowlist-unavailable`; a refused
- * email spends a Verification code attempt and is refused as `not-allowlisted`. `run` is retried
- * after a pause while Convex refuses it as a write conflict (`retryWriteConflicts`), which ends in a
- * `ConvexError` the Participant can read. Any other rejection from `run` or a mutation is a defect,
- * so `runConvexAction` rejects with it unchanged.
+ * email spends a Verification code attempt and is refused as `not-allowlisted`. Each mutation is
+ * retried after a pause while Convex refuses it without committing it (`retryWriteConflicts`), which
+ * ends in a `ConvexError` the Participant can read. Any other rejection from `run` or a mutation is a
+ * defect, so `runConvexAction` rejects with it unchanged.
  *
  * @returns `run`'s result, or an `AllowlistRefusal`; it never fails with a typed error.
  * @throws Dies with the rejection when `run` or a mutation rejects, or with an `AllowlistClient` defect.
@@ -200,10 +200,12 @@ export const runWithAllowlist = Effect.fnUntraced(function* <Result extends { ki
 
   if (verdict.kind === "error") {
     yield* Effect.promise(() =>
-      ctx.runMutation(internal.allowlist.recordCheckFailure, {
-        orgId: first.orgId,
-        error: verdict.error,
-      }),
+      retryWriteConflicts(() =>
+        ctx.runMutation(internal.allowlist.recordCheckFailure, {
+          orgId: first.orgId,
+          error: verdict.error,
+        }),
+      ),
     );
 
     return { kind: "allowlist-unavailable" } as const;
@@ -211,9 +213,11 @@ export const runWithAllowlist = Effect.fnUntraced(function* <Result extends { ki
 
   if (verdict.kind === "not-allowed") {
     yield* Effect.promise(() =>
-      ctx.runMutation(internal.verificationCodes.spendAttempt, {
-        verificationCodeId: first.verificationCodeId,
-      }),
+      retryWriteConflicts(() =>
+        ctx.runMutation(internal.verificationCodes.spendAttempt, {
+          verificationCodeId: first.verificationCodeId,
+        }),
+      ),
     );
 
     return { kind: "not-allowlisted", email: first.email, ...first.refusal } as const;

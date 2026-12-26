@@ -1,4 +1,10 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  Scripts,
+} from "@tanstack/react-router";
 import { createRequestHandler } from "@tanstack/react-router/ssr/server";
 import { ConvexError } from "convex/values";
 import { Suspense } from "react";
@@ -108,4 +114,30 @@ test("a component that throws inside a Suspense boundary is one log line", async
 test("a page shell that throws rejects without a log line, for the server entry to log", async () => {
   await expect(servePage({ shell: boom })).rejects.toThrow("invariant broken");
   expect(logged).not.toHaveBeenCalled();
+});
+
+test("script code in data streamed with a page stays inside the page's own script", async () => {
+  const name = "</script><script>alert(1)</script>";
+
+  const response = await createRequestHandler({
+    createRouter: () =>
+      createRouter({
+        routeTree: createRootRoute({
+          component: () => (
+            <>
+              <p>Your events</p>
+              <Scripts />
+            </>
+          ),
+        }),
+        isServer: true,
+        dehydrate: () => ({ overview: Promise.resolve({ events: [{ name }] }) }),
+      }),
+    request: new Request("https://huia.example/"),
+  })(renderPage);
+
+  const html = await response.text();
+
+  expect(html).toContain("alert(1)");
+  expect(html).not.toContain("<script>alert(1)");
 });

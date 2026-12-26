@@ -42,7 +42,13 @@ function setup(access: CurrentAccess = ADMIN) {
     },
   });
 
-  const context: RouterContext = { queryClient, pageConvexToken: {}, dashboardLoads: {} };
+  const context: RouterContext = {
+    queryClient,
+    pageConvexToken: {},
+    pageOverviewData: {},
+    dashboardLoads: {},
+  };
+
   const controller = new AbortController();
   queryClient.setQueryData(convexQuery(api.memberships.current).queryKey, access);
 

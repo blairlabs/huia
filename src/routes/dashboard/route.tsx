@@ -5,6 +5,7 @@ import { useConvexAuth } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
+import { usePageOverviewData } from "@/features/overview/use-page-overview-data";
 import { currentUserQuery, organizationQuery } from "@/lib/convex-queries";
 import { startDashboardLoads } from "@/lib/dashboard-load";
 import type { PageConvexToken } from "@/lib/page-convex-token";
@@ -46,10 +47,12 @@ export const Route = createFileRoute("/dashboard")({
 
 function DashboardRoot() {
   const { isLoading, isAuthenticated } = useConvexAuth();
+  const { pageOverviewData, queryClient } = Route.useRouteContext();
+  const hasPageData = usePageOverviewData(pageOverviewData, queryClient);
 
-  if (isLoading) return <ShellFrame />;
+  if (isLoading && !hasPageData) return <ShellFrame />;
 
-  if (!isAuthenticated) return <Navigate to="/login" />;
+  if (!isLoading && !isAuthenticated) return <Navigate to="/login" />;
 
   return <DashboardSession />;
 }

@@ -14,7 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  # Everything except the tests, which run in parallel in `test`.
+  static:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -30,11 +31,11 @@ jobs:
             pnpm-lock.yaml
             site/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # The static checks build and license-check the site, and site/src/landing-page.test.ts imports its renderers.
       - run: pnpm -C site install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm format --check
       - run: pnpm typecheck:anti-slop
-      - run: pnpm test
       - run: pnpm check:worker
       - run: pnpm fallow
       - run: pnpm check:licenses
@@ -52,6 +53,46 @@ jobs:
             echo "::error::Convex generated code is out of date. Run 'pnpm exec convex codegen' (or 'pnpm dev') and commit the result."
             exit 1
           fi
+
+  test:
+    name: test (${{ matrix.shard }}/2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      # Let both shards finish, so one run reports every failing test.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # The static checks build and license-check the site, and site/src/landing-page.test.ts imports its renderers.
+      - run: pnpm -C site install --frozen-lockfile
+      - run: pnpm test --shard=${{ matrix.shard }}/2
+
+  # The one job to require: it passes only when every static check and test shard passed.
+  check:
+    if: ${{ always() }}
+    needs: [static, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          STATIC_RESULT: ${{ needs.static.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          echo "static: $STATIC_RESULT, test: $TEST_RESULT"
+          [ "$STATIC_RESULT" = success ] && [ "$TEST_RESULT" = success ]
 
   security-and-config:
     runs-on: ubuntu-24.04-arm

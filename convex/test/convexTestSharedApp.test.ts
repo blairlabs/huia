@@ -1,6 +1,6 @@
 import { defineSchema, internalMutationGeneric, makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
-import { afterAll, beforeAll, expect, test } from "vite-plus/test";
+import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
 
 const record = makeFunctionReference<"mutation", { name: string }>("jobs:record");
@@ -17,7 +17,9 @@ const createApp = () => convexTest(defineSchema({}), modules);
 
 let sharedApp: ReturnType<typeof createApp>;
 
+/** Fake timers keep the canceled functions' timers from outliving the file. */
 beforeAll(() => {
+  vi.useFakeTimers();
   sharedApp = createApp();
 });
 
@@ -35,13 +37,17 @@ async function scheduledStates(): Promise<string[]> {
 /** Runs after the cleanup that follows each test, while the app, which every test here shares, is still open. */
 afterAll(async () => {
   // eslint-disable-next-line vitest/no-standalone-expect -- The cleanup under test runs after the test body, so only a later hook can see its result.
-  expect(await scheduledStates()).toEqual(["canceled"]);
+  expect(await scheduledStates()).toEqual(["canceled", "canceled"]);
+  vi.useRealTimers();
 });
 
-test("a function scheduled in an app that a file's tests share does not outlive the test that scheduled it", async () => {
-  await sharedApp.run(async (ctx) => {
-    await ctx.scheduler.runAfter(60_000, record, { name: "due in a minute" });
-  });
+test.each(["first", "second"])(
+  "a function the %s test schedules in an app that a file's tests share does not outlive that test",
+  async (name) => {
+    await sharedApp.run(async (ctx) => {
+      await ctx.scheduler.runAfter(60_000, record, { name });
+    });
 
-  expect(await scheduledStates()).toEqual(["pending"]);
-});
+    expect((await scheduledStates()).filter((state) => state === "pending")).toEqual(["pending"]);
+  },
+);

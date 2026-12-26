@@ -20,10 +20,16 @@ type ComponentRunner = {
 
 type DiscardScheduledFunctions = () => Promise<void>;
 
-/** Apps created outside a test, in a `beforeAll` hook, which every test of their file shares. */
-const appsSharedByFile = new Set<DiscardScheduledFunctions>();
+declare global {
+  /** Apps created outside a test, in a `beforeAll` hook, which every test of their file shares. Kept on `globalThis` so that a copy of this module loaded after `vi.resetModules()` registers its apps where the setup file's copy ends them. */
+  var __HUIA_CONVEX_APPS_SHARED_BY_FILE__: Set<DiscardScheduledFunctions> | undefined;
+}
 
-/** Ends the scheduled functions of every app created outside a test. `convexTestCleanup.testHelper.ts` calls it after each test, and with `fileEnded` once the file's tests are done, when the apps are forgotten. */
+globalThis.__HUIA_CONVEX_APPS_SHARED_BY_FILE__ ??= new Set();
+
+const appsSharedByFile = globalThis.__HUIA_CONVEX_APPS_SHARED_BY_FILE__;
+
+/** Ends the scheduled functions of every app created outside a test. `testFileSetup.testHelper.ts` calls it after each test, and with `fileEnded` once the file's tests are done, when the apps are forgotten. */
 export async function discardScheduledFunctionsOfSharedApps(fileEnded: boolean): Promise<void> {
   const discards = [...appsSharedByFile];
 

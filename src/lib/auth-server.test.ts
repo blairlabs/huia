@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { Option, Result } from "effect";
-import { afterAll, afterEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { serverLogLines } from "@/lib/server-log-test-helper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
@@ -11,9 +11,6 @@ vi.stubEnv("VITE_APP_URL", APP_URL);
 
 vi.stubEnv("VITE_CONVEX_URL", "https://happy-animal-123.convex.cloud");
 
-/** Loads `auth-server` and the env modules it reads under the env above, not the copies an earlier test file in this worker loaded. */
-vi.resetModules();
-
 const { proxyAuthRequest, proxyVerificationCodeRequest, requireConvexSiteUrl, ServerConfigError } =
   await import("@/lib/auth-server");
 
@@ -21,11 +18,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
-});
-
-/** Leaves no module loaded under this file's env, or failed on its bad proxy secret, for the next test file in this worker. */
-afterAll(() => {
-  vi.resetModules();
 });
 
 function codeRequest(body: BodyInit) {

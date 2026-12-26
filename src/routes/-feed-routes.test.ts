@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
 vi.stubEnv("VITE_APP_URL", "http://localhost:3000");
 
@@ -62,11 +62,6 @@ const feedRoutes = [
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-});
-
-/** Leaves the env stubbed above to no later test file in this worker. */
-afterAll(() => {
-  vi.unstubAllEnvs();
 });
 
 test.each(feedRoutes)(

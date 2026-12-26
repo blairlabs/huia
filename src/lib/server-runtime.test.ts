@@ -1,5 +1,5 @@
 import { Data, Effect } from "effect";
-import { afterAll, afterEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { serverLogLines } from "@/lib/server-log-test-helper";
 
 vi.stubEnv("VITE_APP_URL", "http://localhost:3000");
@@ -20,11 +20,6 @@ const routed = {
 
 afterEach(() => {
   vi.restoreAllMocks();
-});
-
-/** Leaves the env stubbed above to no later test file in this worker. */
-afterAll(() => {
-  vi.unstubAllEnvs();
 });
 
 test("a typed failure answered with a 5xx is one log line with its route, tag and nested fetch error code", async () => {

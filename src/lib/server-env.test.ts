@@ -1,12 +1,6 @@
-import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { serverLogLines } from "@/lib/server-log-test-helper";
 
-/** Each test loads `server-env` under its own env, so it must not get the copy an earlier test file in this worker loaded. */
-beforeEach(() => {
-  vi.resetModules();
-});
-
-/** Leaves no copy loaded under this test's env for the next test file in this worker. */
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();

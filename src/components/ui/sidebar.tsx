@@ -20,16 +20,10 @@ import {
 } from "@/components/ui/sheet";
 import { shouldNeverHappen } from "@/shared/defects";
 
-const SIDEBAR_COOKIE_NAME = "sidebar_state";
-const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
-
-function isUpdater<T>(value: T | ((current: T) => T)): value is (current: T) => T {
-  return typeof value === "function";
-}
 
 const sidebarMenuButtonVariants = cva(
   "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-lg border-y-2 border-transparent bg-clip-padding p-2 text-left text-sm outline-hidden ring-sidebar-ring transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-inset active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:h-9! group-data-[collapsible=icon]:w-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0",
@@ -56,8 +50,6 @@ const sidebarMenuButtonVariants = cva(
 /** State and toggle controls exposed by `SidebarProvider` and `useSidebar`. */
 export type SidebarContextProps = {
   state: "expanded" | "collapsed";
-  open: boolean;
-  setOpen: (open: boolean) => void;
   openMobile: boolean;
   setOpenMobile: (open: boolean) => void;
   isMobile: boolean;
@@ -87,46 +79,21 @@ export function useSidebar(): SidebarContextProps {
 /**
  * Provides expanded/collapsed sidebar state, responsive mobile sheet state, and CSS width variables.
  *
- * Supports controlled (`open` and `onOpenChange`) or uncontrolled (`defaultOpen`, default `true`) mode,
- * persists desktop state to the `sidebar_state` cookie, and binds `Cmd/Ctrl+B` to toggle.
+ * Starts expanded on every page load and binds `Cmd/Ctrl+B` to toggle.
  */
 export function SidebarProvider({
-  defaultOpen = true,
-  open: openProp,
-  onOpenChange: setOpenProp,
   className,
   style,
   children,
   ...props
-}: React.ComponentProps<"div"> & {
-  defaultOpen?: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-}): React.ReactElement {
+}: React.ComponentProps<"div">): React.ReactElement {
   const isMobile = useIsMobile();
   const [openMobile, setOpenMobile] = React.useState(false);
-
-  const [_open, _setOpen] = React.useState(defaultOpen);
-  const open = openProp ?? _open;
-
-  const setOpen = React.useCallback(
-    (value: boolean | ((value: boolean) => boolean)) => {
-      const openState = isUpdater(value) ? value(open) : value;
-
-      if (setOpenProp) {
-        setOpenProp(openState);
-      } else {
-        _setOpen(openState);
-      }
-
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
-    },
-    [setOpenProp, open],
-  );
+  const [open, setOpen] = React.useState(true);
 
   const toggleSidebar = React.useCallback(() => {
     return isMobile ? setOpenMobile((current) => !current) : setOpen((current) => !current);
-  }, [isMobile, setOpen]);
+  }, [isMobile]);
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -146,14 +113,12 @@ export function SidebarProvider({
   const contextValue = React.useMemo<SidebarContextProps>(
     () => ({
       isMobile,
-      open,
       openMobile,
-      setOpen,
       setOpenMobile,
       state,
       toggleSidebar,
     }),
-    [state, open, setOpen, isMobile, openMobile, toggleSidebar],
+    [state, isMobile, openMobile, toggleSidebar],
   );
 
   return (

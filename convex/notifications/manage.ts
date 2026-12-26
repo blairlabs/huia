@@ -1,6 +1,7 @@
 import { appendAuditEntry, auditActor } from "@/convex/lib/auditLog";
 import { ConvexError, v } from "convex/values";
-import { Data, Effect } from "effect";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";

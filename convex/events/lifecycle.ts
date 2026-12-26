@@ -1,4 +1,5 @@
-import { Match, Result } from "effect";
+import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";

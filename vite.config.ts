@@ -79,6 +79,14 @@ const noRelativeImportInConvex = {
     'Import through a path alias, not a relative path: "@/convex/..." for convex/, "@/shared/..." for shared/.',
 };
 
+/** Value imports from the `effect` root, which adds the whole library to a Convex function's bundle and slows its cold calls. */
+const noEffectRootImport = {
+  regex: "^effect$",
+  allowTypeImports: true,
+  message:
+    'Import each module by path: `import * as Result from "effect/Result"`. The "effect" root adds the whole library to a Convex function, which slows its cold calls.',
+};
+
 /** `asId` casts a string to an `Id` without checking it, which only Convex tests may do. */
 const noUncheckedIdInConvex = {
   regex: String.raw`^@/shared/ids(?:\.ts)?$`,
@@ -521,12 +529,19 @@ const config = defineConfig({
           "huia/effect-log-fields": "error",
           "no-restricted-imports": [
             "error",
-            { patterns: [noRelativeImportInConvex, noDirectConvexTest, noUncheckedIdInConvex] },
+            {
+              patterns: [
+                noRelativeImportInConvex,
+                noDirectConvexTest,
+                noUncheckedIdInConvex,
+                noEffectRootImport,
+              ],
+            },
           ],
         },
       },
       {
-        /** Tests build ids for fixtures with `asId`. */
+        /** Tests build ids for fixtures with `asId`, and may import from the `effect` root because Convex doesn't deploy them. */
         files: [
           "convex/**/*.test.ts",
           "convex/**/*.test.tsx",
@@ -772,6 +787,7 @@ const config = defineConfig({
                   message:
                     'Import through the path alias, not a relative path: "@/shared/..." for shared/.',
                 },
+                noEffectRootImport,
               ],
             },
           ],

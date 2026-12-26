@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
-import { Effect, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc, Id, TableNames } from "@/convex/_generated/dataModel";

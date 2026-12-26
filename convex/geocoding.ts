@@ -1,5 +1,7 @@
 import { ConvexError, v } from "convex/values";
-import { Effect, Match, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { memberAction } from "@/convex/lib/functions";
 import { normalisePlaceQuery, rankPlacesByCountry } from "@/convex/lib/geo";

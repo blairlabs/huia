@@ -1,6 +1,7 @@
 "use node";
 
-import { Effect, Match } from "effect";
+import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import { ConvexError, v } from "convex/values";
 import type { Infer, ObjectType } from "convex/values";
 import { internal } from "@/convex/_generated/api";

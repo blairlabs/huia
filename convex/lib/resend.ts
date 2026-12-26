@@ -1,6 +1,7 @@
 import { Resend } from "@convex-dev/resend";
 import type { EmailId, EmailStatus } from "@convex-dev/resend";
-import { Effect, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env } from "@/convex/_generated/server";

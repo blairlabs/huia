@@ -1,6 +1,7 @@
 "use node";
 
-import { Data, Effect } from "effect";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
 import type { Headers } from "effect/http";
 import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
 import { ProtectedFetch } from "@/convex/lib/protectedFetch";

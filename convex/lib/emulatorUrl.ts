@@ -1,4 +1,5 @@
-import { Data, Result } from "effect";
+import * as Data from "effect/Data";
+import * as Result from "effect/Result";
 
 /** Parsed connection details extracted from a local emulator URL. */
 export type EmulatorEndpoint = {

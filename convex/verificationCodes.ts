@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
-import { Match, Result } from "effect";
+import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 import { publicMutation } from "@/convex/lib/functions";

@@ -1,7 +1,7 @@
 "use node";
 
 import type Stripe from "stripe";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";

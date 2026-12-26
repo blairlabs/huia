@@ -1,7 +1,12 @@
 "use node";
 
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
-import { Context, Data, Effect, Layer, Option, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { constTrue } from "effect/Function";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import type { Headers, HttpClientError, HttpClientResponse } from "effect/http";

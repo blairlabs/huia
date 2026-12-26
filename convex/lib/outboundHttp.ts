@@ -1,4 +1,12 @@
-import { Cause, Clock, Data, Effect, Exit, Layer, Match, Option, Stream } from "effect";
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import { constTrue } from "effect/Function";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientError } from "effect/http";
 import type { HttpClientResponse } from "effect/http";

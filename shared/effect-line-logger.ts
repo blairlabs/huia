@@ -1,4 +1,9 @@
-import { Array as Arr, Cause, Effect, Logger, Predicate, References } from "effect";
+import * as Arr from "effect/Array";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Logger from "effect/Logger";
+import * as Predicate from "effect/Predicate";
+import * as References from "effect/References";
 import type { Layer, LogLevel as EffectLogLevel } from "effect";
 import { errorLogFields } from "@/shared/error-log-fields";
 import { isLogValue } from "@/shared/log-line";

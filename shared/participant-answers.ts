@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Predicate } from "effect";
+import * as Predicate from "effect/Predicate";
 import type { RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { casesHandled } from "@/shared/defects";

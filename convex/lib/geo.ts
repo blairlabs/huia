@@ -1,4 +1,7 @@
-import { Data, Option, Result, Schema } from "effect";
+import * as Data from "effect/Data";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { Coordinates } from "@/shared/coordinates";
 import {
   PLACE_CANDIDATE_LIMIT,

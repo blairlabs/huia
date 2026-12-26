@@ -1,4 +1,4 @@
-import { Predicate } from "effect";
+import * as Predicate from "effect/Predicate";
 import type { LogFields } from "@/shared/log-line";
 import { scrubText } from "@/shared/scrub-text";
 

@@ -1,4 +1,5 @@
-import { Data, Result } from "effect";
+import * as Data from "effect/Data";
+import * as Result from "effect/Result";
 import { env } from "@/convex/_generated/server";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import { LOCAL_AUTH_CLIENT_ID } from "@/shared/local-auth";

@@ -1,18 +1,16 @@
-import {
-  Clock,
-  Context,
-  Data,
-  Duration,
-  Effect,
-  Layer,
-  Match,
-  Option,
-  Predicate,
-  Ref,
-  Result,
-  Schedule,
-  Schema,
-} from "effect";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import {
   FetchHttpClient,
   Headers,

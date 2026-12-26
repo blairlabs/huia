@@ -1,4 +1,4 @@
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { z } from "zod";
 import { parseJson } from "@/shared/json";
 import { httpsLinkSchema } from "@/shared/organization-links";

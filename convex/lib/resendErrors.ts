@@ -1,5 +1,5 @@
 import type { EmailId } from "@convex-dev/resend";
-import { Data } from "effect";
+import * as Data from "effect/Data";
 
 /** Failure returned when email delivery or Resend webhook configuration is missing or invalid. */
 export class EmailConfigError extends Data.TaggedError("EmailConfigError")<{

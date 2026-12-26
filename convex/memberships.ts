@@ -1,7 +1,8 @@
 import { memberMutation, memberQuery, publicQuery } from "@/convex/lib/functions";
 import schema from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
-import { Match, Result } from "effect";
+import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { getCurrentMembership } from "@/convex/lib/auth";

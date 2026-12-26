@@ -16,7 +16,7 @@ import {
 } from "@/convex/checkouts/state";
 import type { CheckoutEffect, CheckoutEvent, CheckoutState } from "@/convex/checkouts/state";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 
 /** A Checkout transition that was applied or ignored; callers guard every event a Checkout's state would refuse. */
 export type CommittedCheckoutTransition = CommittedTransition<

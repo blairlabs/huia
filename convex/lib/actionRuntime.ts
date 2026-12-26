@@ -1,5 +1,7 @@
 import { ConvexError } from "convex/values";
-import { Effect, Layer, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 import type { HttpClient } from "effect/http";
 import type { AllowlistClient } from "@/convex/lib/allowlistClient";
 import { allowlistClientLayerWithoutDependencies } from "@/convex/lib/allowlistClient";

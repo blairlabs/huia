@@ -1,4 +1,4 @@
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { BadgeConfigColorError, normalizeBadgeConfig } from "@/shared/badge-config";
 import type { BadgeConfig, BadgeLine } from "@/shared/badge-config";

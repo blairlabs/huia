@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { Match, Result } from "effect";
+import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import { vOnEmailEventArgs } from "@convex-dev/resend";
 import type { EmailEvent, EmailStatus } from "@convex-dev/resend";
 import { internal } from "@/convex/_generated/api";

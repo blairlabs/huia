@@ -129,11 +129,11 @@ export function SignInScreen({
         >
           <Stack gap={4}>
             <Field>
-              <FieldLabel htmlFor="email">Email</FieldLabel>
+              <FieldLabel>Email</FieldLabel>
               <Input id="email" type="email" autoComplete="username" required ref={emailRef} />
             </Field>
             <Field>
-              <FieldLabel htmlFor="password">Password</FieldLabel>
+              <FieldLabel>Password</FieldLabel>
               <Input
                 id="password"
                 type="password"

@@ -1,10 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
 import { PublicEventPage } from "@/features/public-event/public-event-page";
-import {
-  preloadRegistrationForm,
-  registrationFormLoader,
-} from "@/features/public-event/registration-form-loaders";
+import { registrationFormLoader } from "@/features/public-event/registration-form-loaders";
 import { RegistrationForm } from "@/features/registration/registration-form";
 import { publicEventHead } from "@/features/public-event/public-event-seo";
 import { env } from "@/lib/env";
@@ -13,8 +10,6 @@ import { env } from "@/lib/env";
 export const Route = createFileRoute("/_public/events/$event/register")({
   staticData: { cover: "prism" },
   loader: async ({ context, params }) => {
-    preloadRegistrationForm();
-
     const data = await context.queryClient.query({
       ...publicEventQuery(params.event),
       staleTime: "static",

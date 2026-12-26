@@ -1,5 +1,14 @@
-import { Suspense, createContext, lazy, use, useEffect, useState } from "react";
-import type { ComponentProps, ComponentType } from "react";
+import {
+  Suspense,
+  createContext,
+  lazy,
+  use,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from "react";
+import type { ComponentProps, ComponentType, MouseEventHandler } from "react";
 import { CatchBoundary, useHydrated } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -23,8 +32,14 @@ function FormDownloading() {
   );
 }
 
-/** How many downloads of the form have failed in a row. */
-const FailedDownloadsContext = createContext(0);
+type FormDownloadState = {
+  /** How many downloads of the form have failed in a row. */
+  readonly failedDownloads: number;
+  readonly onShown?: () => void;
+  readonly onBack?: MouseEventHandler<HTMLButtonElement>;
+};
+
+const FormDownloadContext = createContext<FormDownloadState>({ failedDownloads: 0 });
 
 function reloadPage() {
   window.location.reload();
@@ -36,7 +51,7 @@ function reloadPage() {
  * so only a reload downloads it again there.
  */
 function FormDownloadFailed({ error, reset }: ErrorComponentProps) {
-  const failedDownloads = use(FailedDownloadsContext);
+  const { failedDownloads, onShown, onBack } = use(FormDownloadContext);
 
   if (!(error instanceof FormDownloadError)) throw error;
 
@@ -54,13 +69,21 @@ function FormDownloadFailed({ error, reset }: ErrorComponentProps) {
         <Button size="sm" variant="outline" onClick={offerReload ? reloadPage : reset}>
           {offerReload ? "Reload page" : "Try again"}
         </Button>
+        {onBack ? (
+          <Button size="sm" variant="ghost" onClick={onBack}>
+            Back
+          </Button>
+        ) : null}
       </AlertAction>
+      {onShown ? <OnShown onShown={onShown} /> : null}
     </Alert>
   );
 }
 
 function OnShown({ onShown }: { onShown: () => void }) {
-  useEffect(() => onShown(), [onShown]);
+  const shown = useEffectEvent(onShown);
+
+  useEffect(() => shown(), []);
 
   return null;
 }
@@ -77,20 +100,30 @@ function lazyComponent<P extends object>(loader: FormLoader<P>) {
 function LazyForm<P extends object>({
   loader,
   formProps,
+  earlierFailures = 0,
   onShown,
+  onBack,
 }: {
   loader: FormLoader<P>;
   formProps: P;
+  /** Downloads of this form that failed before it rendered here. */
+  earlierFailures?: number;
   onShown?: () => void;
+  onBack?: MouseEventHandler<HTMLButtonElement>;
 }) {
   const [Component, setComponent] = useState<ComponentType<P>>(
     () => loader.loaded() ?? lazyComponent(loader),
   );
 
-  const [failedDownloads, setFailedDownloads] = useState(0);
+  const [failedDownloads, setFailedDownloads] = useState(earlierFailures);
+
+  const downloadState = useMemo(
+    () => ({ failedDownloads, onShown, onBack }),
+    [failedDownloads, onShown, onBack],
+  );
 
   return (
-    <FailedDownloadsContext value={failedDownloads}>
+    <FormDownloadContext value={downloadState}>
       <CatchBoundary
         getResetKey={() => 0}
         onCatch={(error) => {
@@ -106,19 +139,26 @@ function LazyForm<P extends object>({
           {onShown ? <OnShown onShown={onShown} /> : null}
         </Suspense>
       </CatchBoundary>
-    </FailedDownloadsContext>
+    </FormDownloadContext>
   );
 }
 
 /**
  * Renders the Registration form, downloaded on first render unless `preloadRegistrationForm` got it first.
- * `onShown` runs once the form is on screen, which can be after a download.
+ * `onShown` runs once the form, or the error that replaces it, is on screen.
  */
 export function LazyRegistrationForm({
   onShown,
   ...props
 }: ComponentProps<typeof LoadedRegistrationForm> & { onShown?: () => void }) {
-  return <LazyForm loader={registrationFormLoader} formProps={props} onShown={onShown} />;
+  return (
+    <LazyForm
+      loader={registrationFormLoader}
+      formProps={props}
+      onShown={onShown}
+      onBack={props.onBack}
+    />
+  );
 }
 
 /**
@@ -129,18 +169,20 @@ export function LazyRegistrationForm({
 export function LazyWaitlistForm(props: ComponentProps<typeof LoadedWaitlistForm>) {
   const hydrated = useHydrated();
   const [keepServerForm, setKeepServerForm] = useState(!import.meta.env.SSR && !hydrated);
+  const [earlierFailures, setEarlierFailures] = useState(0);
 
   useEffect(() => {
-    const showForm = () => setKeepServerForm(false);
-
-    waitlistFormLoader.load().then(showForm, showForm);
+    waitlistFormLoader
+      .load()
+      .catch(() => setEarlierFailures(1))
+      .finally(() => setKeepServerForm(false));
   }, []);
 
   if (keepServerForm) return <KeepServerHtml />;
 
   return (
     <div>
-      <LazyForm loader={waitlistFormLoader} formProps={props} />
+      <LazyForm loader={waitlistFormLoader} formProps={props} earlierFailures={earlierFailures} />
     </div>
   );
 }

@@ -66,14 +66,7 @@ export function RegisterButton({
   useEffect(preloadRegistrationForm, []);
 
   return (
-    <Button
-      ref={ref}
-      size="lg"
-      className={className}
-      onClick={onClick}
-      onPointerEnter={preloadRegistrationForm}
-      onFocus={preloadRegistrationForm}
-    >
+    <Button ref={ref} size="lg" className={className} onClick={onClick}>
       Register
     </Button>
   );

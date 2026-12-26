@@ -1,0 +1,7 @@
+import { v } from "convex/values";
+import { internalQuery } from "./_generated/server";
+export const read = internalQuery({ args: { eventId: v.id("events") }, handler: async (ctx, { eventId }) => {
+  const completed = await ctx.db.query("checkoutSessions").withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", "completed")).paginate({ numItems: 2000, cursor: null, maximumBytesRead: 8 * 1024 * 1024 });
+  const m = await ctx.meta.getTransactionMetrics();
+  return { paidCents: completed.page.reduce((s, c) => s + c.amountCents, 0), capped: !completed.isDone, docs: m.documentsRead.used, bytes: m.bytesRead.used };
+}});

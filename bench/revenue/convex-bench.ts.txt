@@ -1,0 +1,25 @@
+import { v } from "convex/values";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { insertEvent, insertOrganization, insertRegistration } from "./test/huiaFixtures.testHelper";
+
+const base = { attendeeName: "P", fieldValues: { a: { labelSnapshot: "A", typeSnapshot: "text" as const, value: "x".repeat(300) } }, stripeExpiresAt: 0, updatedAt: 0 };
+
+export const setup = internalMutation({ args: {}, handler: async (ctx) => {
+  const org = (await ctx.db.query("organizations").first()) ?? (await insertOrganization(ctx));
+  const event = await insertEvent(ctx, { orgId: org._id, ticketPriceCents: 2500 });
+  return event._id;
+}});
+export const legacy = internalMutation({ args: { eventId: v.id("events"), n: v.number(), pad: v.optional(v.number()) }, handler: async (ctx, { eventId, n, pad }) => {
+  const event = (await ctx.db.get("events", eventId))!;
+  const { registration } = await insertRegistration(ctx, { event });
+  for (let i = 0; i < n; i++) await ctx.db.insert("checkoutSessions", { ...base, eventId, attendeeEmail: "l@example.com", searchText: "x".repeat(pad ?? 1), amountCents: 1000, status: "completed", submissionKey: `l${Math.random()}`, expiresAt: 0, detail: { kind: "completed", registrationId: registration._id, completedAt: 0, ticketHandoffOpen: false } });
+}});
+export const pending = internalMutation({ args: { eventId: v.id("events"), n: v.number(), tag: v.string() }, handler: async (ctx, { eventId, n, tag }) => {
+  for (let i = 0; i < n; i++) await ctx.db.insert("checkoutSessions", { ...base, eventId, attendeeEmail: `${tag}${i}@example.com`, searchText: "p", amountCents: 2500, status: "pending", submissionKey: `${tag}${i}`, stripeSessionId: `cs_${tag}_${i}`, expiresAt: Date.now() + 3600_000, detail: { kind: "pending", seatHeld: true, discountReserved: false } });
+  const event = (await ctx.db.get("events", eventId))!;
+  await ctx.db.patch("events", eventId, { heldCount: event.heldCount + n });
+}});
+export const pageSum = internalQuery({ args: { eventId: v.id("events"), cursor: v.union(v.string(), v.null()) }, handler: async (ctx, { eventId, cursor }) => {
+  const r = await ctx.db.query("checkoutSessions").withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", "completed")).paginate({ numItems: 2000, cursor });
+  return { sum: r.page.reduce((s, c) => s + c.amountCents, 0), n: r.page.length, done: r.isDone, cursor: r.continueCursor };
+}});

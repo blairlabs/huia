@@ -27,6 +27,7 @@ function answer(udfPath: string, changed: boolean): Value {
     timeZone: "Pacific/Auckland",
     links: [],
     iconUrl: null,
+    accentColor: changed ? "#0f766e" : "#b91c1c",
   };
 
   const event = {

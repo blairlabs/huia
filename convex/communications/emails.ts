@@ -546,7 +546,11 @@ export const emailWaitlistOpenBatch = Effect.fn("emailWaitlistOpenBatch")(functi
   );
 });
 
-/** Scheduled internal action that runs `emailWaitlistOpenBatch` for one batch. */
+/**
+ * Scheduled internal action that runs `emailWaitlistOpenBatch` for one batch.
+ *
+ * @throws The defect, failing the job, when a Convex call rejects.
+ */
 export const sendWaitlistOpenBatch = internalAction({
   args: notificationBatchSend,
   handler: async (ctx, batch) => {

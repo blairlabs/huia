@@ -5,6 +5,7 @@ import { internalQuery } from "@/convex/_generated/server";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { canEmailWaitlist } from "@/convex/lib/waitlistEmails";
+import { shouldNeverHappen } from "@/shared/defects";
 import { eventSchedule } from "@/shared/event-schedule";
 import { isPublicEventStatus } from "@/shared/event-status";
 
@@ -53,7 +54,7 @@ async function waitlistOpenEventData(ctx: QueryCtx, eventId: Id<"events">) {
   if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) return null;
   const org = await ctx.db.get("organizations", event.orgId);
 
-  if (!org) return null;
+  if (!org) return shouldNeverHappen("an Event's Organisation is never deleted");
 
   return {
     eventName: event.name,

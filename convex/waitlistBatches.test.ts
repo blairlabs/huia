@@ -266,6 +266,61 @@ test("an Event that fills mid-send stops after the emails already being rendered
   expect(await sentTo(t)).toEqual(addresses(0, HAND_OFF_MAX_EMAILS * 2 + 5));
 });
 
+test("reopening the Event before a stopped batch releases its entries still emails everyone once", async () => {
+  const size = NOTIFICATION_BATCH_LIMIT + 5;
+  const { t, event, entryIds } = await seedWaitlist(size);
+  const batch = await queueFirstBatch(t, event._id);
+
+  const setStatus = async (status: "open" | "closed") => {
+    await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status }));
+  };
+
+  await t.mutation(internal.waitlist.queueWaitlistOpenEmails, handOff(batch, 2));
+  await setStatus("closed");
+
+  expect(await t.mutation(internal.waitlist.queueWaitlistOpenEmails, handOff(batch, 3))).toEqual({
+    stopped: true,
+  });
+
+  await setStatus("open");
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    eventId: event._id,
+    reason: "registration-opened",
+  });
+  await t.mutation(internal.waitlist.finishNotificationBatch, batch);
+  await finishJobs(t);
+
+  expect((await sentTo(t)).toSorted()).toEqual(addresses(0, size).toSorted());
+  expect(await statuses(t, entryIds)).toEqual(repeated("notified", size));
+});
+
+test("deleting the Event mid-send stops the emails", async () => {
+  const { t, event } = await seedWaitlist(HAND_OFF_MAX_EMAILS + 5);
+  const batch = await queueFirstBatch(t, event._id);
+
+  await send(t, batch, async (name) => {
+    if (name === `Person ${HAND_OFF_MAX_EMAILS}`) {
+      await t.run(
+        async (ctx) => await ctx.db.patch("events", event._id, { deletingAt: Date.now() }),
+      );
+    }
+  });
+
+  expect(await sentTo(t)).toEqual(addresses(0, HAND_OFF_MAX_EMAILS));
+});
+
+test("two sweeps of one Waitlist at the same time email everyone once", async () => {
+  const size = NOTIFICATION_BATCH_LIMIT * 3;
+  const { t, event } = await seedWaitlist(size);
+  const sweep = { eventId: event._id, reason: "registration-opened" as const };
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, sweep);
+  await t.mutation(internal.waitlist.queueNotificationBatch, sweep);
+  await finishJobs(t);
+
+  expect((await sentTo(t)).toSorted()).toEqual(addresses(0, size).toSorted());
+});
+
 test("an entry removed or given a new email mid-send is not emailed at its old address", async () => {
   const { t, event, entryIds, identity } = await seedWaitlist(4);
   const batch = await queueFirstBatch(t, event._id);
@@ -406,6 +461,32 @@ test("a batch that keeps crashing marks its entries failed and lets the rest of 
   expect(logs()).toContainEqual(
     expect.objectContaining({ level: "error", emailsNotSent: NOTIFICATION_BATCH_LIMIT }),
   );
+});
+
+test("a crashed batch whose Event has closed is released, not tried again or marked failed", async () => {
+  const { t, event, entryIds } = await seedWaitlist(3);
+  const batch = await queueFirstBatch(t, event._id);
+
+  await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "closed" }));
+  await resume(t, { ...batch, attempt: 3 });
+
+  expect(await statuses(t, entryIds)).toEqual(repeated("idle", 3));
+  expect(await pendingJobs(t, "sendWaitlistOpenBatch")).toBe(0);
+});
+
+test("a hand-off from a batch whose entries were released and queued again sends nothing", async () => {
+  const { t, event, entryIds } = await seedWaitlist(2);
+  const batch = await queueFirstBatch(t, event._id);
+
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch("waitlistEntries", itemAt(entryIds, 0), {
+        notificationQueuedAt: batch.notificationQueuedAt + 1,
+      }),
+  );
+  await t.mutation(internal.waitlist.queueWaitlistOpenEmails, handOff(batch, 2));
+
+  expect(await sentTo(t)).toEqual([address(1)]);
 });
 
 test("a batch run twice emails nobody twice and continues the sweep once", async () => {

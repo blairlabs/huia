@@ -24,6 +24,7 @@ import {
   canJoinWaitlist,
   notificationBatch,
   notificationBatchSend,
+  queueWaitlistEmails,
   waitlistEmailReason,
 } from "@/convex/lib/waitlistEmails";
 import type { NotificationBatch, WaitlistEmailReason } from "@/convex/lib/waitlistEmails";
@@ -277,6 +278,30 @@ async function continueNotificationSweep(ctx: MutationCtx, batch: NotificationBa
     reason: batch.reason,
     cursor: batch.nextCursor,
   });
+}
+
+/**
+ * Release the entries a batch never emailed because the Event closed or filled, and start a new sweep if it can email its Waitlist again already.
+ *
+ * The change that let it do so queued a sweep of its own, but that one may have run while these entries still counted as queued, and passed them by. The new sweep starts from the front, so they still go before people who joined later.
+ */
+async function releaseNotificationBatch(
+  ctx: MutationCtx,
+  batch: NotificationBatch,
+  unsent: Doc<"waitlistEntries">[],
+  event: Doc<"events"> | null,
+) {
+  const now = Date.now();
+
+  for (const entry of unsent) {
+    await applyWaitlistNotificationEvent(ctx, entry, {
+      type: "queue-released",
+      at: now,
+      queuedAt: batch.notificationQueuedAt,
+    });
+  }
+
+  if (event) await queueWaitlistEmails(ctx, event, batch.reason);
 }
 
 async function queueEntryEmails(
@@ -856,7 +881,7 @@ export const queueNotificationBatch = internalMutation({
 });
 
 /**
- * End a batch that `sendWaitlistOpenBatch` got through: release the entries it did not email because the Event closed or filled, and start the sweep's next batch.
+ * End a batch that `sendWaitlistOpenBatch` got through: start the sweep's next batch, or release the entries it did not email because the Event closed or filled.
  *
  * Does nothing once `resumeNotificationBatch` has taken the batch over, so only one of them continues the sweep.
  */
@@ -869,14 +894,12 @@ export const finishNotificationBatch = internalMutation({
 
     await ctx.scheduler.cancel(resumeJobId);
 
-    const now = Date.now();
+    const unsent = await unsentBatchEntries(ctx, batch);
 
-    for (const entry of await unsentBatchEntries(ctx, batch)) {
-      await applyWaitlistNotificationEvent(ctx, entry, {
-        type: "queue-released",
-        at: now,
-        queuedAt: batch.notificationQueuedAt,
-      });
+    if (unsent.length > 0) {
+      const event = await ctx.db.get("events", batch.eventId);
+
+      return await releaseNotificationBatch(ctx, batch, unsent, event);
     }
 
     await continueNotificationSweep(ctx, batch);
@@ -884,14 +907,21 @@ export const finishNotificationBatch = internalMutation({
 });
 
 /**
- * Take over a batch whose action never finished it: try its unsent entries again, or mark them failed after `NOTIFICATION_BATCH_ATTEMPTS` tries and go on with the sweep.
+ * Take over a batch whose action never finished it: try its unsent entries again, or mark them failed after `NOTIFICATION_BATCH_ATTEMPTS` tries and go on with the sweep. If the Event has closed or filled, release them instead.
  *
  * Trying again cannot email anyone twice, even if the first action is still running: a hand-off only takes a queued entry, and moves it on in the same transaction.
  */
 export const resumeNotificationBatch = internalMutation({
   args: notificationBatch.fields,
   handler: async (ctx, batch) => {
-    const unsent = await unsentBatchEntries(ctx, batch);
+    const [unsent, event] = await Promise.all([
+      unsentBatchEntries(ctx, batch),
+      ctx.db.get("events", batch.eventId),
+    ]);
+
+    if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) {
+      return await releaseNotificationBatch(ctx, batch, unsent, event);
+    }
 
     if (unsent.length > 0 && batch.attempt < NOTIFICATION_BATCH_ATTEMPTS) {
       await startNotificationBatch(ctx, {

@@ -99,6 +99,39 @@ test("a confirmation for a dated event attaches the event's .ics", async () => {
   expect(lines).toContain(`UID:ticket-${ticket.accessToken}@huia.app`);
 });
 
+async function outboxText(t: Awaited<ReturnType<typeof setUp>>["t"]) {
+  const [email] = await t.run(async (ctx) => await ctx.db.query("devOutbox").take(1));
+
+  return (email?.html ?? "").replaceAll(/<!--.*?-->/g, "");
+}
+
+test("a confirmation says when and where the event is", async () => {
+  const { t, sendConfirmation } = await setUp({
+    startDate: NOV_18,
+    startTime: 19 * 60,
+    location: "Town Hall",
+  });
+
+  await sendConfirmation();
+
+  const text = await outboxText(t);
+
+  expect(text).toContain("When: Wednesday, 18 November 2026 at 7:00 pm");
+  expect(text).toContain("Where: Town Hall");
+});
+
+test("a confirmation leaves out a date and place that are not set", async () => {
+  const { t, sendConfirmation } = await setUp({ location: undefined });
+
+  await sendConfirmation();
+
+  const text = await outboxText(t);
+
+  expect(text).toContain("Spring Gala");
+  expect(text).not.toContain("When:");
+  expect(text).not.toContain("Where:");
+});
+
 async function outboxCalendarLinks(t: Awaited<ReturnType<typeof setUp>>["t"]) {
   const [email] = await t.run(async (ctx) => await ctx.db.query("devOutbox").take(1));
 

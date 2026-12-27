@@ -349,8 +349,8 @@ importers:
         specifier: ^3.35.2
         version: 3.35.2
       altcha:
-        specifier: ^3.9.0
-        version: 3.9.0
+        specifier: ^3.9.1
+        version: 3.9.1
       altcha-lib:
         specifier: ^2.10.0
         version: 2.10.0(cors@2.8.6)
@@ -4101,8 +4101,8 @@ packages:
       hono:
         optional: true
 
-  altcha@3.9.0:
-    resolution: {integrity: sha512-j/EvSmQeMIdpi3PQEjtZ0mwyJ6ambk4BtITCLwHJ6vgdBFFIQ9Z7Y6O0ga2yk7kOeseoz8E6TEgCrrb7Bu2pUA==}
+  altcha@3.9.1:
+    resolution: {integrity: sha512-OyAJ3FXt4kOfzclyLBPL7hch4U/0+CdabKmYbuWjPKme3NF5Kwv7gI0lENOAee/TtB2uX/a8BRVUcxxSNjpyOA==}
 
   ansi-regex@5.0.1:
     resolution: {integrity: sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==}
@@ -9143,7 +9143,7 @@ snapshots:
     optionalDependencies:
       cors: 2.8.6
 
-  altcha@3.9.0:
+  altcha@3.9.1:
     dependencies:
       hash-wasm: 4.13.0
 

@@ -62,11 +62,11 @@ export function startDashboardLoads(
 
 /** Lists in `context` the queries `run` asks for at once, without running them or anything after them. */
 function listOpeningQueries(
-  { context: { dashboardLoads }, location: { pathname }, abortController }: DashboardLoadArgs,
+  { context: { dashboardLoads }, abortController }: DashboardLoadArgs,
   run: DashboardLoad,
 ) {
-  dashboardLoads.openingPage ??= { pathname, queries: [] };
-  const { queries } = dashboardLoads.openingPage;
+  dashboardLoads.openingQueries ??= [];
+  const queries = dashboardLoads.openingQueries;
 
   void run({
     query: ({ queryKey: [, query, args] }) => {

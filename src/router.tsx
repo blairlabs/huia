@@ -63,10 +63,10 @@ export function getRouter() {
     context: { queryClient, pageConvexToken, dashboardLoads } satisfies RouterContext,
     dehydrate: () => ({
       convexToken: pageConvexToken.pending && revealPageConvexToken(pageConvexToken.pending),
-      openingPage: dashboardLoads.openingPage,
+      openingQueries: dashboardLoads.openingQueries,
     }),
-    hydrate: async ({ convexToken, openingPage }) => {
-      dashboardLoads.openingPage = openingPage;
+    hydrate: async ({ convexToken, openingQueries }) => {
+      dashboardLoads.openingQueries = openingQueries;
 
       if (convexToken) pageConvexToken.value = await receivePageConvexToken(convexToken);
     },

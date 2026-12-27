@@ -10,11 +10,8 @@ export type ConvexQueryKey = readonly [
   Record<string, Value | undefined>,
 ];
 
-/** What the loaders of the dashboard page at `pathname` ask Convex for, listed by its server render. */
-export type OpeningPage = {
-  pathname: string;
-  queries: { name: string; args: Record<string, JSONValue> }[];
-};
+/** A Convex query and its arguments, as a dashboard page's server render lists it for the browser. */
+export type OpeningQuery = { name: string; args: Record<string, JSONValue> };
 
 /** Shared TanStack Router context holding the QueryClient, the page's Convex token and active dashboard route load state. */
 export type RouterContext = {
@@ -23,6 +20,7 @@ export type RouterContext = {
   dashboardLoads: {
     session?: AbortSignal;
     loadedFunctions?: Set<unknown>;
-    openingPage?: OpeningPage;
+    /** What the loaders of the page the server rendered ask Convex for. Gone once the browser is done with it. */
+    openingQueries?: OpeningQuery[];
   };
 };

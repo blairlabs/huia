@@ -1,4 +1,8 @@
-import { Redacted } from "effect";
+import { Redacted, Result } from "effect";
+import { z } from "zod";
+import { parseJson } from "@/shared/json";
+
+const tokenClaims = z.object({ sessionId: z.string() });
 
 /**
  * Convex token of a dashboard page's session: `pending` while the server render fetches it, then
@@ -34,4 +38,20 @@ export async function receivePageConvexToken(
   ]);
 
   return token === undefined ? undefined : Redacted.make(token);
+}
+
+/** The Better Auth session a Convex token was made for, or `undefined` for a token that names none. */
+export function convexTokenSessionId(token: Redacted.Redacted): string | undefined {
+  const payload = (Redacted.value(token).split(".")[1] ?? "")
+    .replaceAll("-", "+")
+    .replaceAll("_", "/");
+
+  const claims = Result.getOrUndefined(
+    Result.flatMap(
+      Result.try(() => atob(payload)),
+      parseJson,
+    ),
+  );
+
+  return tokenClaims.safeParse(claims).data?.sessionId;
 }

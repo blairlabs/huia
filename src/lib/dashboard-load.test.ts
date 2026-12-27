@@ -107,22 +107,19 @@ test("the server render lists what a page's loaders ask for at once, and runs no
     steps += 1;
   });
 
-  expect(context.dashboardLoads.openingPage).toEqual({
-    pathname: `/dashboard/events/${EVENT_ID}/participants`,
-    queries: [
-      { name: "events/queries:getById", args: { eventId: EVENT_ID } },
-      { name: "analytics:forEvent", args: { eventId: EVENT_ID } },
-      {
-        name: "registrations:listPage",
-        args: {
-          eventId: EVENT_ID,
-          sort: "registered",
-          order: "desc",
-          paginationOpts: FIRST_TABLE_PAGE,
-        },
+  expect(context.dashboardLoads.openingQueries).toEqual([
+    { name: "events/queries:getById", args: { eventId: EVENT_ID } },
+    { name: "analytics:forEvent", args: { eventId: EVENT_ID } },
+    {
+      name: "registrations:listPage",
+      args: {
+        eventId: EVENT_ID,
+        sort: "registered",
+        order: "desc",
+        paginationOpts: FIRST_TABLE_PAGE,
       },
-    ],
-  });
+    },
+  ]);
 
   expect(steps).toBe(0);
   expect(reads).toEqual([]);

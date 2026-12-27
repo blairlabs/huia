@@ -9,6 +9,7 @@ import { ParticipantAnswerField } from "@/features/participants/participant-answ
 import { participantSchema } from "@/features/participants/participant-form";
 import type { ParticipantFormValues } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
+import { truncate } from "@/shared/notification-content";
 import {
   checkInSessionLabel,
   diffSessionCheckIns,
@@ -17,7 +18,10 @@ import {
 } from "@/shared/check-in-sessions";
 import type { CheckInSession } from "@/shared/check-in-sessions";
 import type { ParticipantAnswerInput, ParticipantAnswerValue } from "@/shared/participant-answers";
+import { casesHandled } from "@/shared/defects";
 import { isPhoneAnswer, phoneInputFromStored } from "@/shared/phone";
+import type { RegistrationDetails } from "@/shared/registrations";
+import { formatAnswer } from "@/shared/template-variables";
 import { parseValidated } from "@/lib/schema-validator";
 
 function initialAnswer(value: ParticipantAnswerValue): ParticipantAnswerInput {
@@ -51,6 +55,36 @@ function defaultValues(
     sessionCheckIns: initialSessionCheckIns(reg, sessions),
     answers: initialAnswers(reg, fields),
   };
+}
+
+function storedAnswers(reg: Registration, fields: ParticipantField[]) {
+  return Object.fromEntries(
+    fields.map((field) => [field._id, reg.fieldValues[field._id]?.value ?? null]),
+  );
+}
+
+const SHOWN_VALUE_MAX_CHARS = 200;
+
+function changedMeanwhileMessage(stored: RegistrationDetails, fields: ParticipantField[]): string {
+  const values = [
+    { label: "Name", value: stored.attendeeName },
+    { label: "Email", value: stored.attendeeEmail },
+    ...fields.map(({ _id, label, options }) => {
+      const answer = stored.answers?.[_id];
+
+      return { label, value: answer === undefined ? undefined : formatAnswer(answer, options) };
+    }),
+  ];
+
+  const changes = values.flatMap(({ label, value }) => {
+    if (value === undefined) return [];
+
+    return value === ""
+      ? [`${label} was cleared`]
+      : [`${label} was changed to "${truncate(value, SHOWN_VALUE_MAX_CHARS)}"`];
+  });
+
+  return `While you were editing: ${changes.join("; ")}. Save again to use your version.`;
 }
 
 function EditParticipantFields({
@@ -141,7 +175,7 @@ function EditParticipantFields({
   );
 }
 
-/** Edit a Registration's details, Participant Field answers, and per-session Check-in status; Check-in changes are diffed against the mount-time snapshot. */
+/** Edit a Registration's details, Participant Field answers, and per-session Check-in status. Saves only what this person changed, and asks before replacing something another person changed while the dialog was open. */
 export function EditParticipantDialog({
   reg,
   fields,
@@ -166,6 +200,12 @@ export function EditParticipantDialog({
     defaultValues(reg, fields, sessions),
   );
 
+  const [shown, setShown] = useState(() => ({
+    attendeeName: reg.attendeeName,
+    attendeeEmail: reg.attendeeEmail,
+    answers: storedAnswers(reg, fields),
+  }));
+
   return (
     <FormDialog<ParticipantFormValues>
       open={open}
@@ -177,7 +217,7 @@ export function EditParticipantDialog({
       defaultValues={mountedDefaults}
       validators={{ onSubmit: schema }}
       revalidateOnChange
-      onSubmit={async ({ value }) => {
+      onSubmit={async ({ value, isChanged }) => {
         const parsed = parseValidated(schema, value);
 
         const sessionUpdates = diffSessionCheckIns(
@@ -186,13 +226,41 @@ export function EditParticipantDialog({
           parsed.sessionCheckIns,
         );
 
-        await update({
+        const nameChanged = isChanged("attendeeName");
+        const emailChanged = isChanged("attendeeEmail");
+
+        const changedAnswers = <T,>(answers: Record<string, T>) =>
+          Object.fromEntries(
+            Object.entries(answers).filter(([fieldId]) => isChanged(`answers.${fieldId}`)),
+          );
+
+        const saved = await update({
           registrationId: reg._id,
-          attendeeName: parsed.attendeeName,
-          attendeeEmail: parsed.attendeeEmail,
-          answers: parsed.answers,
+          attendeeName: nameChanged ? parsed.attendeeName : undefined,
+          attendeeEmail: emailChanged ? parsed.attendeeEmail : undefined,
+          answers: changedAnswers(parsed.answers),
+          replacing: {
+            attendeeName: nameChanged ? shown.attendeeName : undefined,
+            attendeeEmail: emailChanged ? shown.attendeeEmail : undefined,
+            answers: changedAnswers(shown.answers),
+          },
           sessionCheckIns: sessionUpdates,
         });
+
+        switch (saved.kind) {
+          case "saved":
+            return;
+          case "changedMeanwhile": {
+            const { answers, ...details } = saved.stored;
+
+            setShown({ ...shown, ...details, answers: { ...shown.answers, ...answers } });
+
+            return { ok: false, error: changedMeanwhileMessage(saved.stored, fields) };
+          }
+
+          default:
+            return casesHandled(saved);
+        }
       }}
     >
       <EditParticipantFields

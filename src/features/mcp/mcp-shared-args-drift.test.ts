@@ -248,9 +248,9 @@ const MCP_WRITE_TOOL_SHARED_ARGS = {
           .optional(),
         reason: "unmatchedLabel is the dashboard CSV import's fallback for an unknown option label",
       },
-      partialAnswers: {
+      replacing: {
         kind: "not-exposed",
-        reason: "update_registration always sends partialAnswers: true",
+        reason: "update_registration makes one immediate edit, not one a person had open",
       },
     },
   },

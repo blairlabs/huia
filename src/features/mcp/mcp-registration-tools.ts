@@ -453,7 +453,6 @@ const updateRegistrationTool = defineMcpTool({
       registrationId: asId<"registrations">(registrationId),
       ...changes,
       answers: answersById?.success,
-      partialAnswers: true,
     });
 
     return mcpRecordResult(

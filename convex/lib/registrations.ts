@@ -2,12 +2,14 @@ import { deliverableNotifications } from "@/convex/notifications/notificationDel
 import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import { ConvexError } from "convex/values";
 import * as Data from "effect/Data";
+import * as Equal from "effect/Equal";
 import * as Match from "effect/Match";
 import * as Result from "effect/Result";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
+  answerHasValue,
   answersExceedTotal,
   isSelectAnswer,
   isSelectLabelInput,
@@ -44,6 +46,7 @@ import {
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { isPhoneAnswer, phoneAnswerSearchText } from "@/shared/phone";
+import type { RegistrationDetails } from "@/shared/registrations";
 
 /** Stored map of Participant Field IDs to snapshot answers on a Registration. */
 export type FieldValues = Doc<"registrations">["fieldValues"];
@@ -88,6 +91,41 @@ export class EmailAlreadyRegisteredError extends Data.TaggedError("EmailAlreadyR
 export type RegistrationValidationError =
   | ParticipantAnswersRejectedError
   | EmailAlreadyRegisteredError;
+
+function sameAnswer(a: ParticipantAnswerValue, b: ParticipantAnswerValue): boolean {
+  return (!answerHasValue(a) && !answerHasValue(b)) || Equal.equals(a, b);
+}
+
+type EditedRegistration = Pick<
+  Doc<"registrations">,
+  "attendeeName" | "attendeeEmail" | "fieldValues"
+>;
+
+/** The stored values, among those `replacing` lists, that are neither what the editor was shown nor what `next` would save, or `null` if there are none. */
+export function detailsChangedSinceShown(
+  stored: EditedRegistration,
+  next: EditedRegistration,
+  replacing: RegistrationDetails,
+): RegistrationDetails | null {
+  const changed: RegistrationDetails = {};
+
+  for (const key of ["attendeeName", "attendeeEmail"] as const) {
+    if (replacing[key] === undefined || stored[key] === replacing[key]) continue;
+
+    if (stored[key] !== next[key]) changed[key] = stored[key];
+  }
+
+  for (const [fieldId, shown] of Object.entries(replacing.answers ?? {})) {
+    const current = stored.fieldValues[fieldId]?.value ?? null;
+    const saving = next.fieldValues[fieldId]?.value ?? null;
+
+    if (sameAnswer(current, shown) || sameAnswer(current, saving)) continue;
+
+    changed.answers = { ...changed.answers, [fieldId]: current };
+  }
+
+  return Object.keys(changed).length > 0 ? changed : null;
+}
 
 /** Translate a rejected Registration edit or submission into the `ConvexError` that rejects the request. */
 export function registrationRejection(error: RegistrationValidationError) {

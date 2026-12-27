@@ -4,20 +4,22 @@ import type { CSSProperties, Ref } from "react";
 import { useMutation } from "convex/react";
 import { Effect, Result } from "effect";
 import { State } from "altcha/types";
-import type { CSSVariables, WidgetMethods } from "altcha/types";
+import type { Challenge, CSSVariables, WidgetMethods } from "altcha/types";
 import { api } from "@/convex/_generated/api";
 import { spamCheckError } from "@/features/verification/spam-check-error";
 import type { SpamCheckError } from "@/features/verification/spam-check-error";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { runClientEffect } from "@/lib/run-client-effect";
 
-/**
- * Imperative handle for the ALTCHA widget; `reset` clears the solved payload for another request.
- *
- * `solve` returns a program that succeeds with the verified payload, or fails with a `SpamCheckError` with reason `LoadFailed` when the ALTCHA script cannot load, or `Failed` when verification ends without a payload. Interrupting it stops waiting for verification.
- */
+/** Imperative handle for the ALTCHA widget. */
 export type AltchaHandle = {
+  /**
+   * Solves the spam check, starting verification if needed. Interrupting stops waiting.
+   *
+   * @returns A program that succeeds with the verified payload, or fails with `SpamCheckError` (`LoadFailed` when the ALTCHA script cannot load, or `Failed` when verification ends without a payload).
+   */
   solve: () => Effect.Effect<string, SpamCheckError>;
+  /** Clears the solved payload and resets the widget for another request. */
   reset: () => void;
 };
 
@@ -63,13 +65,44 @@ const loadAltcha: Effect.Effect<void, SpamCheckError> = Effect.tryPromise({
   Effect.andThen(Effect.promise(async () => await customElements.whenDefined("altcha-widget"))),
 );
 
-/** Render the ALTCHA spam-check widget for a form, fetching its challenge from the Convex backend and exposing solve and reset through its ref. */
-export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: string }) {
+/** Configures the widget once; ALTCHA's own `auto: "onload"` timer can cancel a submit-triggered check and stops focus triggers after `reset()`. */
+function configureWidget(widget: AltchaElement, createChallenge: () => Promise<Challenge>) {
+  if (widget.getConfiguration().challenge === CHALLENGE_URL) return;
+
+  void widget.configure({
+    challenge: CHALLENGE_URL,
+    auto: "onfocus",
+    fetch: async () => Response.json(await createChallenge()),
+  });
+}
+
+/** Starts one check; `widget.verify()` awaits hooks before entering `VERIFYING`, and an overlapping call aborts the first. */
+function startVerify(widget: AltchaElement, starting: { current: boolean }) {
+  if (starting.current || widget.getState() === State.VERIFYING) return;
+
+  starting.current = true;
+  void widget.verify();
+}
+
+/**
+ * Renders the ALTCHA spam-check widget for a form, fetching its challenge from the Convex backend and exposing solve and reset through its ref.
+ *
+ * Starts when a field in `form` gets focus (`start="on-focus"`), or as soon as the widget loads (`start="on-mount"`).
+ */
+export function AltchaWidget({
+  ref,
+  form,
+  start = "on-focus",
+}: {
+  ref: Ref<AltchaHandle>;
+  form: string;
+  start?: "on-focus" | "on-mount";
+}) {
   const createChallenge = useMutation(api.verificationCodes.altchaChallenge);
   const createChallengeRef = useRef(createChallenge);
   const widgetRef = useRef<AltchaElement>(null);
   const payloadRef = useRef<string | null>(null);
-  const waitersRef = useRef<((change: StateChange["detail"]) => void)[]>([]);
+  const startingRef = useRef(false);
 
   useEffect(() => {
     createChallengeRef.current = createChallenge;
@@ -83,18 +116,15 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
     function onStateChange(event: Event) {
       if (!isStateChange(event)) return;
 
+      startingRef.current = false;
       payloadRef.current = event.detail.state === State.VERIFIED ? event.detail.payload : null;
-
-      if (event.detail.state === State.VERIFYING) return;
-
-      for (const resolve of waitersRef.current.splice(0)) resolve(event.detail);
     }
 
     widget.addEventListener("statechange", onStateChange);
 
     let cancelled = false;
 
-    async function configure() {
+    async function prepare() {
       const loaded = await runClientEffect(loadAltcha);
 
       if (Result.isFailure(loaded)) {
@@ -105,20 +135,20 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
 
       if (cancelled || !widget) return;
 
-      await widget.configure({
-        challenge: CHALLENGE_URL,
-        auto: "onfocus",
-        fetch: async () => Response.json(await createChallengeRef.current({})),
-      });
+      configureWidget(widget, () => createChallengeRef.current({}));
+
+      if (start === "on-mount" && widget.getState() === State.UNVERIFIED) {
+        startVerify(widget, startingRef);
+      }
     }
 
-    void configure();
+    void prepare();
 
     return () => {
       cancelled = true;
       widget.removeEventListener("statechange", onStateChange);
     };
-  }, []);
+  }, [start]);
 
   useImperativeHandle(
     ref,
@@ -126,24 +156,28 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
       solve: Effect.fnUntraced(function* () {
         if (payloadRef.current) return payloadRef.current;
 
+        yield* loadAltcha;
+
         const widget = widgetRef.current;
 
         if (!widget) return yield* spamCheckError("Failed");
 
-        yield* loadAltcha;
+        if (payloadRef.current) return payloadRef.current;
+
+        configureWidget(widget, () => createChallengeRef.current({}));
 
         const change = yield* Effect.callback<StateChange["detail"]>((resume) => {
-          const waiters = waitersRef.current;
-          const waiter = (settled: StateChange["detail"]) => resume(Effect.succeed(settled));
+          function onStateChange(event: Event) {
+            if (!isStateChange(event) || event.detail.state === State.VERIFYING) return;
 
-          waiters.push(waiter);
+            resume(Effect.succeed(event.detail));
+          }
 
-          if (widget.getState() !== State.VERIFYING) void widget.verify();
+          widget.addEventListener("statechange", onStateChange);
+          startVerify(widget, startingRef);
 
           return Effect.sync(() => {
-            const index = waiters.indexOf(waiter);
-
-            if (index !== -1) waiters.splice(index, 1);
+            widget.removeEventListener("statechange", onStateChange);
           });
         });
 
@@ -155,6 +189,7 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
       }),
       reset: () => {
         payloadRef.current = null;
+        startingRef.current = false;
         widgetRef.current?.reset();
       },
     }),

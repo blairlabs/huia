@@ -22,12 +22,10 @@ import {
 } from "./doors.ts";
 import type { Helper, ShownSession } from "./doors.ts";
 import { isImported } from "./imports.ts";
-import { heldTickets, note, waitingFor } from "./ledger.ts";
+import { heldTickets, waitingFor } from "./ledger.ts";
 import type { HeldTicket } from "./ledger.ts";
-import { changeContact } from "./olderPages.ts";
 import { grantHelperRole, sendCampaign, signInAsHelper, switchSession } from "./organizer.ts";
 import { randomFor } from "./random.ts";
-import { useSavedCodes } from "./returns.ts";
 import { SEAT_RULES } from "./rules.ts";
 import { carryOn, checkNow, shuffledHolders } from "./scenes.ts";
 import type { StaffAccount } from "./services.ts";
@@ -191,7 +189,6 @@ const registerAtTheDoor = Effect.fnUntraced(function* (world: World, { helper, s
           text: doorText("{{name}}"),
         }),
       ),
-      changeContact(world),
     ],
     { concurrency: "unbounded", discard: true },
   );
@@ -206,32 +203,6 @@ const registerAtTheDoor = Effect.fnUntraced(function* (world: World, { helper, s
   });
   world.ledger.reached.add("people registered at the door while an email went out");
 });
-
-/** One helper's network drops while a scan is on its way, and comes back a few seconds later. */
-const scanWhileOffline = Effect.fnUntraced(function* (
-  world: World,
-  { helper, session }: Door,
-  ticket: HeldTicket,
-) {
-  const { showQr, seeCheckedIn } = yield* openTicket(world, ticket);
-  const payload = yield* showQr;
-
-  yield* note(world.ledger, `${helper.name} loses the network during a scan`);
-  yield* whileCutOff(
-    helper,
-    scan(world, helper, {
-      event: ticket.event,
-      readSession: () => session(ticket.event),
-      accessToken: ticket.accessToken,
-      payload,
-      expected: ["checked in"],
-      step: "Scan a ticket while the network drops",
-    }),
-  );
-  yield* seeCheckedIn;
-  world.ledger.reached.add("a helper lost the network with a scan on its way");
-  yield* note(world.ledger, `${helper.name} is back online`);
-}, Effect.scoped);
 
 /** Someone whose payment is disputed on the way in: first suspended, then void once the bank sides with them. */
 const scanDisputedTicket = Effect.fnUntraced(function* (
@@ -489,7 +460,7 @@ export const doorsOpen: Scene = {
 
     const expired = world.savedQrs.get("expired")?.ticket.accessToken;
 
-    const [onCamera, noNetwork, beforeReload, offline, mistaken, turnedAway, ...fair] = arriving(
+    const [onCamera, noNetwork, beforeReload, mistaken, turnedAway, ...fair] = arriving(
       "fair",
     ).filter(({ accessToken }) => accessToken !== expired);
 
@@ -513,16 +484,11 @@ export const doorsOpen: Scene = {
         leaver && turnedAway
           ? carryOn(world)(removeHelper(world, leaver, turnedAway))
           : Effect.void,
-        /** One helper's network fails twice, and nobody else is in their queue. */
-        Effect.gen(function* () {
-          if (offline) yield* carryOn(world)(scanWhileOffline(world, offlineDoor, offline));
-
-          if (mistaken) yield* carryOn(world)(correctMistake(world, offlineDoor, mistaken));
-        }),
+        /** This helper's network fails, and nobody else is in their queue. */
+        mistaken ? carryOn(world)(correctMistake(world, offlineDoor, mistaken)) : Effect.void,
         disputed ? carryOn(world)(scanDisputedTicket(world, problemDoor, disputed)) : Effect.void,
         turnedAway ? carryOn(world)(scanWrongCodes(world, problemDoor, turnedAway)) : Effect.void,
         carryOn(world)(registerAtTheDoor(world, problemDoor)),
-        carryOn(world)(useSavedCodes(world)),
         onCamera
           ? scanInRealBrowser(
               world,

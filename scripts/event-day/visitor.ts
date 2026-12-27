@@ -148,7 +148,7 @@ const readCode = Effect.fnUntraced(function* (world: World, person: Person, sinc
  *
  * @returns The code, or `undefined` once they give up.
  */
-export const verifyEmail = Effect.fn("verifyEmail")(function* (world: World, person: Person) {
+const verifyEmail = Effect.fn("verifyEmail")(function* (world: World, person: Person) {
   const { slug } = world.events[person.event];
 
   for (let waits = 0; ; waits += 1) {
@@ -262,17 +262,13 @@ const gaveUp = ({ id }: Person) =>
   });
 
 /**
- * Opens the form for a free event and gets a code, unless they `saved` one, for a scene that decides when to send it and as the page looked when.
+ * Opens the form for a free event and gets a code, for a scene that decides when to send it and as the page looked when.
  *
  * @returns The form, or fails with `StoryError` when they give up after being told to wait.
  */
-export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (
-  world: World,
-  person: Person,
-  saved?: Verification,
-) {
+export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (world: World, person: Person) {
   const { client, page, readPage, network } = yield* openEventPage(world, person);
-  const verification = saved ?? (yield* verifyEmail(world, person));
+  const verification = yield* verifyEmail(world, person);
 
   if (!verification) return yield* gaveUp(person);
 
@@ -788,12 +784,6 @@ export const visit = Effect.fn("visit")(function* (world: World, person: Person)
   yield* Effect.sleep(person.arrivesAfterMs);
 
   const story = Effect.gen(function* () {
-    if (person.habit === "abandons") {
-      yield* Effect.scoped(openEventPage(world, person));
-
-      return "abandoned the form" as const;
-    }
-
     const outcome = yield* visitOnce(world, person).pipe(
       /** Someone just gave a seat back, and the page tells them to register after all. */
       Effect.catchTag("Refused", (refusal) =>

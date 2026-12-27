@@ -29,7 +29,6 @@ export type EventPlan = {
 /** What one person does differently from someone who fills in the form once and leaves. */
 type Habit =
   | "none"
-  | "abandons"
   | "double-clicks"
   | "retries"
   | "loses-connection"
@@ -90,8 +89,6 @@ export type Sizes = {
   readonly swarmMs: number;
   /** How long the rush at the door lasts. */
   readonly doorsMs: number;
-  /** Whether the day is long enough for a verification code to expire, which takes ten minutes. */
-  readonly codesExpire: boolean;
 };
 
 /** Named sizes: `small` for a quick check and `large` for a busy day. */
@@ -108,7 +105,6 @@ export const PROFILES = {
     cancellations: 3,
     swarmMs: 8_000,
     doorsMs: 6_000,
-    codesExpire: false,
   },
   large: {
     fairPeople: 300,
@@ -122,7 +118,6 @@ export const PROFILES = {
     cancellations: 10,
     swarmMs: 90_000,
     doorsMs: 60_000,
-    codesExpire: true,
   },
 } as const satisfies Record<string, Sizes>;
 
@@ -175,7 +170,6 @@ const HABITS: readonly Habit[] = [
   "none",
   "double-clicks",
   "none",
-  "abandons",
   "mistypes-code",
   "none",
   "retries",
@@ -279,7 +273,7 @@ export const planPeople = Effect.fn("planPeople")(function* (seed: string, sizes
     crowd.reduce((total, [, count]) => total + count, 0),
   );
 
-  /** One each for the first people at the conference who finish the form, where there is a seat for everyone. */
+  /** One each for the first people at the conference, where there is a seat for everyone. */
   const unusualNames = UNUSUAL_NAMES.values();
 
   return crowd.flatMap(([event, count], crowdIndex) => {
@@ -297,8 +291,7 @@ export const planPeople = Effect.fn("planPeople")(function* (seed: string, sizes
       const madeUp = typed[before + index];
       const madeUpName = random.chance(ODD_NAME) ? madeUp?.name : undefined;
 
-      const unusualName =
-        event === "conference" && habit !== "abandons" ? unusualNames.next().value : undefined;
+      const unusualName = event === "conference" ? unusualNames.next().value : undefined;
 
       const suffix = random.pick(["", "", "", "+tickets", `.${madeUp?.mailbox ?? ""}`]);
       const email = `${id}${suffix}@example.org`;

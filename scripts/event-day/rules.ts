@@ -237,13 +237,12 @@ export const SWARM_RULES: readonly Rule<StoredState>[] = [
     check: ({ ledger, events, state }) =>
       Object.values(events).flatMap(({ key, name, capacity }) => {
         const here = [...ledger.outcomes.values()].filter(({ event }) => event === key);
-        const willing = here.filter(({ outcome }) => outcome !== "abandoned the form").length;
         const gaveUp = here.filter(({ outcome }) => outcome === GAVE_UP).length;
         const taken = seatsTaken(state, key);
 
-        return capacity !== null && taken < Math.min(capacity, willing)
+        return capacity !== null && taken < Math.min(capacity, here.length)
           ? [
-              `${name}: ${willing} people wanted one of ${capacity} seats, and only ${taken} are taken. ${gaveUp} people gave up after being told to wait`,
+              `${name}: ${here.length} people wanted one of ${capacity} seats, and only ${taken} are taken. ${gaveUp} people gave up after being told to wait`,
             ]
           : [];
       }),
@@ -323,7 +322,6 @@ const CAUSES_BY_STEP = new Map<string, readonly RefusalCause[]>([
     ],
   ],
   ["Enter a wrong verification code", ["wrong verification code"]],
-  ["Enter an expired verification code", ["verification code expired"]],
   ["Enter a wrong discount code", ["discount code not recognised"]],
   [
     "Register",

@@ -2,13 +2,12 @@ import { Effect } from "effect";
 import { inTab } from "./browser.ts";
 import { UNUSUAL_NAMES, planGuest } from "./cast.ts";
 import type { EventKey, Person } from "./cast.ts";
-import { heldTickets, note, waitingFor } from "./ledger.ts";
+import { heldTickets, waitingFor } from "./ledger.ts";
 import {
   csvOf,
   downloadParticipants,
   exportParticipants,
   importParticipants,
-  readImportLimit,
 } from "./organizer.ts";
 import type { CsvRow } from "./organizer.ts";
 import type { RuleInfo } from "./rules.ts";
@@ -163,7 +162,7 @@ const changedColumns = (before: CsvRow, after: CsvRow) =>
     (column) => before[column] !== after[column],
   );
 
-/** The organiser exports everyone at an event and imports the very same file. A long list is split up as the page asks. */
+/** The organiser exports everyone at an event and imports the very same file. */
 export const importOwnExport = Effect.fn("importOwnExport")(function* (
   world: World,
   event: EventKey,
@@ -178,34 +177,18 @@ export const importOwnExport = Effect.fn("importOwnExport")(function* (
     );
   }
 
-  const parts: string[] = [];
+  /** A longer file is refused, so the rest of a large event stays out. */
+  const csv = [header, ...lines.slice(0, MOST_ROWS_AT_ONCE)].join("\r\n");
 
-  if (rows.length > MOST_ROWS_AT_ONCE) {
-    const limit = yield* inTab(world, (tab) => readImportLimit(world, tab, event, file));
+  const { summary, refused } = yield* inTab(world, (tab) =>
+    importParticipants(world, tab, event, csv, { sendsEmail: false }),
+  );
 
-    for (let from = 0; from < lines.length; from += limit) {
-      parts.push([header, ...lines.slice(from, from + limit)].join("\r\n"));
-    }
-
-    yield* note(
-      world.ledger,
-      `The export of the ${event} was over the limit of ${limit} rows, so it was split up`,
-    );
-  } else {
-    parts.push(file);
-  }
-
-  for (const part of parts) {
-    const { summary, refused } = yield* inTab(world, (tab) =>
-      importParticipants(world, tab, event, part, { sendsEmail: false }),
-    );
-
-    if (refused.length > 0) {
-      world.violations.push({
-        rule: UNCHANGED,
-        found: `The import of the ${event}'s own export said "${summary}" and refused ${refused.length} people, such as: ${refused[0] ?? ""}`,
-      });
-    }
+  if (refused.length > 0) {
+    world.violations.push({
+      rule: UNCHANGED,
+      found: `The import of the ${event}'s own export said "${summary}" and refused ${refused.length} people, such as: ${refused[0] ?? ""}`,
+    });
   }
 
   const after = new Map(

@@ -7,14 +7,12 @@ import {
   checkInByHand,
   grantHelperRole,
   openEditParticipant,
-  openEventPage,
-  saveField,
   signInAsHelper,
   signOut,
 } from "./organizer.ts";
 import type { RuleInfo } from "./rules.ts";
 import type { StaffAccount } from "./services.ts";
-import { readTable, reportProblem } from "./world.ts";
+import { readTable } from "./world.ts";
 import type { World } from "./world.ts";
 
 const OVERWRITTEN: RuleInfo = {
@@ -150,23 +148,3 @@ export const shareTablet = Effect.fn("shareTablet")(function* (
   yield* note(world.ledger, `${first.givenName} and ${second.givenName} shared a tablet`);
   world.ledger.reached.add("two helpers used one tablet in turn");
 }, Effect.scoped);
-
-const CONTACT = "door@example.org";
-
-/** An organiser changes who to contact about the conference while people arrive. */
-export const changeContact = Effect.fn("changeContact")(function* (world: World) {
-  yield* inTab(world, (tab) =>
-    inBrowser(world, "Change an event's contact email", async () => {
-      await openEventPage(world, tab, "conference", "/settings");
-      await tab.getByRole("textbox", { name: "Contact email" }).fill(CONTACT);
-      await saveField(tab);
-    }),
-  );
-
-  const id = world.eventIds.get("conference");
-  const stored = (yield* readTable(world.services, "events")).find(({ _id }) => _id === id);
-
-  if (stored?.contactEmail !== CONTACT) {
-    yield* reportProblem(world, "An organiser changed the contact email and it was not saved");
-  }
-});

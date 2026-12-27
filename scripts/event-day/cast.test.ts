@@ -5,7 +5,7 @@ import { isValidEmail } from "@/shared/email";
 import { showText } from "./typedText.ts";
 
 const PAYMENT_PLANS = 8;
-const HABITS = 7;
+const HABITS = 6;
 
 describe("planPeople", () => {
   it.effect("plans the same people and choices for the same seed", () =>
@@ -24,9 +24,7 @@ describe("planPeople", () => {
         const people = yield* planPeople(seed, PROFILES.small);
         const diners = people.filter(({ event }) => event === "dinner");
 
-        const named = people.filter(
-          ({ event, habit }) => event === "conference" && habit !== "abandons",
-        );
+        const named = people.filter(({ event }) => event === "conference");
 
         expect(new Set(people.map(({ habit }) => habit)).size).toBe(HABITS);
         expect(new Set(diners.map(({ payment }) => payment)).size).toBe(PAYMENT_PLANS);

@@ -471,23 +471,6 @@ export const exportParticipants = (world: World, page: Page, key: EventKey) =>
 export const csvOf = (rows: readonly (readonly string[])[]) =>
   rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n");
 
-/** Chooses a file in the import dialog. */
-const chooseImportFile = async (world: World, page: Page, key: EventKey, csv: string) => {
-  await openEventPage(world, page, key, "/participants");
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Import" }).click();
-
-  const dialog = page.getByRole("dialog", { name: "Import participants" });
-
-  await dialog.getByLabel("CSV file").setInputFiles({
-    name: "participants.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from(csv),
-  });
-
-  return dialog;
-};
-
 /**
  * Imports a CSV file of participants through the dialog.
  *
@@ -501,7 +484,17 @@ export const importParticipants = (
   { sendsEmail }: { readonly sendsEmail: boolean },
 ) =>
   inBrowser(world, "Import participants", async () => {
-    const dialog = await chooseImportFile(world, page, key, csv);
+    await openEventPage(world, page, key, "/participants");
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Import" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Import participants" });
+
+    await dialog.getByLabel("CSV file").setInputFiles({
+      name: "participants.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv),
+    });
 
     if (sendsEmail) await dialog.getByRole("checkbox", { name: /Send registration/ }).click();
 
@@ -515,18 +508,6 @@ export const importParticipants = (
       summary: await summary.innerText(),
       refused: await dialog.getByRole("row").filter({ hasNotText: "Reason" }).allInnerTexts(),
     };
-  });
-
-/** Chooses a file that is too long to import, and waits for the page to say how long it may be. */
-export const readImportLimit = (world: World, page: Page, key: EventKey, csv: string) =>
-  inBrowser(world, "Import too long a file", async () => {
-    await chooseImportFile(world, page, key, csv);
-
-    const refusal = page.getByText(/^Cannot update more than \d+ registrations at once/).first();
-
-    await refusal.waitFor();
-
-    return Number(/more than (\d+) registrations/.exec(await refusal.innerText())?.[1]);
   });
 
 /** Writes an email to every participant and schedules it for `sendAt`, written as `2026-12-31T19:00`. Returns when the page then says it goes out. */

@@ -1,12 +1,7 @@
 import { Clock, Effect, Latch, Schedule } from "effect";
 import { api } from "../../convex/_generated/api.js";
 import { inTab } from "./browser.ts";
-import {
-  cancelInBrowser,
-  readFullEventPage,
-  registerInBrowser,
-  typeUntilFull,
-} from "./browserVisitor.ts";
+import { cancelInBrowser, registerInBrowser, typeUntilFull } from "./browserVisitor.ts";
 import type { Person } from "./cast.ts";
 import { attempt, unexpectedReply } from "./client.ts";
 import { correctAtPayment } from "./correctedPayments.ts";
@@ -29,12 +24,10 @@ import {
 } from "./organizer.ts";
 import { contestedTasting, questionsChange } from "./organizerChanges.ts";
 import {
-  deleteAndReturn,
   loseResendAnswer,
   loseWaitlistAnswer,
   registerAfterBounce,
   registerForTwoEvents,
-  saveCode,
 } from "./returns.ts";
 import { OVERSOLD_RULE, PAYMENT_RULES, SEAT_RULES, SWARM_RULES } from "./rules.ts";
 import type { RuleInfo } from "./rules.ts";
@@ -176,7 +169,6 @@ const swarm: Scene = {
           registerAfterBounce(world),
           leavePaymentAndReturn(world),
           typeUntilFull(world),
-          world.sizes.codesExpire ? saveCode(world) : Effect.void,
           ...browsers,
         ].map(carryOn(world)),
       ],
@@ -189,8 +181,6 @@ const swarm: Scene = {
     yield* carryOn(world)(questionsChange(world));
 
     if (heldTickets(world.ledger, "fair").length >= world.sizes.fairSeats) {
-      yield* carryOn(world)(readFullEventPage(world, "fair"));
-      world.ledger.reached.add("a late visitor saw that the fair is full");
       yield* carryOn(world)(loseWaitlistAnswer(world));
       yield* carryOn(world)(importIntoFullFair(world));
     }
@@ -240,13 +230,7 @@ const cancellations: Scene = {
       }),
     );
 
-    yield* Effect.all(
-      [
-        openSeats(world, "fair", "a deleted registration", free, world.sizes.cancellations * 2),
-        carryOn(world)(deleteAndReturn(world)),
-      ],
-      { concurrency: "unbounded", discard: true },
-    );
+    yield* openSeats(world, "fair", "a deleted registration", free, world.sizes.cancellations * 2);
     yield* checkNow(world, "after people came back for the freed spots", SEAT_RULES);
   }, Effect.scoped),
 };

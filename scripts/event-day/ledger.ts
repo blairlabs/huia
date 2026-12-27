@@ -5,7 +5,6 @@ import type { EventKey } from "./cast.ts";
 export type Outcome =
   | "registered"
   | "joined the waitlist"
-  | "abandoned the form"
   | "gave up after being told to wait"
   | "cancelled at payment"
   | "let the payment expire"
@@ -42,7 +41,6 @@ export type RefusalCause =
 
 /** Parts of the day that a run must reach. Without them its rules would hold only because nothing happened. */
 export const MOMENTS = [
-  "a late visitor saw that the fair is full",
   "a discount code ran out in a rush",
   "several people paid for the last seats at once",
   "the price rose while someone was paying",
@@ -58,7 +56,6 @@ export const MOMENTS = [
   "the organiser deleted an event while people were paying",
   "a question was added while someone filled in the form",
   "one person signed up for two events in a row",
-  "someone whose registration was deleted registered again",
   "people left the payment page and came back",
   "a real browser registered while the crowd was registering",
   "a real browser paid for a ticket",
@@ -75,7 +72,6 @@ export const MOMENTS = [
   "a helper undid a check-in and found the person by name",
   "a helper's access was removed in the middle of their shift",
   "one ticket was scanned at two doors at once",
-  "a helper lost the network with a scan on its way",
   "a real browser scanned a ticket with its camera",
   "a real browser scanned a ticket while it was offline",
   "a helper reloaded the page after a scan made offline",

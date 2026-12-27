@@ -382,20 +382,6 @@ export const typeUntilFull = Effect.fnUntraced(function* (world: World) {
   world.ledger.reached.add("the last seat went while someone was filling in the form");
 }, Effect.scoped);
 
-/** Opens a full event's page, where someone new must be told why they can't have a ticket and what they can do instead. */
-export const readFullEventPage = Effect.fnUntraced(function* (world: World, event: EventKey) {
-  const page = yield* openBrowserPage(world, `Late visitor at the ${event}`);
-
-  yield* inBrowser(world, "Read that an event is full", async () => {
-    await page.goto(`${world.services.appUrl}/events/${world.events[event].slug}`);
-    await page.getByText("This event is full").first().waitFor();
-    await page
-      .getByRole("button", { name: /waitlist/i })
-      .first()
-      .waitFor();
-  });
-}, Effect.scoped);
-
 /** Presses Cancel on the payment page in a real browser, which leads back to the event. */
 export const cancelInBrowser = Effect.fnUntraced(function* (
   world: World,

@@ -42,6 +42,8 @@ function showWaiting() {
  * check-ins share one toast, because stacked toasts hide each other, and leaving the page meanwhile
  * asks first: a check-in made with no connection is lost with the page, and Convex's own warning
  * counts only requests it has sent.
+ *
+ * @returns The check-in's own success or failure, unchanged.
  */
 export function announceWaitingCheckIn<A, E>(
   checkIn: Effect.Effect<A, E>,

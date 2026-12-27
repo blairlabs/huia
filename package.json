@@ -31,7 +31,7 @@
     "bench:qr": "node scripts/bench-qr-decoder.ts"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@base-ui/react": "^1.10.0",
     "@better-auth/cimd": "1.7.31",
     "@better-auth/core": "1.7.31",
     "@better-auth/mcp": "1.7.31",

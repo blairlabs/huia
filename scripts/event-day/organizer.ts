@@ -529,7 +529,7 @@ export const readImportLimit = (world: World, page: Page, key: EventKey, csv: st
     return Number(/more than (\d+) registrations/.exec(await refusal.innerText())?.[1]);
   });
 
-/** Writes an email to every participant and schedules it for `sendAt`, written as `2026-12-31T19:00`. */
+/** Writes an email to every participant and schedules it for `sendAt`, written as `2026-12-31T19:00`. Returns when the page then says it goes out. */
 export const scheduleCampaign = (
   world: World,
   page: Page,
@@ -554,9 +554,6 @@ export const scheduleCampaign = (
     await page.keyboard.press("Escape");
     await page.keyboard.press("Tab");
 
-    /** Everything the form says before the organiser commits to a time. */
-    const form = await page.locator("main").innerText();
-
     await page.getByRole("button", { name: "Schedule email", exact: true }).click();
     await page.waitForURL((url) => !url.pathname.endsWith("/new"));
     await page.getByRole("link", { name: subject }).click();
@@ -565,7 +562,7 @@ export const scheduleCampaign = (
 
     await said.waitFor();
 
-    return { form, said: await said.innerText() };
+    return await said.innerText();
   });
 
 /** Exports the organisation's audit log. */

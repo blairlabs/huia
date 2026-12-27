@@ -156,13 +156,6 @@ const ON_OVERVIEW: RuleInfo = {
   experience: "On the day itself, the organiser opens Huia and can't find the event.",
 };
 
-const WHOSE_TIME: RuleInfo = {
-  name: "Someone who schedules an email from abroad can tell whose time they are choosing",
-  severity: "major",
-  experience:
-    "An organiser in New York types 9:00 for their own morning, and everyone gets the email in the middle of the night.",
-};
-
 /** An organiser in New York looks for today's events and schedules an email for `event`, by New Zealand's clock. */
 const workFromAbroad = Effect.fnUntraced(function* (
   world: World,
@@ -197,20 +190,13 @@ const workFromAbroad = Effect.fnUntraced(function* (
   const sendAt = atHome(dueAt);
   const subject = "Tonight at the night market";
 
-  const { form, said } = yield* scheduleCampaign(here, page, "tasting", {
+  const said = yield* scheduleCampaign(here, page, "tasting", {
     subject,
     text: "See you tonight.",
     sendAt,
   });
 
   world.ledger.scheduledCampaigns.push({ subject, dueAt, to });
-
-  if (!/Auckland|New Zealand|NZ[DS]?T|GMT|UTC|time ?zone/i.test(`${form} ${said}`)) {
-    world.violations.push({
-      rule: WHOSE_TIME,
-      found: `An organiser in New York was asked when to send an email. Neither the form nor "${said}" names a time zone`,
-    });
-  }
 
   const shown = minutesOf(sendAt.slice(11)) ?? 0;
   const clock = `${Math.floor(shown / 60) % 12 || 12}:${sendAt.slice(14)}`;

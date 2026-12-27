@@ -26,6 +26,8 @@ const listen = (port: number, receive: (received: Received) => void) =>
         incoming.on("end", () => receive({ incoming, body: Buffer.concat(chunks), reply }));
       });
 
+      /** The port was free a moment ago, so a failure here is not one a run can get over. */
+      server.once("error", (cause) => resume(Effect.die(cause)));
       server.listen(port, LOOPBACK_HOST, () => resume(Effect.succeed(server)));
     }),
     (server) =>

@@ -15,8 +15,8 @@ import type { BadgeRegistration } from "@/features/badges/badge-template-config"
 import { badgeBrandingFor } from "@/features/badges/badge-branding";
 import { badgesPdfFilename, batchBadgeConfig } from "@/features/badges/badge-print-output";
 import type { BadgePrintOutput } from "@/features/badges/badge-print-output";
-import { generateBadgePdfBlob } from "@/features/badges/pdf/generate-pdf";
-import type { BadgePdfGenerationError } from "@/features/badges/pdf/generate-pdf";
+import { generatePdfJob } from "@/features/pdf-generation/generate-pdf-job";
+import type { PdfJobError } from "@/features/pdf-generation/pdf-job";
 import { printPdfBlob } from "@/lib/print-pdf";
 import type { PdfPrintError } from "@/lib/print-pdf";
 import { downloadBlob } from "@/lib/download";
@@ -62,7 +62,7 @@ class NoBadgeParticipants extends Data.TaggedError("NoBadgeParticipants")<{
 
 type BadgePrintError =
   | BadgeReprintConfigError
-  | BadgePdfGenerationError
+  | PdfJobError
   | PdfPrintError
   | BadgeQueryRefused
   | NoBadgeParticipants;
@@ -205,10 +205,13 @@ const renderBadges = Effect.fnUntraced(function* (
     template?.sponsorLogos.map((logo) => logo.url) ?? [],
   );
 
-  const blob = yield* generateBadgePdfBlob({
-    participants: loaded.map((registration) => resolveParticipant(registration, fields)),
-    branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
-    config,
+  const blob = yield* generatePdfJob({
+    kind: "badges",
+    props: {
+      participants: loaded.map((registration) => resolveParticipant(registration, fields)),
+      branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
+      config,
+    },
   });
 
   return { blob, count: loaded.length };
@@ -233,10 +236,13 @@ const renderCheckInBadge = Effect.fnUntraced(function* (
     data.template?.sponsorLogos.map((logo) => logo.url) ?? [],
   );
 
-  return yield* generateBadgePdfBlob({
-    participants: [data.participant],
-    branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
-    config,
+  return yield* generatePdfJob({
+    kind: "badges",
+    props: {
+      participants: [data.participant],
+      branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
+      config,
+    },
   });
 });
 

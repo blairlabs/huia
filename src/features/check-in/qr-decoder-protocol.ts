@@ -1,6 +1,8 @@
 import { Data, Result } from "effect";
 import { casesHandled } from "@/shared/defects";
 
+export { describeWorkerError } from "@/lib/worker-error";
+
 /** Which decoder in the scanner's worker, main-thread, native cascade produced a failure. */
 export type QrDecoderName = "worker" | "main-thread" | "native";
 
@@ -50,13 +52,6 @@ export type QrDetectOutcome = Result.Result<string | null, QrDecoderError>;
 
 /** A scan awaiting the worker's response for its request id. */
 export type PendingQrScan = { resolve: (outcome: QrDetectOutcome) => void };
-
-/** Describes a thrown value as a serialisable name and message without including arbitrary data. */
-export function describeWorkerError(cause: unknown): QrWorkerErrorDetails {
-  if (cause instanceof Error) return { name: cause.name, message: cause.message };
-
-  return { name: "UnknownError", message: "A non-error value was thrown" };
-}
 
 function workerFailure(
   operation: "initializeDecoder" | "decodeFrame",

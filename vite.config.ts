@@ -135,6 +135,9 @@ const rawControls = Object.entries({
   message: `Replace the raw <${element}> with ${replacement}. If src/components/ui lacks the primitive, add it from coss with \`pnpm dlx shadcn@latest add @coss/<name>\` rather than styling the element by hand.`,
 }));
 
+/** Files Fast Refresh leaves alone: packages, and the PDF documents, which run in a worker where its code fails for want of a `window`. */
+const noFastRefresh = [/\/node_modules\//, /\/src\/features\/[^/]+\/pdf\//];
+
 /** Vite+ configuration for formatting, oxlint rules, path aliases, TanStack Start/React plugins, and Vitest. */
 const config = defineConfig({
   fmt: {
@@ -892,8 +895,15 @@ const config = defineConfig({
     watch: { ignored: ["**/.repos/**"] },
   },
   build: { sourcemap: false },
+  /** The PDF worker loads its renderer through `import()`, which the default format cannot split into files. */
+  worker: { format: "es" },
   environments: uploadSourcemaps ? { client: { build: { sourcemap: "hidden" } } } : {},
-  plugins: lazyPlugins(() => [tailwindcss(), tanstackStart(), viteReact(), ...sentryPlugins()]),
+  plugins: lazyPlugins(() => [
+    tailwindcss(),
+    tanstackStart(),
+    viteReact({ refreshExclude: noFastRefresh }),
+    ...sentryPlugins(),
+  ]),
   test: {
     environment: "edge-runtime",
     env: {

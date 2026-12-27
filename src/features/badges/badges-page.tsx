@@ -20,7 +20,7 @@ import { ContentPage } from "@/components/content-page";
 import { Text } from "@/components/text";
 import { FIRST_TABLE_PAGE, participantsListQuery } from "@/features/events/event-table-queries";
 import { BadgesCustomizer } from "@/features/badges/badges-customizer";
-import { generateBadgePdfBlob } from "@/features/badges/pdf/generate-pdf";
+import { generatePdfJob } from "@/features/pdf-generation/generate-pdf-job";
 import { normalizeBadgeExportConfig } from "@/features/badges/export-config";
 import { printPdfBlob } from "@/lib/print-pdf";
 import { savedBadgeConfig, testSheetParticipants } from "@/features/badges/badge-print-output";
@@ -195,10 +195,13 @@ function BadgesEditor({
       try {
         const printed = await runClientEffect(
           Effect.suspend(() =>
-            generateBadgePdfBlob({
-              participants: testSheetParticipants(config, participants),
-              branding: brandingFor(config),
-              config,
+            generatePdfJob({
+              kind: "badges",
+              props: {
+                participants: testSheetParticipants(config, participants),
+                branding: brandingFor(config),
+                config,
+              },
             }),
           ).pipe(Effect.flatMap(printPdfBlob)),
         );

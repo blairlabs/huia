@@ -11,21 +11,10 @@ type WorkerScope = {
 // eslint-disable-next-line typescript/no-unsafe-type-assertion -- the worker scope is intentionally narrower than globalThis.
 const workerScope = globalThis as WorkerScope;
 
-/** Posts the response back, or rethrows on a macrotask so the browser surfaces a worker "error" event. */
-function postResponse(response: PdfWorkerResponse): void {
-  try {
-    workerScope.postMessage(response, []);
-  } catch (cause) {
-    setTimeout(() => {
-      throw cause;
-    });
-  }
-}
-
 workerScope.addEventListener("message", (event) => {
   Effect.runFork(
     answerPdfJob(event.data).pipe(
-      Effect.tap((response) => Effect.sync(() => postResponse(response))),
+      Effect.tap((response) => Effect.sync(() => workerScope.postMessage(response, []))),
     ),
   );
 });

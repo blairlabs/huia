@@ -1,11 +1,8 @@
 import { Effect } from "effect";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
-import { describeWorkerError } from "@/features/check-in/qr-decoder-protocol";
-import type {
-  QrDecodeRequest,
-  QrWorkerErrorDetails,
-  QrWorkerResponse,
-} from "@/features/check-in/qr-decoder-protocol";
+import { describeWorkerError } from "@/lib/worker-error";
+import type { WorkerErrorDetails } from "@/lib/worker-error";
+import type { QrDecodeRequest, QrWorkerResponse } from "@/features/check-in/qr-decoder-protocol";
 import {
   ZXING_READER_OPTIONS,
   createDecodeFailureTracker,
@@ -44,7 +41,7 @@ workerScope.addEventListener("message", (event) => {
   );
 });
 
-let lastDecodeFailure: QrWorkerErrorDetails = {
+let lastDecodeFailure: WorkerErrorDetails = {
   name: "UnknownError",
   message: "No decode failure recorded",
 };
@@ -58,7 +55,7 @@ const failureTracker = createDecodeFailureTracker(() => {
 
 /** Decodes one frame; every request gets exactly one `decode-result` or `decode-failed` response. */
 function decodeFrame(request: QrDecodeRequest): Effect.Effect<QrWorkerResponse> {
-  // eslint-disable-next-line effecttsgo/global-error-in-effect-catch -- QrWorkerErrorDetails is the plain name and message posted to the page, not an Error.
+  // eslint-disable-next-line effecttsgo/global-error-in-effect-catch -- WorkerErrorDetails is the plain name and message posted to the page, not an Error.
   return Effect.tryPromise({
     try: async () => {
       await zxingReady;

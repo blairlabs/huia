@@ -1,7 +1,6 @@
 import { Data, Result } from "effect";
+import type { WorkerErrorDetails } from "@/lib/worker-error";
 import { casesHandled } from "@/shared/defects";
-
-export { describeWorkerError } from "@/lib/worker-error";
 
 /** Which decoder in the scanner's worker, main-thread, native cascade produced a failure. */
 export type QrDecoderName = "worker" | "main-thread" | "native";
@@ -30,9 +29,6 @@ export type QrDecodeRequest = {
   buffer: ArrayBuffer;
 };
 
-/** Serialisable description of an error thrown inside the decoder worker. */
-export type QrWorkerErrorDetails = { name: string; message: string };
-
 /**
  * Message the QR decoder worker posts back. Every request id gets exactly one `decode-result` or
  * `decode-failed`; `decoder-error` reports that the decoder can no longer decode, either because
@@ -40,11 +36,11 @@ export type QrWorkerErrorDetails = { name: string; message: string };
  */
 export type QrWorkerResponse =
   | { type: "decode-result"; id: number; value: string | null }
-  | { type: "decode-failed"; id: number; error: QrWorkerErrorDetails }
+  | { type: "decode-failed"; id: number; error: WorkerErrorDetails }
   | {
       type: "decoder-error";
       reason: "InitializationFailed" | "DecodeFailed";
-      error: QrWorkerErrorDetails;
+      error: WorkerErrorDetails;
     };
 
 /** Outcome of decoding one camera frame: the QR value or `null` when none was found. */
@@ -56,7 +52,7 @@ export type PendingQrScan = { resolve: (outcome: QrDetectOutcome) => void };
 function workerFailure(
   operation: "initializeDecoder" | "decodeFrame",
   reason: "InitializationFailed" | "DecodeFailed",
-  error: QrWorkerErrorDetails,
+  error: WorkerErrorDetails,
 ) {
   return new QrDecoderError({
     operation,

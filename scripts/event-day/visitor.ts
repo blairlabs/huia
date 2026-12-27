@@ -548,7 +548,7 @@ const visitPaidEvent = Effect.fnUntraced(function* (
 
   /** They leave the page open until after the rush, when the dinner is full and others are waiting for their seat. */
   if (person.payment === "cancels" || person.payment === "expires") {
-    world.lingering.push({ person, sessionId });
+    world.lingering.push({ person, sessionId, submissionKey });
 
     return "left the payment page open";
   }

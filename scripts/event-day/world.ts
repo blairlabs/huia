@@ -56,8 +56,13 @@ export type World = {
   readonly violations: Violation[];
 };
 
-/** Someone who has left the payment page open: their person, and the payment that holds a seat. */
-export type Lingering = { readonly person: Person; readonly sessionId: string };
+/** Someone who has left the payment page open, and the payment that holds a seat for them. */
+export type Lingering = {
+  readonly person: Person;
+  readonly sessionId: string;
+  /** What their tab remembers to recognise its own unfinished payment. */
+  readonly submissionKey: string;
+};
 
 /** A QR code someone saved as a screenshot. */
 export type SavedQr = {

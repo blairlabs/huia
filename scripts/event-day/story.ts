@@ -439,19 +439,27 @@ const cancellations: Scene = {
 /** Presses Cancel on the payment page in a real browser, which leads back to the event. */
 const cancelInBrowser = Effect.fnUntraced(function* (
   world: World,
-  { person, sessionId }: Lingering,
+  { person, sessionId, submissionKey }: Lingering,
 ) {
   const page = yield* openBrowserPage(world, `${person.id} at the payment page`);
+  const { slug } = world.events.dinner;
 
   yield* inBrowser(world, "Cancel at payment", async () => {
+    /** This person filled the form in without a browser, so their tab's memory of it is put back first. */
+    await page.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [
+      `huia:checkout-attempt:${slug}`,
+      submissionKey,
+    ] as const);
     await page.goto(`${world.services.stripeUrl}/checkout/${sessionId}`);
     await page.getByRole("link", { name: "Cancel" }).click();
-    await page.waitForURL(`${world.services.appUrl}/events/${world.events.dinner.slug}/**`);
-    await page.getByRole("textbox", { name: "Full name" }).waitFor();
+    await page.waitForURL(`${world.services.appUrl}/events/${slug}/**`);
   });
   world.ledger.cancelledPayments.push({ sessionId, email: person.email });
   world.ledger.outcomes.set(person.id, { event: person.event, outcome: "cancelled at payment" });
   world.ledger.reached.add("someone cancelled at payment");
+  yield* inBrowser(world, "See the form again after cancelling at payment", () =>
+    page.getByRole("textbox", { name: "Full name" }).waitFor(),
+  );
 }, Effect.scoped);
 
 const paymentsFallThrough: Scene = {

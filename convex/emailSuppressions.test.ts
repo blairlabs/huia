@@ -316,11 +316,11 @@ test("a campaign skips a suppressed participant without reporting a campaign fai
 test("a waitlist email to a suppressed address fails the entry instead of marking it notified", async () => {
   const t = convexTest(schema, modules);
 
-  const entryId = await t.run(async (ctx) => {
+  const { eventId, entryId } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: organization._id });
+    const event = await insertEvent(ctx, { orgId: organization._id, status: "open" });
 
-    return await ctx.db.insert("waitlistEntries", {
+    const waitlistEntryId = await ctx.db.insert("waitlistEntries", {
       eventId: event._id,
       name: "Ana",
       email: "ana@example.com",
@@ -328,18 +328,25 @@ test("a waitlist email to a suppressed address fails the entry instead of markin
       notificationQueuedAt: 10,
       updatedAt: Date.now(),
     });
+
+    return { eventId: event._id, entryId: waitlistEntryId };
   });
 
   await suppress(t, "ana@example.com", "complaint");
 
-  await t.mutation(internal.waitlist.queueWaitlistOpenEmail, {
-    entryId,
-    email: "ana@example.com",
+  await t.mutation(internal.waitlist.queueWaitlistOpenEmails, {
+    eventId,
     notificationQueuedAt: 10,
-    recipientName: "Ana",
-    replyTo: null,
-    subject: "A spot opened",
-    html: "<p>Register now</p>",
+    emails: [
+      {
+        entryId,
+        email: "ana@example.com",
+        recipientName: "Ana",
+        replyTo: null,
+        subject: "A spot opened",
+        html: "<p>Register now</p>",
+      },
+    ],
   });
 
   const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
@@ -401,36 +408,5 @@ test("the dev mailbox can simulate a permanent bounce that suppresses the addres
   });
   expect(await suppressions(t)).toMatchObject([
     { address: "ana@example.com", reason: "hard_bounce", devOutboxId: outboxId },
-  ]);
-});
-
-async function insertQueuedWaitlistEntry(t: TestConvexApp, name: string, email: string) {
-  return await t.run(async (ctx) => {
-    const organization = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: organization._id, status: "open" });
-
-    return await ctx.db.insert("waitlistEntries", {
-      eventId: event._id,
-      name,
-      email,
-      ...personIndexFields(name, email),
-      notificationQueuedAt: 1000,
-      updatedAt: Date.now(),
-    });
-  });
-}
-
-test("a waitlist display name cannot add a second mailbox to the To value", async () => {
-  const t = convexTest(schema, modules);
-  const entryId = await insertQueuedWaitlistEntry(t, "victim@example.com,", "attacker@example.com");
-
-  await t.action(internal.communications.emails.sendWaitlistOpen, {
-    entryId,
-    reason: "spot-opened",
-    notificationQueuedAt: 1000,
-  });
-
-  expect((await outboxEmails(t)).map((message) => message.to)).toEqual([
-    '"victim@example.com," <attacker@example.com>',
   ]);
 });

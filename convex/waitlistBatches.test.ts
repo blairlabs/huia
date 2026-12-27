@@ -195,6 +195,10 @@ async function statuses(t: TestConvexApp, entryIds: Id<"waitlistEntries">[]) {
   );
 }
 
+async function readEntry(t: TestConvexApp, entryId: Id<"waitlistEntries">) {
+  return await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
+}
+
 function repeated(status: string, count: number): string[] {
   return Array.from({ length: count }, () => status);
 }
@@ -407,6 +411,9 @@ test("an email the transport breaks on fails only its own entry", async () => {
 
   expect(transport).toHaveBeenCalledTimes(3);
   expect(await statuses(t, entryIds)).toEqual(["notified", "failed", "notified"]);
+  expect((await readEntry(t, itemAt(entryIds, 1)))?.notificationFailure).toEqual({
+    reason: "email-not-queued",
+  });
   expect(logs()).toContainEqual(
     expect.objectContaining({
       message: "Waitlist open email could not be queued",
@@ -490,6 +497,44 @@ test("a hand-off from a batch whose entries were released and queued again sends
   expect(await sentTo(t)).toEqual([address(1)]);
 });
 
+test("a batch whose entry was released and queued again cannot email, fail or release it", async () => {
+  const { t, event, entryIds } = await seedWaitlist(1);
+  const batch = await queueFirstBatch(t, event._id);
+  const entryId = itemAt(entryIds, 0);
+  const queuedAgainAt = batch.notificationQueuedAt + 1;
+
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: queuedAgainAt }),
+  );
+  await t.mutation(internal.waitlist.markNotificationsFailed, {
+    entryIds: [entryId],
+    notificationQueuedAt: batch.notificationQueuedAt,
+    failure: { reason: "email-not-queued" },
+  });
+  await send(t, batch);
+
+  const entry = await readEntry(t, entryId);
+
+  expect(await sentTo(t)).toEqual([]);
+  expect(entry).toMatchObject({ notificationQueuedAt: queuedAgainAt });
+  expect(entry?.notificationFailure).toBeUndefined();
+});
+
+test("a display name cannot add a second mailbox to the To value", async () => {
+  const { t, event, entryIds } = await seedWaitlist(1);
+
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch("waitlistEntries", itemAt(entryIds, 0), { name: "victim@example.com," }),
+  );
+  await send(t, await queueFirstBatch(t, event._id));
+
+  const emails = await t.run(async (ctx) => await ctx.db.query("devOutbox").take(5));
+
+  expect(emails.map((email) => email.to)).toEqual([`"victim@example.com," <${address(0)}>`]);
+});
+
 test("a batch run twice emails nobody twice and continues the sweep once", async () => {
   const { t, event } = await seedWaitlist(NOTIFICATION_BATCH_LIMIT + 1);
   const batch = await queueFirstBatch(t, event._id);
@@ -532,32 +577,6 @@ test("a slow action that finishes after its batch was resumed does not continue 
   expect(await pendingJobs(t, "queueNotificationBatch")).toBe(1);
 });
 
-test("jobs queued by the old one-person sender still send, alongside a sweep that skips their entries", async () => {
-  const { t, event, entryIds } = await seedWaitlist(3);
-  const queuedAt = Date.now() - 1000;
-
-  await t.run(async (ctx) => {
-    for (const entryId of entryIds.slice(0, 2)) {
-      await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: queuedAt });
-      await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
-        entryId,
-        reason: "registration-opened",
-        notificationQueuedAt: queuedAt,
-      });
-    }
-  });
-
-  const batch = await queueFirstBatch(t, event._id);
-
-  expect(batch.entryIds).toEqual([itemAt(entryIds, 2)]);
-
-  await send(t, batch);
-  await finishJobs(t);
-
-  expect((await sentTo(t)).toSorted()).toEqual(addresses(0, 3));
-  expect(await statuses(t, entryIds)).toEqual(repeated("notified", 3));
-});
-
 test("a batch without email delivery marks its entries failed and logs once", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
 
@@ -580,4 +599,28 @@ test("a batch without email delivery marks its entries failed and logs once", as
       emailsNotSent: 3,
     }),
   ]);
+});
+
+test("a hand-off without email delivery records it on the entry instead of throwing", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+
+  const { t, event, entryIds } = await seedWaitlist(1);
+  const batch = await queueFirstBatch(t, event._id);
+  const entryId = itemAt(entryIds, 0);
+  const logs = captureLogLines();
+
+  await t.mutation(internal.waitlist.queueWaitlistOpenEmails, handOff(batch, 1));
+
+  const entry = await readEntry(t, entryId);
+
+  expect(logs()).toContainEqual(
+    expect.objectContaining({
+      message: "Waitlist open email could not be queued",
+      entryId,
+      operation: "prepareEmail",
+      reason: "TransportNotConfigured",
+    }),
+  );
+  expect(entry?.notificationFailure).toEqual({ reason: "email-not-configured" });
+  expect(entry?.notificationQueuedAt).toBeUndefined();
 });

@@ -8,7 +8,7 @@ const VenueMap = lazy(() =>
 /** Height of the public event page's sticky Register bar on a phone, which hides a map at the bottom of the screen. */
 const REGISTER_BAR_HEIGHT = 70;
 
-/** Renders a labelled map of an Event's Location, downloaded once it scrolls into view and kept from then on. */
+/** Renders a labelled map of an Event's Location, downloaded once it scrolls into view and kept from then on. Until then it is a tab stop, so keyboard focus brings it into view too. */
 export function EventMap({
   latitude,
   longitude,
@@ -36,6 +36,7 @@ export function EventMap({
   return (
     <section
       ref={watchUntilSeen}
+      tabIndex={seen ? -1 : 0}
       className="isolate h-72 w-full overflow-hidden rounded-xl border bg-muted"
       aria-label={`Map showing ${label}`}
     >

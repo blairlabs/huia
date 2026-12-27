@@ -581,7 +581,7 @@ test("another visitor cannot spend someone's code allowance or lock their code",
   });
 });
 
-const REQUESTER_BURST = 60;
+const REQUESTER_BURST = 200;
 
 const RATE_LIMIT_REFUSAL =
   /^Too many (?:submissions for this event|codes were requested from your network)/u;
@@ -615,8 +615,10 @@ test("a flooding requester doesn't hold an Event's codes back from anyone else",
   }
 
   for (let minute = 0; minute <= 3; minute += 1) {
-    await flood(minute === 0 ? REQUESTER_BURST : 3);
-    await expect(flood(1)).rejects.toThrow("Too many codes were requested from your network");
+    await flood(minute === 0 ? REQUESTER_BURST : 10);
+    await expect(flood(1)).rejects.toThrow(
+      "Too many codes were requested from your network. Wait a minute, then try again. You may need to try more than once.",
+    );
     await expect(
       sendCode(t, event.slug, `neighbour${minute}@example.com`, { requester: "198.51.100.20" }),
     ).resolves.toMatchObject({ email: `neighbour${minute}@example.com` });
@@ -624,7 +626,7 @@ test("a flooding requester doesn't hold an Event's codes back from anyone else",
   }
 });
 
-test("after its burst, a requester gets three more codes a minute", async () => {
+test("after its burst, a requester gets ten more codes a minute", async () => {
   const { t, event } = await setUp();
   const slugs = await eventSlugs(t, event.orgId, 2);
   const steady = "192.0.2.99";
@@ -650,7 +652,7 @@ test("after its burst, a requester gets three more codes a minute", async () => 
 
   vi.advanceTimersByTime(10 * 60 * 1000);
   await sendUntilRefused();
-  expect(sent).toBe(REQUESTER_BURST + 30);
+  expect(sent).toBe(REQUESTER_BURST + 100);
 });
 
 test("every /64 inside one IPv6 /48 shares one requester budget", async () => {

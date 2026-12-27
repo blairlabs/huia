@@ -58,11 +58,5 @@ export function summarize({ ledger, events }: World): string {
     "",
     "How long each step took",
     ...table([["Step", "Runs", "Typical", "95%", "Slowest"], ...timingRows(ledger)]),
-    ...(ledger.waitlisted.some(({ event }) => event === "fair")
-      ? []
-      : [
-          "",
-          "Not covered: nobody joined the fair's waitlist, so no freed spot was offered. Try more people or fewer seats.",
-        ]),
   ].join("\n");
 }

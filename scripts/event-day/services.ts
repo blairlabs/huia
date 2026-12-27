@@ -6,7 +6,7 @@ import { Console, Data, Effect, FileSystem, Schedule } from "effect";
 import { HttpBody, HttpClient } from "effect/http";
 import {
   STRIPE_EMULATOR_STATE_FILE_ENV,
-  STRIPE_EMULATOR_WEBHOOK_SITE_ENV,
+  STRIPE_EMULATOR_WEBHOOK_PORT_ENV,
 } from "../emulators/stripe/config.ts";
 import { CONVEX_BIN, ROOT, readConvexTarget } from "../lib/convex.ts";
 import { appService } from "../lib/devServices.ts";
@@ -52,11 +52,14 @@ export type EventDayServices = {
   readonly admin: { readonly email: string; readonly password: string };
 };
 
-/** The caller's environment without anything that could point the Convex CLI at another deployment. */
+/** The caller's environment without anything that could point the Convex CLI at another deployment, and with `CI` set because that turns the CLI's error reports to Sentry off. */
 function isolatedEnv(): NodeJS.ProcessEnv {
-  return Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.startsWith("CONVEX_")),
-  );
+  return {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !/^(?:CONVEX_|VERCEL$)/.test(name)),
+    ),
+    CI: "1",
+  };
 }
 
 const commandFailed = (what: string, output: string) =>
@@ -245,7 +248,7 @@ export const startServices = Effect.fn("startServices")(function* (
       ...isolatedEnv(),
       ...stripeProcess.env,
       [STRIPE_EMULATOR_STATE_FILE_ENV]: stripeStateFile,
-      [STRIPE_EMULATOR_WEBHOOK_SITE_ENV]: siteUrl,
+      [STRIPE_EMULATOR_WEBHOOK_PORT_ENV]: String(portOf(ports, "convexSite")),
     },
     cwd: ROOT,
   });

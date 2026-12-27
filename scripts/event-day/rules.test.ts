@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { itemAt } from "@/shared/item-at-test-helper";
 import { PROFILES, planEvents } from "./cast.ts";
 import type { FinalState } from "./finalState.ts";
-import { newLedger } from "./ledger.ts";
+import { MOMENTS, newLedger } from "./ledger.ts";
 import type { HeldTicket, Ledger } from "./ledger.ts";
 import { FINAL_RULES, OFFER_RULES, SWARM_RULES, brokenRules } from "./rules.ts";
 import type { Rule } from "./rules.ts";
@@ -11,9 +11,11 @@ import { confirmationSubject, spotOpenedSubject } from "./visitor.ts";
 type Writable<T> =
   T extends Map<infer Key, infer Value>
     ? Map<Key, Value>
-    : T extends object
-      ? { -readonly [Key in keyof T]: Writable<T[Key]> }
-      : T;
+    : T extends Set<infer Member>
+      ? Set<Member>
+      : T extends object
+        ? { -readonly [Key in keyof T]: Writable<T[Key]> }
+        : T;
 
 type Day = { ledger: Writable<Ledger>; state: Writable<FinalState> };
 
@@ -45,6 +47,7 @@ const row = (email: string, checkedIn: string, paid = "") => ({
 function goodDay(): Day {
   const ledger: Writable<Ledger> = {
     ...newLedger(0),
+    reached: new Set(MOMENTS),
     tickets: structuredClone(TICKETS),
     waitlisted: [{ event: "fair", email: "wes@example.org" }],
     payments: [{ event: "dinner", email: DINER.email, sessionId: "cs_1", cents: 4_500 }],
@@ -76,6 +79,7 @@ function goodDay(): Day {
     })),
     checkouts: [
       {
+        event: "dinner",
         sessionId: "cs_1",
         status: "completed",
         amountCents: 4_500,
@@ -102,12 +106,12 @@ function goodDay(): Day {
       dinner: [row(DINER.email, "FALSE", "45.00")],
       conference: [],
     },
-    auditActions: [
-      "Created event",
-      "Created event",
-      "Created event",
-      "Checked in ticket",
-      "Created campaign",
+    audit: [
+      { actor: "Ada Admin", action: "Created event" },
+      { actor: "Ada Admin", action: "Created event" },
+      { actor: "Ada Admin", action: "Created event" },
+      { actor: "Hana Helper", action: "Checked in ticket" },
+      { actor: "Ada Admin", action: "Created campaign" },
     ],
     failedJobs: [],
   };
@@ -228,7 +232,7 @@ describe("event day rules", () => {
         }),
     ],
     [
-      "Every refusal says clearly why",
+      "Every refusal says clearly why, and for the right reason",
       "a refusal explains nothing",
       ({ ledger }) =>
         ledger.refusals.push({ step: "Register", message: "Server Error", cause: null }),
@@ -255,7 +259,50 @@ describe("event day rules", () => {
     [
       "The audit log lists what staff did",
       "a check-in is missing from the audit log",
-      ({ state }) => state.auditActions.splice(3, 1),
+      ({ state }) => state.audit.splice(3, 1),
+    ],
+    [
+      "The audit log lists what staff did",
+      "a check-in is logged under another helper",
+      ({ state }) => {
+        itemAt(state.audit, 3).actor = "Wiremu Helper";
+      },
+    ],
+    [
+      "No event is oversold",
+      "unfinished payments hold more seats than there are",
+      ({ state }) => {
+        const [paid] = state.checkouts;
+
+        if (paid)
+          state.checkouts.push(
+            { ...paid, sessionId: "cs_2", status: "pending" },
+            { ...paid, sessionId: "cs_3", status: "pending" },
+          );
+      },
+    ],
+    [
+      "Every part of the day happened",
+      "the camera scan was skipped",
+      ({ ledger }) => ledger.reached.delete("a real browser scanned a ticket with its camera"),
+    ],
+    [
+      "Every refusal says clearly why, and for the right reason",
+      "a wrong verification code is blamed on the discount code",
+      ({ ledger }) =>
+        ledger.refusals.push({
+          step: "Enter a wrong verification code",
+          message: "This discount code is invalid or can't be used",
+          cause: "discount code not recognised",
+        }),
+    ],
+    [
+      "Dashboard totals, exports and stored records agree with what happened",
+      "the export gives one person's check-in to another",
+      ({ state }) => {
+        itemAt(state.exports.fair, 0)["Checked in"] = "FALSE";
+        itemAt(state.exports.fair, 1)["Checked in"] = "TRUE";
+      },
     ],
   ])("report '%s' when %s", (rule, _how, spoil) => {
     expect(broken(FINAL_RULES, spoil)).toContain(rule);
@@ -291,7 +338,15 @@ describe("event day rules", () => {
         });
         state.emails.push(offerOf("xia@example.org"));
       }),
-    ).toEqual(["Freed spots are offered in the order people joined the waitlist"]);
+    ).toEqual(["Freed spots are offered to everyone waiting, once each, with nobody skipped"]);
+  });
+
+  it("reports someone waiting who is not offered a seat the organiser freed", () => {
+    expect(
+      broken(OFFER_RULES, ({ ledger }) => {
+        ledger.removed.push(itemAt(FAIR_GOERS, 0));
+      }),
+    ).toEqual(["Freed spots are offered to everyone waiting, once each, with nobody skipped"]);
   });
 
   it("reports an offer that is recorded but was never emailed", () => {
@@ -299,6 +354,6 @@ describe("event day rules", () => {
       broken(OFFER_RULES, ({ state }) => {
         itemAt(state.waitlist, 0).emailed = true;
       }),
-    ).toEqual(["Freed spots are offered in the order people joined the waitlist"]);
+    ).toEqual(["Freed spots are offered to everyone waiting, once each, with nobody skipped"]);
   });
 });

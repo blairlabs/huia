@@ -1,6 +1,6 @@
 import type { EventKey, EventPlan } from "./cast.ts";
-import { causeOf, heldTickets } from "./ledger.ts";
-import type { Ledger } from "./ledger.ts";
+import { MOMENTS, causeOf, heldTickets } from "./ledger.ts";
+import type { HeldTicket, Ledger, RefusalCause } from "./ledger.ts";
 import type { CsvRow } from "./organizer.ts";
 import type { FinalState, StoredState } from "./finalState.ts";
 import { confirmationSubject, spotOpenedSubject, ticketTokenIn } from "./visitor.ts";
@@ -42,20 +42,29 @@ function differences(what: string, expected: readonly string[], actual: readonly
   });
 }
 
+/** Name of the rule that no event ever has more people than seats, also used by the count kept during the swarm. */
+export const OVERSOLD_RULE = "No event is oversold";
+
 /** Rules about seats and tickets, which hold at any quiet moment of the day. */
 export const SEAT_RULES: readonly Rule<StoredState>[] = [
   {
-    name: "No event is oversold",
+    name: OVERSOLD_RULE,
     check: ({ ledger, events, state }) =>
       Object.values(events).flatMap(({ key, name, capacity }) => {
         if (capacity === null) return [];
 
+        const unfinished = state.checkouts.filter(
+          ({ event, status }) => event === key && status === "pending",
+        );
+
+        /** Voiding a ticket before the event frees its seat for someone else. */
+        const stored = state.registrations.filter(
+          ({ event, tickets }) =>
+            event === key && !tickets.some(({ restriction }) => restriction === "void"),
+        );
+
         const counts = {
-          /** Voiding a ticket before the event frees its seat for someone else. */
-          stored: state.registrations.filter(
-            ({ event, tickets }) =>
-              event === key && !tickets.some(({ restriction }) => restriction === "void"),
-          ).length,
+          "stored or held for a payment": stored.length + unfinished.length,
           "handed out": heldTickets(ledger, key).length,
         };
 
@@ -120,8 +129,8 @@ export const SWARM_RULES: readonly Rule<StoredState>[] = [
 /** Rules about the moment freed spots have been offered, before anyone takes one up. */
 export const OFFER_RULES: readonly Rule<StoredState>[] = [
   {
-    name: "Freed spots are offered in the order people joined the waitlist",
-    check: ({ events, state }) =>
+    name: "Freed spots are offered to everyone waiting, once each, with nobody skipped",
+    check: ({ ledger, events, state }) =>
       Object.values(events).flatMap(({ key, name }) => {
         const line = state.waitlist
           .filter(({ event }) => event === key)
@@ -129,9 +138,13 @@ export const OFFER_RULES: readonly Rule<StoredState>[] = [
 
         const subject = spotOpenedSubject(name);
 
-        const offered = new Set(
-          state.emails.flatMap((email) => (email.subject === subject ? [email.to] : [])),
-        );
+        /** Every seat the organiser frees is offered to the whole waitlist, and the first to come back takes it. */
+        const isFreed = ledger.removed.some(({ event }) => event === key);
+        const waiting = ledger.waitlisted.filter(({ event }) => event === key);
+
+        const expected = isFreed
+          ? new Set(waiting.map(({ email }) => email))
+          : line.filter(({ emailed }) => emailed).map(({ email }) => email);
 
         const lastEmailed = line.findLastIndex(({ emailed }) => emailed);
 
@@ -142,11 +155,13 @@ export const OFFER_RULES: readonly Rule<StoredState>[] = [
             ({ email }) => `${name}: ${email} was skipped while someone behind them got an offer`,
           );
 
-        const missing = line
-          .filter(({ email, emailed }) => emailed && !offered.has(email))
-          .map(({ email }) => `${name}: ${email} is marked as offered a spot but got no email`);
-
-        return skipped.concat(missing);
+        return skipped.concat(
+          differences(
+            `${name}: offers`,
+            [...expected],
+            state.emails.filter((email) => email.subject === subject).map(({ to }) => to),
+          ),
+        );
       }),
   },
 ];
@@ -161,9 +176,39 @@ const exportedCheckIns = (row: CsvRow) =>
 
 const SESSIONLESS = "the door";
 
+const TOO_MANY_AT_ONCE = "too many people registering at once";
+
+/** The only right reasons to be turned away at each step. Scans carry their own, one ticket at a time. */
+const CAUSES_BY_STEP = new Map<string, readonly RefusalCause[]>([
+  [
+    "Ask for a verification code",
+    [
+      "event is busy",
+      TOO_MANY_AT_ONCE,
+      "too many codes from this network",
+      "too many codes across Huia",
+      "asked for another code too soon",
+    ],
+  ],
+  ["Enter a wrong verification code", ["wrong verification code"]],
+  ["Enter a wrong discount code", ["discount code not recognised"]],
+  ["Register", [TOO_MANY_AT_ONCE, "event is full", "already registered"]],
+  ["Start a payment", [TOO_MANY_AT_ONCE]],
+  ["Join the waitlist", [TOO_MANY_AT_ONCE]],
+  ["Sign in with SSO", ["too many sign-ins from this network"]],
+]);
+
 /** Rules about the whole day, checked once everyone has gone home. */
 export const FINAL_RULES: readonly Rule<FinalState>[] = [
   ...SEAT_RULES,
+  {
+    name: "Every part of the day happened",
+    check: ({ ledger }) =>
+      MOMENTS.filter((moment) => !ledger.reached.has(moment)).map(
+        (moment) =>
+          `This run never reached "${moment}", so it proves nothing about it. Use more people or helpers, or fewer seats`,
+      ),
+  },
   {
     name: "Nothing broke: no page errors, unhandled failures or requests to the internet",
     check: ({ ledger, state }) => [
@@ -271,10 +316,12 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
       }),
   },
   {
-    name: "Every refusal says clearly why",
+    name: "Every refusal says clearly why, and for the right reason",
     check: ({ ledger }) =>
       ledger.refusals.flatMap(({ step, cause, message }) =>
-        cause === null ? [`"${step}" was refused with an unexplained message: ${message}`] : [],
+        cause === null || !(CAUSES_BY_STEP.get(step) ?? [cause]).includes(cause)
+          ? [`"${step}" was refused for the wrong reason or without one: ${message}`]
+          : [],
       ),
   },
   {
@@ -291,21 +338,17 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
             .map(({ accessToken }) => accessToken),
         );
 
-        const checkIns = ledger.scans.filter(
-          ({ event, result }) => event === key && result.kind === "checked in",
-        ).length;
+        const checkInsOf = (ticket: HeldTicket) =>
+          ledger.scans.filter(
+            ({ accessToken, result }) =>
+              accessToken === ticket.accessToken && result.kind === "checked in",
+          ).length;
 
         const revenue = held.reduce((total, { paidCents }) => total + (paidCents ?? 0), 0);
 
         const comparisons: [what: string, expected: number, actual: number][] = [
           ["registrations on the dashboard", held.length, shown.registrations],
           ["people checked in on the dashboard", admitted.size, shown.checkedIn],
-          ["rows in the export", held.length, rows.length],
-          [
-            "check-ins in the export",
-            checkIns,
-            rows.reduce((total, row) => total + exportedCheckIns(row), 0),
-          ],
         ];
 
         if (key === "dinner") {
@@ -328,8 +371,8 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
         return miscounts.concat(
           differences(
             `${name}: export rows`,
-            held.map(({ email }) => email),
-            rows.map((row) => row.Email ?? ""),
+            held.map((ticket) => `${ticket.email} with ${checkInsOf(ticket)} check-ins`),
+            rows.map((row) => `${row.Email ?? ""} with ${exportedCheckIns(row)} check-ins`),
           ),
         );
       }),
@@ -348,20 +391,30 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
   {
     name: "The audit log lists what staff did",
     check: ({ ledger, state }) => {
-      const logged = countBy(state.auditActions, String);
+      const logged = countBy(state.audit, ({ action }) => action);
 
       const expected = {
-        "Checked in ticket": ledger.scans.filter(({ result }) => result.kind === "checked in")
-          .length,
         "Removed registration": ledger.removed.length,
         "Created event": 3,
         "Created campaign": ledger.campaigns.length,
       };
 
-      return Object.entries(expected).flatMap(([action, count]) =>
-        logged.get(action) === count || (count === 0 && !logged.has(action))
+      const miscounts = Object.entries(expected).flatMap(([action, count]) =>
+        (logged.get(action) ?? 0) === count
           ? []
           : [`"${action}" appears ${logged.get(action) ?? 0} times, expected ${count}`],
+      );
+
+      return miscounts.concat(
+        differences(
+          "Logged check-ins",
+          ledger.scans
+            .filter(({ result }) => result.kind === "checked in")
+            .map(({ helper }) => helper),
+          state.audit
+            .filter(({ action }) => action === "Checked in ticket")
+            .map(({ actor }) => actor.split(" ")[0] ?? ""),
+        ),
       );
     },
   },

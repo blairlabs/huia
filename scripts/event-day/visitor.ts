@@ -11,11 +11,11 @@ import {
   STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET,
   STRIPE_EMULATOR_SECRET_KEY,
 } from "../emulators/stripe/config.ts";
-import { DISCOUNT_CODES } from "./cast.ts";
+import { DISCOUNT_CODES, dinnerPriceFor } from "./cast.ts";
 import type { Person } from "./cast.ts";
 import { attempt, openTab, requestCode, subscribe, unexpectedReply } from "./client.ts";
 import type { Broken, Refused } from "./client.ts";
-import { causeOf, note } from "./ledger.ts";
+import { causeOf, heldTickets, note } from "./ledger.ts";
 import type { Outcome } from "./ledger.ts";
 import { reportProblem, waitFor } from "./world.ts";
 import type { StoryError, World } from "./world.ts";
@@ -192,7 +192,7 @@ const registerFree = Effect.fnUntraced(function* (
 
     if (rejected.kind === "code-rejected") {
       world.ledger.refusals.push({
-        step: "Register",
+        step: "Enter a wrong verification code",
         message: rejected.message,
         cause: causeOf(rejected.message),
       });
@@ -286,7 +286,7 @@ const visitFreeEvent = Effect.fnUntraced(function* (
   return "stopped by an error";
 }, Effect.scoped);
 
-const stripeSession = Schema.Struct({ amount_total: Schema.Finite });
+const stripeSession = Schema.Struct({ amount_total: Schema.Finite, cancel_url: Schema.String });
 
 const parseStripeSession = Schema.decodeUnknownSync(stripeSession);
 
@@ -308,7 +308,9 @@ const readStripeSession = (world: World, sessionId: string) =>
 
     const session: unknown = await reply.json();
 
-    return { session, cents: parseStripeSession(session).amount_total };
+    const { amount_total: cents, cancel_url: cancelUrl } = parseStripeSession(session);
+
+    return { session, cents, cancelUrl };
   });
 
 /** Sends Stripe's "payment finished" webhook the way Stripe does, `times` times at once with one event ID. */
@@ -350,11 +352,19 @@ const sendPaymentWebhook = Effect.fnUntraced(function* (
     return reply.status;
   });
 
-  yield* Effect.all(
+  const statuses = yield* Effect.all(
     Array.from({ length: times }, () =>
       Effect.repeat(send, { until: (status) => status === 200, times: 5 }),
     ),
-    { concurrency: "unbounded", discard: true },
+    { concurrency: "unbounded" },
+  );
+
+  if (statuses.some((status) => status !== 200)) {
+    yield* reportProblem(world, `Huia never accepted the payment webhook for ${sessionId}`);
+  }
+
+  world.ledger.reached.add(
+    times > 1 ? "a payment webhook arrived twice" : "a payment webhook arrived late",
   );
 });
 
@@ -382,6 +392,32 @@ const waitForPaidTicket = Effect.fnUntraced(function* (
 
     return status?.status === "completed" ? status.accessToken : undefined;
   });
+});
+
+/** Follows the payment page's Cancel link, which leads back to the event's own page. */
+const cancelPayment = (world: World, cancelUrl: string) =>
+  attempt(world.ledger, "Cancel at payment", async () => {
+    const reply = await fetch(cancelUrl);
+
+    if (!reply.ok || !cancelUrl.startsWith(world.services.appUrl))
+      throw unexpectedReply("Cancel at payment", reply.status, cancelUrl);
+  });
+
+/** Lets a payment expire and waits for the app to give up the seat it was holding. */
+const letPaymentExpire = Effect.fnUntraced(function* (
+  world: World,
+  client: ConvexClient,
+  person: Person,
+  sessionId: string,
+) {
+  const latest = yield* subscribe(world, client, api.checkouts.lifecycle.statusBySession, {
+    stripeSessionId: sessionId,
+  });
+
+  yield* pressOnStripe(world, sessionId, "expire");
+  yield* waitFor(`${person.id}'s expired payment giving its seat back`, () =>
+    latest()?.status === "expired" ? true : undefined,
+  );
 });
 
 /** Reads the ticket link from the confirmation email, for someone who closed the tab before seeing it. */
@@ -430,7 +466,7 @@ const visitPaidEvent = Effect.fnUntraced(function* (
 
   if (answer.kind === "discount-code-rejected") {
     world.ledger.refusals.push({
-      step: "Start a payment",
+      step: "Enter a wrong discount code",
       message: answer.message,
       cause: causeOf(answer.message),
     });
@@ -444,8 +480,13 @@ const visitPaidEvent = Effect.fnUntraced(function* (
     return "joined the waitlist";
   }
 
+  const price = dinnerPriceFor(person.payment);
+
   if (answer.kind === "registered") {
     recordTicket(world, person, answer.accessToken, null);
+
+    if (price > 0) yield* reportProblem(world, `${person.id} got a ${price} cent ticket for free`);
+    else world.ledger.reached.add("a discount code made the dinner free");
 
     return "registered";
   }
@@ -457,14 +498,24 @@ const visitPaidEvent = Effect.fnUntraced(function* (
   }
 
   const sessionId = new URL(answer.url).pathname.split("/").at(-1) ?? "";
-  const { cents } = yield* readStripeSession(world, sessionId);
+  const { cents, cancelUrl } = yield* readStripeSession(world, sessionId);
+
+  if (cents !== price) {
+    yield* reportProblem(world, `${person.id} was asked for ${cents} cents instead of ${price}`);
+  }
 
   yield* Effect.sleep(person.fillsFormForMs);
 
-  if (person.payment === "cancels") return "cancelled at payment";
+  if (person.payment === "cancels") {
+    yield* cancelPayment(world, cancelUrl);
+    world.ledger.reached.add("someone cancelled at payment");
+
+    return "cancelled at payment";
+  }
 
   if (person.payment === "expires") {
-    yield* pressOnStripe(world, sessionId, "expire");
+    yield* letPaymentExpire(world, client, person, sessionId);
+    world.ledger.reached.add("a payment expired and gave its seat back");
 
     return "let the payment expire";
   }
@@ -472,7 +523,7 @@ const visitPaidEvent = Effect.fnUntraced(function* (
   const heldBack = person.payment === "late-webhook" || person.payment === "duplicate-webhook";
 
   yield* pressOnStripe(world, sessionId, heldBack ? "pay-delayed" : "pay");
-  world.ledger.payments.push({ event: person.event, email: person.email, sessionId, cents });
+  world.ledger.payments.push({ event: person.event, email: person.email, sessionId, cents: price });
 
   if (heldBack) {
     const late = person.payment === "late-webhook";
@@ -486,7 +537,9 @@ const visitPaidEvent = Effect.fnUntraced(function* (
     ? yield* ticketFromEmail(world, person)
     : yield* waitForPaidTicket(world, client, person, sessionId);
 
-  recordTicket(world, person, accessToken, cents);
+  recordTicket(world, person, accessToken, price);
+
+  if (person.payment === "half-price") world.ledger.reached.add("a discount code halved the price");
 
   return "registered";
 }, Effect.scoped);
@@ -550,4 +603,8 @@ export const comeBack = Effect.fn("comeBack")(function* (world: World, person: P
     address: phoneAddress(world, person),
     arrivesAfterMs: person.comesBackAfterMs,
   });
+
+  if (heldTickets(world.ledger, person.event).some(({ email }) => email === person.email)) {
+    world.ledger.reached.add("someone took a freed spot at the fair");
+  }
 });

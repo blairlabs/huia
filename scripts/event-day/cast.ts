@@ -139,6 +139,15 @@ const PAYMENTS: readonly PaymentPlan[] = [
   "wrong-code",
 ];
 
+const EARLY_DINER_LEAD_MS = 12_000;
+
+/** What the dinner costs someone with this plan, worked out from the organiser's prices rather than from what the app charges. */
+export function dinnerPriceFor(plan: PaymentPlan): number {
+  if (plan === "half-price") return DINNER_PRICE_CENTS * (1 - DISCOUNT_CODES.half.percent / 100);
+
+  return plan === "free-code" ? 0 : DINNER_PRICE_CENTS;
+}
+
 /** Plans the events the organiser creates. */
 export function planEvents(sizes: Sizes): Record<EventKey, EventPlan> {
   return {
@@ -206,7 +215,10 @@ export function planPeople(seed: string, sizes: Sizes): Person[] {
         address: random.chance(ON_VENUE_WIFI)
           ? VENUE_WIFI
           : `127.${random.int(1, 76)}.${random.int(1, 250)}.${random.int(2, 250)}`,
-        arrivesAfterMs: burstOffset(random, sizes.swarmMs),
+        /** At the dinner, one buyer for each payment plan arrives before the rest, so that each plan gets a seat. */
+        arrivesAfterMs:
+          burstOffset(random, sizes.swarmMs) +
+          (event === "dinner" && turn >= PAYMENTS.length ? EARLY_DINER_LEAD_MS : 0),
         fillsFormForMs: random.int(200, 2_500),
         retryAfterMs: Array.from({ length: random.int(1, 3) }, () => random.int(4_000, 15_000)),
         comesBackAfterMs: random.int(200, 4_000),

@@ -1,12 +1,20 @@
 /// <reference types="node" />
 import path from "node:path";
-import { Clock, Effect, Queue } from "effect";
+import { Clock, Effect, Queue, Schedule } from "effect";
 import type { Page } from "playwright-core";
 import { api } from "../../convex/_generated/api.js";
 import { inBrowser, inTab, launchBrowser, openBrowserPage, typeCode } from "./browser.ts";
 import type { EventKey, Person } from "./cast.ts";
 import { attempt, unexpectedReply } from "./client.ts";
-import { admit, openHelper, openTicket, scan, scanWithCamera, watchSession } from "./doors.ts";
+import {
+  admit,
+  eventIdOf,
+  openHelper,
+  openTicket,
+  scan,
+  scanWithCamera,
+  watchSession,
+} from "./doors.ts";
 import type { Helper, ShownSession } from "./doors.ts";
 import { readStoredState } from "./finalState.ts";
 import type { StoredState } from "./finalState.ts";
@@ -23,7 +31,7 @@ import {
   switchSession,
 } from "./organizer.ts";
 import { randomFor } from "./random.ts";
-import { OFFER_RULES, SEAT_RULES, SWARM_RULES, brokenRules } from "./rules.ts";
+import { OFFER_RULES, OVERSOLD_RULE, SEAT_RULES, SWARM_RULES, brokenRules } from "./rules.ts";
 import type { Rule } from "./rules.ts";
 import { comeBack, spotOpenedSubject, visit } from "./visitor.ts";
 import { StoryError, readTable, reportProblem, waitFor } from "./world.ts";
@@ -169,9 +177,63 @@ const saveQr = Effect.fnUntraced(function* (
   world.savedQrs.set(use, { ticket, payload, savedAt: yield* Clock.currentTimeMillis });
 }, Effect.scoped);
 
+/** Opens a full event's page, where someone new must be told why they can't have a ticket and what they can do instead. */
+const readFullEventPage = Effect.fnUntraced(function* (world: World, event: EventKey) {
+  const page = yield* openBrowserPage(world, `Late visitor at the ${event}`);
+
+  yield* inBrowser(world, "Read that an event is full", async () => {
+    await page.goto(`${world.services.appUrl}/events/${world.events[event].slug}`);
+    await page.getByText("This event is full").first().waitFor();
+    await page
+      .getByRole("button", { name: /waitlist/i })
+      .first()
+      .waitFor();
+  });
+}, Effect.scoped);
+
+/**
+ * Counts seats every second while people register and pay, because an event that is briefly oversold can look fine again once a payment expires.
+ *
+ * It reads registrations before unfinished payments, so a payment that completes in between is missed for a second rather than counted twice.
+ */
+const watchSeats = Effect.fnUntraced(function* (world: World) {
+  const countSeats = Effect.gen(function* () {
+    const registrations = yield* readTable(world.services, "registrations");
+    const checkouts = yield* readTable(world.services, "checkoutSessions");
+    const at = Math.round(((yield* Clock.currentTimeMillis) - world.ledger.startedAt) / 1000);
+
+    const oversold = Object.values(world.events).flatMap(({ key, name, capacity }) => {
+      const isHere = ({ eventId }: { readonly eventId: string }) =>
+        eventId === world.eventIds.get(key);
+
+      const held = checkouts.filter(
+        (checkout) => isHere(checkout) && checkout.status === "pending",
+      );
+
+      const taken = registrations.filter(isHere).length;
+
+      return capacity !== null && taken + held.length > capacity
+        ? [
+            `${at} s in: ${name} has ${taken} registrations and ${held.length} unfinished payments for ${capacity} seats`,
+          ]
+        : [];
+    });
+
+    world.violations.push(...oversold.map((found) => ({ rule: OVERSOLD_RULE, found })));
+
+    return oversold.length > 0;
+  });
+
+  yield* Effect.repeat(countSeats, {
+    schedule: Schedule.spaced("1 second"),
+    until: (isOversold) => isOversold,
+  }).pipe(Effect.forkScoped);
+});
+
 const swarm: Scene = {
   name: "Registrations open and a swarm arrives",
   run: Effect.fnUntraced(function* (world) {
+    yield* watchSeats(world);
     yield* Effect.all([registerInBrowser(world, "fair"), registerInBrowser(world, "dinner")], {
       concurrency: "unbounded",
       discard: true,
@@ -181,7 +243,11 @@ const swarm: Scene = {
       discard: true,
     });
     yield* checkNow(world, "after the swarm", SWARM_RULES);
-  }),
+
+    if (heldTickets(world.ledger, "fair").length === world.sizes.fairSeats) {
+      yield* readFullEventPage(world, "fair");
+    }
+  }, Effect.scoped),
 };
 
 /** People who hold a ticket and are not one of the browser visitors, in an order the seed decides. */
@@ -215,19 +281,21 @@ const cancellations: Scene = {
 
     /** The other cancellations use the same function as that page, several at once. */
     const { client } = yield* openHelper(world, "the organiser", world.dashboard);
-    const stored = yield* readTable(world.services, "tickets");
-
     yield* Effect.forEach(
       others,
       Effect.fnUntraced(function* (ticket) {
-        const found = stored.find(({ accessToken }) => accessToken === ticket.accessToken);
-
-        if (!found) return;
-
         yield* mustWork(
-          attempt(world.ledger, "Delete a registration", () =>
-            client.mutation(api.registrations.remove, { registrationId: found.registrationId }),
-          ),
+          attempt(world.ledger, "Delete a registration", async () => {
+            const matches = await client.query(api.registrations.searchForEvent, {
+              eventId: eventIdOf(world, "fair"),
+              term: ticket.email,
+            });
+
+            for (const { _id, attendeeEmail } of matches) {
+              if (attendeeEmail === ticket.email)
+                await client.mutation(api.registrations.remove, { registrationId: _id });
+            }
+          }),
         );
         world.ledger.removed.push(ticket);
       }),
@@ -350,6 +418,8 @@ const letIn = Effect.fnUntraced(function* (
       (at) => scanAt(at, ["checked in", "already checked in"]),
       { concurrency: "unbounded", discard: true },
     );
+
+    if (door !== otherDoor) world.ledger.reached.add("one ticket was scanned at two doors at once");
   } else {
     yield* scanAt(door, ["checked in"]);
     yield* scanAt(otherDoor, ["already checked in"]);
@@ -407,6 +477,11 @@ const scanWhileOffline = Effect.fnUntraced(function* (
   yield* note(world.ledger, `${helper.name} loses the network during a scan`);
   yield* Effect.all(
     [
+      /** First in the list, so that it is ready before the scan is sent. */
+      helper.cutDuringNextScan.pipe(
+        Effect.andThen(Effect.sleep("4 seconds")),
+        Effect.andThen(helper.restore),
+      ),
       scan(world, helper, {
         event: ticket.event,
         session: session(ticket.event),
@@ -415,15 +490,11 @@ const scanWhileOffline = Effect.fnUntraced(function* (
         expected: ["checked in"],
         step: "Scan a ticket while the network drops",
       }),
-      Effect.sleep("2 millis").pipe(
-        Effect.andThen(helper.cut),
-        Effect.andThen(Effect.sleep("4 seconds")),
-        Effect.andThen(helper.restore),
-      ),
     ],
     { concurrency: "unbounded", discard: true },
   );
   yield* seeCheckedIn;
+  world.ledger.reached.add("a helper lost the network with a scan on its way");
   yield* note(world.ledger, `${helper.name} is back online`);
 }, Effect.scoped);
 
@@ -462,6 +533,8 @@ const scanDisputedTicket = Effect.fnUntraced(function* (
       expected: [`ticket ${kind}`],
     });
   }
+
+  world.ledger.reached.add("a disputed ticket was refused as suspended, then void");
 }, Effect.scoped);
 
 /** Longest a QR code can still be accepted after it was shown: its own 30 seconds and one step either side. */
@@ -519,6 +592,10 @@ const scanWrongCodes = Effect.fnUntraced(function* (
       expected: ["ticket QR code expired"],
     });
   }
+
+  if (payload !== null && deleted && expired) {
+    world.ledger.reached.add("a deleted, an expired and another event's ticket were refused");
+  }
 }, Effect.scoped);
 
 const openHelpers = Effect.fnUntraced(function* (world: World) {
@@ -558,7 +635,7 @@ const scanInRealBrowser = Effect.fnUntraced(function* (world: World, ticket: Hel
   const page = yield* openBrowserPage(world, "Helper with a camera", browser);
 
   yield* signInAsHelper(world, page, account);
-  yield* mustWork(scanWithCamera(world, page, cameraFile, ticket));
+  yield* mustWork(scanWithCamera(world, page, account.givenName, cameraFile, ticket));
 }, Effect.scoped);
 
 const doorsOpen: Scene = {

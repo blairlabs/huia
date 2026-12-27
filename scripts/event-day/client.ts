@@ -119,6 +119,8 @@ export const CAN_USE_SEPARATE_ADDRESSES = process.platform === "linux";
 /** Same value as `VERIFICATION_CODE_REQUEST_PATH`, whose module Node cannot load outside the app's bundler. */
 const VERIFICATION_CODE_PATH = "/api/verification-code";
 
+const REPLY_TIMEOUT_MS = 60_000;
+
 type Reply = { readonly status: number; readonly body: string };
 
 type CodeForm = { readonly eventSlug: string; readonly email: string; readonly altcha: string };
@@ -129,6 +131,7 @@ function postFrom(address: string, url: string, origin: string, form: CodeForm):
       url.replace("//localhost", "//127.0.0.1"),
       {
         method: "POST",
+        signal: AbortSignal.timeout(REPLY_TIMEOUT_MS),
         localAddress: CAN_USE_SEPARATE_ADDRESSES ? address : undefined,
         headers: { "content-type": "application/json", origin, host: new URL(origin).host },
       },
@@ -162,7 +165,7 @@ export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* 
   ledger: Ledger,
   count: number,
 ) {
-  const solved = yield* Queue.unbounded<string>();
+  const solved = yield* Queue.unbounded<string, Refused | Broken>();
   const client = yield* openTab({ services });
 
   const solve = Effect.gen(function* () {
@@ -181,11 +184,11 @@ export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* 
       Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"),
     );
   }).pipe(
-    Effect.catch(({ message }) =>
-      Effect.sync(() => {
-        ledger.problems.push(message);
-      }),
-    ),
+    /** Without checks nobody can register, so everyone waiting for one hears of the failure. */
+    Effect.catchTags({
+      Refused: (cause) => Queue.fail(solved, cause),
+      Broken: (cause) => Queue.fail(solved, cause),
+    }),
   );
 
   yield* Effect.replicateEffect(solve, count, { concurrency: SOLVERS, discard: true }).pipe(
@@ -193,7 +196,7 @@ export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* 
   );
 
   /** Taking one starts another, so there are always enough for people who try again. */
-  const next = Effect.andThen(Effect.forkDetach(solve), Queue.take(solved));
+  const next = Effect.andThen(Effect.forkIn(solve, yield* Effect.scope), Queue.take(solved));
 
   return { next };
 });

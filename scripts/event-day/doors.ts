@@ -20,8 +20,8 @@ import type { StoryError, World } from "./world.ts";
 export type Helper = {
   readonly name: string;
   readonly client: ConvexClient;
-  /** Drops this helper's connection and refuses new ones until `restore`. */
-  readonly cut: Effect.Effect<void>;
+  /** Drops this helper's connection as soon as their next scan has been sent, before its answer can arrive, and refuses new connections until `restore`. Finishes once the connection is down. */
+  readonly cutDuringNextScan: Effect.Effect<void>;
   readonly restore: Effect.Effect<void>;
 };
 
@@ -31,6 +31,7 @@ const NOWHERE = "ws://127.0.0.1:9";
 function losableNetwork() {
   const live = new Set<WebSocket>();
   let down = false;
+  let onScanSent: (() => void) | undefined;
 
   class LosableWebSocket extends WebSocket {
     constructor(url: string | URL, protocols?: string | string[]) {
@@ -38,14 +39,26 @@ function losableNetwork() {
       live.add(this);
       this.addEventListener("close", () => live.delete(this));
     }
+
+    override send(data: Parameters<WebSocket["send"]>[0]) {
+      super.send(data);
+
+      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A socket sends text or bytes, and Convex's messages are the text ones.
+      if (typeof data === "string" && data.includes('"type":"Mutation"')) onScanSent?.();
+    }
   }
 
   return {
     LosableWebSocket,
-    cut: Effect.sync(() => {
-      down = true;
+    cutDuringNextScan: Effect.callback<void>((resume) => {
+      onScanSent = () => {
+        onScanSent = undefined;
+        down = true;
 
-      for (const socket of live) socket.close();
+        for (const socket of live) socket.close();
+
+        resume(Effect.void);
+      };
     }),
     restore: Effect.sync(() => {
       down = false;
@@ -63,7 +76,7 @@ export const openHelper = Effect.fn("openHelper")(function* (
   name: string,
   page: Page,
 ) {
-  const { LosableWebSocket, cut, restore } = losableNetwork();
+  const { LosableWebSocket, cutDuringNextScan, restore } = losableNetwork();
   const client = yield* openTab(world, { webSocketConstructor: LosableWebSocket });
 
   client.setAuth(async () => {
@@ -72,7 +85,7 @@ export const openHelper = Effect.fn("openHelper")(function* (
     return reply.ok() ? parseConvexToken(await reply.json()).token : null;
   });
 
-  const helper: Helper = { name, client, cut, restore };
+  const helper: Helper = { name, client, cutDuringNextScan, restore };
 
   return helper;
 });
@@ -253,6 +266,7 @@ export function qrVideo(text: string): Buffer {
 export const scanWithCamera = Effect.fn("scanWithCamera")(function* (
   world: World,
   page: Page,
+  helper: string,
   cameraFile: string,
   ticket: HeldTicket,
 ) {
@@ -270,11 +284,12 @@ export const scanWithCamera = Effect.fn("scanWithCamera")(function* (
   });
   yield* seeCheckedIn;
 
+  world.ledger.reached.add("a real browser scanned a ticket with its camera");
   world.ledger.scans.push({
     event: ticket.event,
     session: null,
     accessToken: ticket.accessToken,
-    helper: "helper with a camera",
+    helper,
     expected: ["checked in"],
     result: { kind: "checked in" },
   });

@@ -31,6 +31,25 @@ export type RefusalCause =
   | "ticket deleted"
   | "check-in session changed";
 
+/** Parts of the day that a run must reach. Without them its rules would hold only because nothing happened. */
+export const MOMENTS = [
+  "someone took a freed spot at the fair",
+  "someone cancelled at payment",
+  "a payment expired and gave its seat back",
+  "a payment webhook arrived late",
+  "a payment webhook arrived twice",
+  "a discount code halved the price",
+  "a discount code made the dinner free",
+  "one ticket was scanned at two doors at once",
+  "a helper lost the network with a scan on its way",
+  "a real browser scanned a ticket with its camera",
+  "a disputed ticket was refused as suspended, then void",
+  "a deleted, an expired and another event's ticket were refused",
+] as const;
+
+/** One of `MOMENTS`. */
+export type Moment = (typeof MOMENTS)[number];
+
 /** What a helper's screen said after a scan. */
 export type ScanResult =
   | { readonly kind: "checked in" }
@@ -80,6 +99,8 @@ export type Ledger = {
     readonly to: readonly string[];
   }[];
   readonly scans: Scan[];
+  /** The `MOMENTS` this run has reached. */
+  readonly reached: Set<Moment>;
   readonly refusals: {
     readonly step: string;
     readonly message: string;
@@ -103,6 +124,7 @@ export function newLedger(startedAt: number): Ledger {
     removed: [],
     campaigns: [],
     scans: [],
+    reached: new Set(),
     refusals: [],
     problems: [],
     timings: new Map(),

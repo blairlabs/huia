@@ -26,6 +26,7 @@ export type StoredRegistration = {
 export type FinalState = {
   readonly registrations: readonly StoredRegistration[];
   readonly checkouts: readonly {
+    readonly event: EventKey;
     readonly sessionId: string;
     readonly status: "pending" | "completed" | "expired" | "refunded";
     readonly amountCents: number;
@@ -49,7 +50,7 @@ export type FinalState = {
   }[];
   readonly dashboards: Readonly<Record<EventKey, DashboardTotals>>;
   readonly exports: Readonly<Record<EventKey, readonly CsvRow[]>>;
-  readonly auditActions: readonly string[];
+  readonly audit: readonly { readonly actor: string; readonly action: string }[];
   /** Background jobs that ended in an error. */
   readonly failedJobs: readonly string[];
 };
@@ -98,7 +99,8 @@ export const readStoredState = Effect.fn("readStoredState")(function* (world: Wo
           checkedInTo: Object.keys(checkIns).map((id) => sessionNames.get(id) ?? id),
         })),
     })),
-    checkouts: checkouts.map(({ stripeSessionId, status, amountCents, detail }) => ({
+    checkouts: known(checkouts).map(({ event, stripeSessionId, status, amountCents, detail }) => ({
+      event,
       sessionId: stripeSessionId ?? "",
       status,
       amountCents,
@@ -174,7 +176,7 @@ export const readFinalState = Effect.fn("readFinalState")(function* (world: Worl
     stripe: yield* readStripe(world),
     dashboards: { fair: fair.totals, dinner: dinner.totals, conference: conference.totals },
     exports: { fair: fair.rows, dinner: dinner.rows, conference: conference.rows },
-    auditActions: audit.map(({ Action }) => Action ?? ""),
+    audit: audit.map(({ Person: actor = "", Action: action = "" }) => ({ actor, action })),
     failedJobs: jobs,
   };
 

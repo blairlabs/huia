@@ -87,12 +87,25 @@ function describeCause(cause: Cause.Cause<unknown>): string {
   return failure instanceof StoryError ? failure.message : Cause.pretty(cause);
 }
 
+/** Longer than any scene of the large profile takes, so only a stuck one reaches it. */
+const SCENE_TIMEOUT = "8 minutes";
+
 const tellStory = Effect.fnUntraced(function* (world: World) {
   for (const { name, run } of STORY) {
     const startedAt = yield* Clock.currentTimeMillis;
 
     yield* note(world.ledger, name);
-    yield* Effect.scoped(run(world));
+    yield* Effect.scoped(run(world)).pipe(
+      Effect.timeoutOrElse({
+        duration: SCENE_TIMEOUT,
+        orElse: () =>
+          new StoryError({
+            operation: name,
+            reason: "TimedOut",
+            message: `"${name}" had not finished after ${SCENE_TIMEOUT}.`,
+          }),
+      }),
+    );
     yield* Console.log(
       `✓ ${name} (${Math.round(((yield* Clock.currentTimeMillis) - startedAt) / 1000)} s)`,
     );
@@ -105,7 +118,7 @@ const tellStory = Effect.fnUntraced(function* (world: World) {
   );
 });
 
-const simulate = Effect.fnUntraced(function* (seed: string, sizes: Sizes) {
+const simulate = Effect.fnUntraced(function* (seed: string, sizes: Sizes, repeat: string) {
   const fs = yield* FileSystem.FileSystem;
   const directory = yield* Effect.orDie(fs.makeTempDirectoryScoped({ prefix: "huia-event-day-" }));
   const staff = planStaff(sizes.helpers);
@@ -192,7 +205,7 @@ const simulate = Effect.fnUntraced(function* (seed: string, sizes: Sizes) {
         : []),
       broken,
       "",
-      `Seed: ${seed}. Repeat the same people and choices with --seed ${seed}.`,
+      `Seed: ${seed}. Repeat the same people and choices with: ${repeat}`,
     ].join("\n"),
   });
 }, Effect.scoped);
@@ -213,7 +226,7 @@ const eventDay = Command.make(
     ),
     people: size("people", "How many people want a ticket to the free fair."),
     seats: size("seats", "How many seats the free fair has."),
-    helpers: size("helpers", "How many helpers scan tickets at the door; at least 2."),
+    helpers: size("helpers", "How many helpers scan tickets at the door; at least 3."),
   },
   Effect.fnUntraced(function* ({ profile, seed, people, seats, helpers }) {
     const chosen = Option.getOrElse(seed, () => randomBytes(4).toString("hex"));
@@ -224,13 +237,17 @@ const eventDay = Command.make(
       fairPeople: Option.getOrElse(people, () => base.fairPeople),
       fairSeats: Option.getOrElse(seats, () => base.fairSeats),
       helpers: Math.max(
-        2,
+        3,
         Option.getOrElse(helpers, () => base.helpers),
       ),
     };
 
     yield* Console.log(`Event day: ${profile}, seed ${chosen}`);
-    yield* simulate(chosen, sizes);
+    yield* simulate(
+      chosen,
+      sizes,
+      `pnpm e2e:event-day --profile ${profile} --seed ${chosen} --people ${sizes.fairPeople} --seats ${sizes.fairSeats} --helpers ${sizes.helpers}`,
+    );
   }),
 ).pipe(
   Command.withDescription(

@@ -4,6 +4,7 @@ import type { Scope } from "effect";
 import { HttpBody, HttpClient } from "effect/http";
 import type { Browser, Page } from "playwright-core";
 import type { Doc, Id, TableNames } from "../../convex/_generated/dataModel.d.ts";
+import type { Broken, Refused } from "./client.ts";
 import type { EventKey, EventPlan, Person, Sizes } from "./cast.ts";
 import { note } from "./ledger.ts";
 import type { HeldTicket, Ledger } from "./ledger.ts";
@@ -35,7 +36,7 @@ export type World = {
   /** Every email captured so far, oldest first, kept up to date by `followInbox`. */
   readonly inbox: Email[];
   /** Takes the next solved "I'm not a robot" check. */
-  readonly nextSpamCheck: Effect.Effect<string>;
+  readonly nextSpamCheck: Effect.Effect<string, Refused | Broken>;
   /** The organiser's signed-in dashboard, used by one scene at a time. */
   readonly dashboard: Page;
   readonly staff: readonly StaffAccount[];

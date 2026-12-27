@@ -1,9 +1,12 @@
 "use node";
 
+import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
 import { ConvexError, v } from "convex/values";
 import type { Infer, ObjectType } from "convex/values";
+import type { FunctionArgs } from "convex/server";
 import { internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { internalAction } from "@/convex/_generated/server";
@@ -23,7 +26,9 @@ import {
   renderWaitlistOpenEmail,
   waitlistOpenEmailSubject,
 } from "@/convex/communications/emails/waitlistOpen";
-import { waitlistEmailReason } from "@/convex/lib/waitlistEmails";
+import { HAND_OFF_MAX_EMAILS } from "@/convex/communications/campaignHandOff";
+import { notificationBatchSend, waitlistEmailReason } from "@/convex/lib/waitlistEmails";
+import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import {
   confirmationFailureMessage,
   confirmationResendAudit,
@@ -374,6 +379,10 @@ const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(
 );
 
 /**
+ * Send one Waitlist opening email, for jobs that were already scheduled when `sendWaitlistOpenBatch` was deployed: without this they would fail and leave their entries queued for good.
+ *
+ * Delete this, and the functions only it calls, once a release containing `sendWaitlistOpenBatch` has been deployed.
+ *
  * Render and queue a Waitlist opening email for `entryId`, releasing or failing the queued notification if the entry is stale or email delivery is unavailable.
  *
  * @throws The defect, after marking the notification failed, when the email cannot be rendered or queued.
@@ -386,6 +395,162 @@ export const sendWaitlistOpen = internalAction({
   },
   handler: async (ctx, args) => {
     await runConvexAction(sendWaitlistOpenEmail(ctx, args), casesHandled);
+  },
+});
+
+type WaitlistOpenBatch = Infer<typeof notificationBatchSend>;
+
+/** Renders and hands off some of a Waitlist opening batch, failing only the entries whose email does not render. */
+const sendWaitlistOpenEmails = Effect.fnUntraced(function* (
+  ctx: ActionCtx,
+  { eventId, reason, notificationQueuedAt }: WaitlistOpenBatch,
+  entryIds: Id<"waitlistEntries">[],
+  appUrl: string,
+  renderEmail: typeof renderWaitlistOpenEmail,
+): Effect.fn.Return<{ stopped: boolean }> {
+  const data = yield* Effect.promise(() =>
+    ctx.runQuery(internal.communications.emailData.waitlistOpenBatchData, {
+      eventId,
+      entryIds,
+      notificationQueuedAt,
+    }),
+  );
+
+  if (!data) return { stopped: true };
+
+  const emails: FunctionArgs<typeof internal.waitlist.queueWaitlistOpenEmails>["emails"] = [];
+
+  for (const { entryId, name, email } of data.recipients) {
+    const html = yield* Effect.promise(() =>
+      renderEmail({
+        reason,
+        recipientName: name,
+        eventName: data.eventName,
+        brand: data.brand,
+        registrationUrl: `${appUrl}/events/${data.eventSlug}/register`,
+      }),
+    ).pipe(
+      Effect.catchDefect((defect) =>
+        Effect.logError("Waitlist open email could not be rendered", {
+          entryId,
+          ...errorLogFields(defect),
+        } satisfies LogFields).pipe(
+          Effect.andThen(
+            markWaitlistEmailsFailed(ctx, [entryId], notificationQueuedAt, "email-not-queued"),
+          ),
+          Effect.as(null),
+        ),
+      ),
+    );
+
+    if (html === null) continue;
+
+    emails.push({
+      entryId,
+      email,
+      recipientName: name,
+      replyTo: data.contactEmail,
+      subject: waitlistOpenEmailSubject(reason, data.eventName),
+      html,
+    });
+  }
+
+  if (emails.length === 0) return { stopped: false };
+
+  return yield* Effect.promise(() =>
+    retryWriteConflicts(() =>
+      ctx.runMutation(internal.waitlist.queueWaitlistOpenEmails, {
+        eventId,
+        notificationQueuedAt,
+        emails,
+      }),
+    ),
+  );
+});
+
+function markWaitlistEmailsFailed(
+  ctx: ActionCtx,
+  entryIds: Id<"waitlistEntries">[],
+  notificationQueuedAt: number,
+  reason: WaitlistNotificationFailure["reason"],
+): Effect.Effect<void> {
+  return Effect.promise(() =>
+    ctx.runMutation(internal.waitlist.markNotificationsFailed, {
+      entryIds,
+      notificationQueuedAt,
+      failure: { reason },
+    }),
+  ).pipe(Effect.asVoid);
+}
+
+/**
+ * Emails a Waitlist opening batch in order, a few entries per transaction, and stops once the Event closes or fills.
+ *
+ * A batch that is tried again goes one entry at a time, so an entry that breaks its transaction cannot hold back the others.
+ *
+ * @throws Dies with the first Convex call's rejection after trying the rest of the batch.
+ */
+const sendWaitlistOpenBatchEmails = Effect.fn("sendWaitlistOpenBatchEmails")(
+  function* (
+    ctx: ActionCtx,
+    batch: WaitlistOpenBatch,
+    renderEmail: typeof renderWaitlistOpenEmail,
+  ) {
+    if (!isEmailConfigured()) {
+      yield* Effect.logError(
+        "Waitlist open emails were not sent because email delivery is not configured. Set RESEND_API_KEY on Convex.",
+        { emailsNotSent: batch.entryIds.length } satisfies LogFields,
+      );
+
+      return yield* markWaitlistEmailsFailed(
+        ctx,
+        batch.entryIds,
+        batch.notificationQueuedAt,
+        "email-not-configured",
+      );
+    }
+
+    const appUrl = yield* emailLinkBase();
+    const chunkSize = batch.attempt === 1 ? HAND_OFF_MAX_EMAILS : 1;
+    let firstDefect: Cause.Cause<never> | undefined;
+
+    for (let start = 0; start < batch.entryIds.length; start += chunkSize) {
+      const chunk = batch.entryIds.slice(start, start + chunkSize);
+
+      const sent = yield* Effect.exit(
+        sendWaitlistOpenEmails(ctx, batch, chunk, appUrl, renderEmail),
+      );
+
+      if (Exit.isFailure(sent)) firstDefect ??= sent.cause;
+      else if (sent.value.stopped) break;
+    }
+
+    if (firstDefect) return yield* Effect.failCause(firstDefect);
+  },
+  (program, _ctx, { eventId, attempt }) => program.pipe(annotateLogFields({ eventId, attempt })),
+);
+
+/**
+ * Email one batch of queued Waitlist Entries, then finish it so the sweep goes on to the next batch.
+ *
+ * @throws Dies with a Convex call's rejection, leaving the batch unfinished: `resumeNotificationBatch` tries its unsent entries again.
+ */
+export const emailWaitlistOpenBatch = Effect.fn("emailWaitlistOpenBatch")(function* (
+  ctx: ActionCtx,
+  batch: WaitlistOpenBatch,
+  renderEmail: typeof renderWaitlistOpenEmail = renderWaitlistOpenEmail,
+): Effect.fn.Return<void> {
+  yield* sendWaitlistOpenBatchEmails(ctx, batch, renderEmail);
+  yield* Effect.promise(() =>
+    retryWriteConflicts(() => ctx.runMutation(internal.waitlist.finishNotificationBatch, batch)),
+  );
+});
+
+/** Scheduled internal action that runs `emailWaitlistOpenBatch` for one batch. */
+export const sendWaitlistOpenBatch = internalAction({
+  args: notificationBatchSend,
+  handler: async (ctx, batch) => {
+    await runConvexAction(emailWaitlistOpenBatch(ctx, batch), casesHandled);
   },
 });
 

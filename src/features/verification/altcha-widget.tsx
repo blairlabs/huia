@@ -65,10 +65,8 @@ const loadAltcha: Effect.Effect<void, SpamCheckError> = Effect.tryPromise({
   Effect.andThen(Effect.promise(async () => await customElements.whenDefined("altcha-widget"))),
 );
 
-/** Configures the widget once; ALTCHA's own `auto: "onload"` timer can cancel a submit-triggered check and stops focus triggers after `reset()`. */
+/** Configures the widget to fetch challenges from Convex and trigger on focus; ALTCHA's own `auto: "onload"` timer can cancel a submit-triggered check and stops focus triggers after `reset()`. */
 function configureWidget(widget: AltchaElement, createChallenge: () => Promise<Challenge>) {
-  if (widget.getConfiguration().challenge === CHALLENGE_URL) return;
-
   void widget.configure({
     challenge: CHALLENGE_URL,
     auto: "onfocus",
@@ -76,11 +74,11 @@ function configureWidget(widget: AltchaElement, createChallenge: () => Promise<C
   });
 }
 
-/** Starts one check; `widget.verify()` awaits hooks before entering `VERIFYING`, and an overlapping call aborts the first. */
-function startVerify(widget: AltchaElement, starting: { current: boolean }) {
-  if (starting.current || widget.getState() === State.VERIFYING) return;
+/** Starts verification if not already verifying, marking `VERIFYING` synchronously because `verify()` awaits plugin hooks first. */
+function startVerify(widget: AltchaElement) {
+  if (widget.getState() === State.VERIFYING) return;
 
-  starting.current = true;
+  widget.setState(State.VERIFYING);
   void widget.verify();
 }
 
@@ -102,7 +100,6 @@ export function AltchaWidget({
   const createChallengeRef = useRef(createChallenge);
   const widgetRef = useRef<AltchaElement>(null);
   const payloadRef = useRef<string | null>(null);
-  const startingRef = useRef(false);
 
   useEffect(() => {
     createChallengeRef.current = createChallenge;
@@ -116,7 +113,8 @@ export function AltchaWidget({
     function onStateChange(event: Event) {
       if (!isStateChange(event)) return;
 
-      startingRef.current = false;
+      if (event.detail.state === State.EXPIRED && payloadRef.current) widget?.reset();
+
       payloadRef.current = event.detail.state === State.VERIFIED ? event.detail.payload : null;
     }
 
@@ -137,9 +135,7 @@ export function AltchaWidget({
 
       configureWidget(widget, () => createChallengeRef.current({}));
 
-      if (start === "on-mount" && widget.getState() === State.UNVERIFIED) {
-        startVerify(widget, startingRef);
-      }
+      if (start === "on-mount" && widget.getState() === State.UNVERIFIED) startVerify(widget);
     }
 
     void prepare();
@@ -174,11 +170,9 @@ export function AltchaWidget({
           }
 
           widget.addEventListener("statechange", onStateChange);
-          startVerify(widget, startingRef);
+          startVerify(widget);
 
-          return Effect.sync(() => {
-            widget.removeEventListener("statechange", onStateChange);
-          });
+          return Effect.sync(() => widget.removeEventListener("statechange", onStateChange));
         });
 
         if (change.state !== State.VERIFIED || !change.payload) {
@@ -189,7 +183,6 @@ export function AltchaWidget({
       }),
       reset: () => {
         payloadRef.current = null;
-        startingRef.current = false;
         widgetRef.current?.reset();
       },
     }),

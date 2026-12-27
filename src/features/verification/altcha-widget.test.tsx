@@ -13,13 +13,16 @@ import { runClientEffect } from "@/lib/run-client-effect";
 
 type AltchaElement = HTMLElement & WidgetMethods;
 
-/** Mounts a form with the real ALTCHA widget whose challenge requests stay pending so state and request count can be observed. */
-function openForm(start?: "on-focus" | "on-mount") {
+/** Mounts a form with the real ALTCHA widget whose challenge requests stay pending by default so state and request count can be observed. */
+function openForm(
+  start?: "on-focus" | "on-mount",
+  challengeResponse: () => Promise<never> = () => new Promise(() => {}),
+) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("isSecureContext", true);
 
   const client = new ConvexReactClient("https://example.convex.cloud");
-  const requestChallenge = vi.spyOn(client, "mutation").mockReturnValue(new Promise(() => {}));
+  const requestChallenge = vi.spyOn(client, "mutation").mockImplementation(challengeResponse);
   const handle = createRef<AltchaHandle>();
   const container = document.createElement("div");
   document.body.append(container);
@@ -44,6 +47,7 @@ function openForm(start?: "on-focus" | "on-mount") {
   return {
     handle,
     requestChallenge,
+    widget: () => container.querySelector<AltchaElement>("altcha-widget"),
     widgetState: () => container.querySelector<AltchaElement>("altcha-widget")?.getState(),
     focusInput: () => container.querySelector("input")?.focus(),
     scriptLoaded: async () =>
@@ -57,6 +61,33 @@ function openForm(start?: "on-focus" | "on-mount") {
       }),
   };
 }
+
+test("solving before the script loads on an on-mount form requests one challenge", async () => {
+  const { handle, requestChallenge, widgetState, scriptLoaded } = openForm("on-mount");
+  const altcha = handle.current;
+
+  expect(altcha).not.toBeNull();
+
+  if (!altcha) return;
+
+  let settled = false;
+
+  const pending = runClientEffect(altcha.solve()).finally(() => {
+    settled = true;
+  });
+
+  await scriptLoaded();
+
+  expect(settled).toBe(false);
+  expect(widgetState()).toBe(State.VERIFYING);
+  expect(requestChallenge).toHaveBeenCalledOnce();
+
+  act(() => altcha.reset());
+
+  const result = await pending;
+
+  expect(Result.isFailure(result) && result.failure.reason).toBe("Failed");
+});
 
 test("the spam check enters verifying and requests one challenge on mount when requested", async () => {
   const { requestChallenge, widgetState, scriptLoaded } = openForm("on-mount");
@@ -80,8 +111,11 @@ test("the spam check stays unverified until a field has focus by default", async
   expect(requestChallenge).toHaveBeenCalledOnce();
 });
 
-test("overlapping solve calls before verification begins request one challenge and settle on reset", async () => {
-  const { handle, requestChallenge, widgetState, scriptLoaded } = openForm();
+test("a failed challenge request ends the widget in error and fails solve", async () => {
+  const { handle, widgetState, scriptLoaded } = openForm("on-focus", () =>
+    Promise.reject(new Error("network down")),
+  );
+
   const altcha = handle.current;
 
   expect(altcha).not.toBeNull();
@@ -90,13 +124,49 @@ test("overlapping solve calls before verification begins request one challenge a
 
   await scriptLoaded();
 
+  const result = await runClientEffect(altcha.solve());
+
+  expect(widgetState()).toBe(State.ERROR);
+  expect(Result.isFailure(result) && result.failure.reason).toBe("Failed");
+});
+
+test("an expired solved challenge resets to unverified so focusing a field starts a fresh check", async () => {
+  const { handle, requestChallenge, widget, widgetState, focusInput, scriptLoaded } = openForm();
+  const altcha = handle.current;
+
+  expect(altcha).not.toBeNull();
+
+  if (!altcha) return;
+
+  await scriptLoaded();
+
+  const el = widget();
+
+  expect(el).not.toBeNull();
+
+  if (!el) return;
+
+  void el.configure({ test: true, minDuration: 0 });
+  const solved = await runClientEffect(altcha.solve());
+
+  expect(Result.isSuccess(solved)).toBe(true);
+  expect(widgetState()).toBe(State.VERIFIED);
+
+  void el.configure({ test: false });
+  act(() => el.setState(State.EXPIRED));
+
+  await vi.waitFor(() => expect(widgetState()).toBe(State.UNVERIFIED));
+  expect(el.textContent).not.toMatch(/expired/i);
+  expect(requestChallenge).not.toHaveBeenCalled();
+
+  act(() => focusInput());
+
+  await vi.waitFor(() => expect(widgetState()).toBe(State.VERIFYING));
+  expect(requestChallenge).toHaveBeenCalledOnce();
+
   let settled = false;
 
-  const first = runClientEffect(altcha.solve()).finally(() => {
-    settled = true;
-  });
-
-  const second = runClientEffect(altcha.solve()).finally(() => {
+  const nextSolve = runClientEffect(altcha.solve()).finally(() => {
     settled = true;
   });
 
@@ -107,13 +177,7 @@ test("overlapping solve calls before verification begins request one challenge a
   });
 
   expect(settled).toBe(false);
-  expect(widgetState()).toBe(State.VERIFYING);
-  expect(requestChallenge).toHaveBeenCalledOnce();
 
   act(() => altcha.reset());
-
-  const [firstResult, secondResult] = await Promise.all([first, second]);
-
-  expect(Result.isFailure(firstResult) && firstResult.failure.reason).toBe("Failed");
-  expect(Result.isFailure(secondResult) && secondResult.failure.reason).toBe("Failed");
+  await nextSolve;
 });

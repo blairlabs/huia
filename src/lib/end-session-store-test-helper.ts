@@ -4,7 +4,7 @@ import { shouldNeverHappen } from "@/shared/defects";
 /**
  * Ends Better Auth's session store at once, after a page with `AppAuthProvider` has unmounted. The
  * store otherwise ends in a timer a second later, which throws if the test file's window has gone.
- * That timer starts when the last listener leaves, so one listener comes and goes on a fake clock.
+ * `off` starts the same timer, here on a fake clock, and does nothing to a store that never started.
  */
 export async function endSessionStore(): Promise<void> {
   const { authClient } = await import("@/lib/auth-client");
@@ -15,8 +15,7 @@ export async function endSessionStore(): Promise<void> {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
 
   try {
-    const stopListening = session.listen(() => {});
-    stopListening();
+    session.off();
     vi.runOnlyPendingTimers();
   } finally {
     vi.useRealTimers();

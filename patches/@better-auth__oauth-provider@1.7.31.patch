@@ -1,7 +1,7 @@
-diff --git a/dist/authorize-Bke2Pai_.mjs b/dist/authorize-Bke2Pai_.mjs
---- a/dist/authorize-Bke2Pai_.mjs
-+++ b/dist/authorize-Bke2Pai_.mjs
-@@ -7200,6 +7200,11 @@
+diff --git a/dist/authorize-J-KKLn2h.mjs b/dist/authorize-J-KKLn2h.mjs
+--- a/dist/authorize-J-KKLn2h.mjs
++++ b/dist/authorize-J-KKLn2h.mjs
+@@ -7203,6 +7203,11 @@
  		error_description: "token not found",
  		error: "invalid_request"
  	});

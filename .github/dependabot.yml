@@ -50,6 +50,13 @@ updates:
         update-types:
           - minor
           - patch
+      better-auth:
+        patterns:
+          - better-auth
+          - "@better-auth/*"
+        update-types:
+          - minor
+          - patch
       fontsource:
         patterns:
           - "@fontsource/*"

@@ -66,6 +66,7 @@ import {
 } from "@/convex/notifications/notificationTriggers";
 import { applied, ignored } from "@/shared/state-machine";
 import type { TransitionResult } from "@/shared/state-machine";
+import { refuseIfEditedMeanwhile } from "@/convex/lib/editedMeanwhile";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
 const EXPORT_PAGE_LIMIT = 500;
@@ -645,10 +646,12 @@ export const update = zMemberMutation({
   permission: "waitlist:manage",
   audit: { action: "Edited waitlist entry", table: "waitlistEntries" },
   args: updateWaitlistEntryArgs,
-  handler: async (ctx, { entryId, ...person }) => {
+  handler: async (ctx, { entryId, opened, ...person }) => {
     const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
     const name = person.name ?? entry.name;
     const email = person.email ?? entry.email;
+
+    refuseIfEditedMeanwhile(entry, opened, { name, email });
 
     await ensureEmailAvailable(ctx, entry.eventId, email, entryId);
     const now = Date.now();

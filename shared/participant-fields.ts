@@ -170,6 +170,7 @@ export const createParticipantFieldArgs = z
  * array, even `[]`, describes the desired active list, not a per-option patch. At write time,
  * an option edit requires a matching revision and checks the merged list, including removed
  * options retained for answers. The resulting select field must have an active choice.
+ * `opened` holds the values the form opened with, with a revision standing for its options.
  */
 export const updateParticipantFieldArgs = z.object({
   fieldId: zid("participantFields"),
@@ -179,5 +180,14 @@ export const updateParticipantFieldArgs = z.object({
   filledBy: participantFieldFilledBySchema.optional(),
   options: participantFieldOptionsSchema.optional(),
   optionsRevision: z.number().optional(),
+  opened: z
+    .object({
+      label: participantFieldLabelSchema,
+      type: participantFieldTypeSchema,
+      required: z.boolean(),
+      filledBy: participantFieldFilledBySchema.optional(),
+      optionsRevision: z.number(),
+    })
+    .optional(),
   order: z.number().optional(),
 });

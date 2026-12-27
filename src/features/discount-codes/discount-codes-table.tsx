@@ -1,3 +1,4 @@
+import { pick } from "convex-helpers";
 import {
   DateTimeField,
   NumberInputField,
@@ -46,6 +47,7 @@ import {
   compareDiscountOffers,
   formatDiscountOffer,
 } from "@/features/discount-codes/discount-code-display";
+import { useValueAtOpen } from "@/hooks/use-value-at-open";
 import { parseValidated } from "@/lib/schema-validator";
 
 function formatUses(code: DiscountCode): string {
@@ -199,7 +201,8 @@ function DiscountCodeDialog({
 }) {
   const create = useMutation(api.discountCodes.create);
   const update = useMutation(api.discountCodes.update);
-  const schema = discountCodeFormSchema(ticketPriceCents, timeZone, code);
+  const opened = useValueAtOpen(open, code);
+  const schema = discountCodeFormSchema(ticketPriceCents, timeZone, opened);
 
   return (
     <FormDialog<DiscountCodeFormValues>
@@ -210,19 +213,27 @@ function DiscountCodeDialog({
       submitLabel={code ? "Save changes" : "Create code"}
       errorLabel="Could not save discount. Try again."
       requireDirty={Boolean(code)}
-      defaultValues={formStateForCode(timeZone, code)}
-      getDefaultValues={() => formStateForCode(timeZone, code)}
+      defaultValues={formStateForCode(timeZone, opened)}
       validators={{ onSubmit: schema }}
       onSubmit={async ({ value }) => {
         const parsed = parseValidated(schema, value);
 
-        if (code) {
+        if (opened) {
           await update({
             ...parsed,
-            discountCodeId: code._id,
+            discountCodeId: opened._id,
             maxUses: parsed.maxUses ?? null,
             validFrom: parsed.validFrom ?? null,
             validUntil: parsed.validUntil ?? null,
+            opened: pick(opened, [
+              "code",
+              "type",
+              "value",
+              "maxUses",
+              "validFrom",
+              "validUntil",
+              "active",
+            ]),
           });
         } else {
           await create({ ...parsed, eventId });

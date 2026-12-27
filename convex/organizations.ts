@@ -16,6 +16,7 @@ import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/con
 import {
   POLICY_URL_FIELDS,
   organizationLinkInputSchema,
+  organizationLinkPlatformSchema,
   publicDescriptionError,
   updateCountryArgs,
   updateOrganizationArgs,
@@ -44,6 +45,7 @@ import {
   PUBLIC_EVENT_EXCERPT_MAX_CHARS,
   PUBLIC_EVENT_PAGE_SIZE,
 } from "@/shared/limits";
+import { refuseIfEditedMeanwhile } from "@/convex/lib/editedMeanwhile";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 import { eventSchedule } from "@/shared/event-schedule";
 import { orgCountry } from "@/shared/phone";
@@ -649,9 +651,12 @@ export const removeLogo = memberMutation({
 export const saveOrganizationLink = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Saved organisation link", table: "organizations" },
-  args: z.object({ link: organizationLinkInputSchema }),
+  args: z.object({
+    link: organizationLinkInputSchema,
+    opened: z.object({ platform: organizationLinkPlatformSchema, url: z.string() }).optional(),
+  }),
   returns: z.null(),
-  handler: async (ctx, { link }) => {
+  handler: async (ctx, { link, opened }) => {
     const { org } = ctx;
     const links = org.links;
 
@@ -671,9 +676,11 @@ export const saveOrganizationLink = zMemberMutation({
       return null;
     }
 
-    if (!links.some((current) => current.id === link.id)) {
-      throw unknownOrganizationLinkIdError(link.id, links);
-    }
+    const stored = links.find((current) => current.id === link.id);
+
+    if (!stored) throw unknownOrganizationLinkIdError(link.id, links);
+
+    refuseIfEditedMeanwhile(stored, opened, { platform: link.platform, url: link.url });
 
     const updated = { id: link.id, platform: link.platform, url: link.url };
     await ctx.db.patch("organizations", org._id, {

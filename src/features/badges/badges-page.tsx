@@ -108,8 +108,10 @@ function BadgesEditor({
   const saveTemplate = useMutation(api.badges.saveTemplate);
   const savedConfig = useMemo(() => savedBadgeConfig(template), [template]);
 
+  const [opened, setOpened] = useState(savedConfig);
+
   const form = useAppForm({
-    defaultValues: savedConfig,
+    defaultValues: opened,
     validators: { onSubmit: badgeConfigSchema },
     onSubmit: async () => {
       try {
@@ -123,15 +125,23 @@ function BadgesEditor({
   async function saveAndGetConfig(): Promise<boolean> {
     const value = form.state.values;
     parseValidated(badgeConfigSchema, value);
-    const saved = await saveTemplate({ eventId, ...value });
+    const saved = await saveTemplate({ eventId, ...value, opened });
 
     if (!saved) return false;
-    resetIfUnedited(form, value, templateToConfig(saved));
+    const config = templateToConfig(saved);
+    setOpened(config);
+    resetIfUnedited(form, value, config);
 
     return true;
   }
 
-  useSyncedForm(form, template?.updatedAt, eventId, () => savedConfig);
+  const edited = useSelector(form.store, (state) => !state.isDefaultValue);
+
+  useSyncedForm(form, `${template?.updatedAt} ${edited}`, eventId, () => {
+    setOpened(savedConfig);
+
+    return savedConfig;
+  });
 
   const { printBadges, batchOutput } = useBadgePrint();
   const testSheetTask = useExclusiveTask<{ kind: "printing-test-sheet" }>();

@@ -74,6 +74,7 @@ import type * as lib_checkIn from "../lib/checkIn.js";
 import type * as lib_checkInCounts from "../lib/checkInCounts.js";
 import type * as lib_commitTransition from "../lib/commitTransition.js";
 import type * as lib_confirmationResends from "../lib/confirmationResends.js";
+import type * as lib_editedMeanwhile from "../lib/editedMeanwhile.js";
 import type * as lib_emailAttachment from "../lib/emailAttachment.js";
 import type * as lib_emailBrand from "../lib/emailBrand.js";
 import type * as lib_emailSendSeed from "../lib/emailSendSeed.js";
@@ -243,6 +244,7 @@ declare const fullApi: ApiFromModules<{
   "lib/checkInCounts": typeof lib_checkInCounts;
   "lib/commitTransition": typeof lib_commitTransition;
   "lib/confirmationResends": typeof lib_confirmationResends;
+  "lib/editedMeanwhile": typeof lib_editedMeanwhile;
   "lib/emailAttachment": typeof lib_emailAttachment;
   "lib/emailBrand": typeof lib_emailBrand;
   "lib/emailSendSeed": typeof lib_emailSendSeed;

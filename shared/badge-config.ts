@@ -115,9 +115,10 @@ export const badgeConfigSchema = z
   })
   .superRefine(validateBadgeConfig);
 
-/** Adds a string `eventId` to template validation. Convex checks the ID's table; the mutation checks Event access. */
+/** Adds a string `eventId` to template validation, and the design the form opened with as `opened`. Convex checks the ID's table; the mutation checks Event access. */
 export const saveTemplateArgsSchema = badgeConfigSchema.extend({
   eventId: zid("events"),
+  opened: badgeConfigSchema.optional(),
 });
 
 /** Editable Badge Template settings, separate from Event identity and uploaded logo assets. */

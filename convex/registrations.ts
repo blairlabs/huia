@@ -748,7 +748,7 @@ export const importByRegistrationId = bulkMemberMutation({
     const fieldDeltas = new Map<Id<"participantFields">, FieldAnswerDelta>();
 
     for (const { reg, fieldValues } of candidates) {
-      await ctx.db.patch("registrations", reg._id, {
+      await ctx.patchReadRegistration(reg, {
         fieldValues,
         searchText: personSearchText(
           reg.attendeeName,

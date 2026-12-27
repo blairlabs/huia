@@ -152,7 +152,9 @@ const auditedMemberMutationContext = {
       extra.sessionOnly ? "session-only" : "manage",
     );
 
-    const { db, commit } = captureMemberAudit(ctx, member, extra.audit || undefined);
+    if (!extra.audit) return { ctx: { ...member, db: ctx.db }, args: {} };
+
+    const { db, commit } = captureMemberAudit(ctx, member, extra.audit);
 
     return { ctx: { ...member, db }, args: {}, onSuccess: async () => await commit() };
   },
@@ -176,10 +178,15 @@ export const bulkMemberMutation = customMutation(mutation, {
       extra.sessionOnly ? "session-only" : "manage",
     );
 
-    const { db, commit } = captureMemberAudit(ctx, member, extra.audit, auditBatchId);
+    const { db, patchReadRegistration, commit } = captureMemberAudit(
+      ctx,
+      member,
+      extra.audit,
+      auditBatchId,
+    );
 
     return {
-      ctx: { ...member, db },
+      ctx: { ...member, db, patchReadRegistration },
       args: {},
       onSuccess: async ({ args }) => {
         const active = bulkAuditActiveSchema.safeParse(args.active);

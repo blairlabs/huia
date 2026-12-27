@@ -19,8 +19,10 @@ const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const authModules = import.meta.glob("./betterAuth/**/*.ts");
 const paginationOpts = { numItems: 20, cursor: null };
 
-async function auditFixture() {
-  const app = convexTest(schema, modules);
+async function auditFixture(
+  transactionLimits?: NonNullable<Parameters<typeof convexTest>[2]>["transactionLimits"],
+) {
+  const app = convexTest(schema, modules, { transactionLimits });
 
   registerBetterAuth(app, authModules);
 
@@ -272,6 +274,114 @@ test("an import upsert logs changed answers and keeps Participant Fields that sh
     { field: "Answer: Size", before: "Set", after: "Changed" },
     { field: "Answer: Size (2)", before: "Set", after: "Changed" },
   ]);
+});
+
+test("an import by registration ID logs the answers it set, changed and cleared, and no others", async () => {
+  const { app, admin, event, registration } = await auditFixture();
+
+  const fields = await insertParticipantFields(app, event._id, [
+    { label: "Dietary needs" },
+    { label: "T-shirt size" },
+    { label: "Notes" },
+    { label: "Mobile", type: "phone" },
+    { label: "Photos", type: "checkbox" },
+    { label: "Team" },
+  ]);
+
+  const [dietaryId, shirtId, notesId, phoneId, photosId, teamId] = fields;
+
+  if (!dietaryId || !shirtId || !notesId || !phoneId || !photosId || !teamId) {
+    throw new Error("Expected Participant Fields");
+  }
+
+  await app.run(
+    async (ctx) =>
+      await ctx.db.patch("registrations", registration._id, {
+        fieldValues: {
+          [dietaryId]: textAnswer("Dietary needs", "Vegetarian"),
+          [shirtId]: textAnswer("T-shirt size", "M"),
+          [notesId]: textAnswer("Notes", "Arrives late"),
+          [phoneId]: {
+            labelSnapshot: "Mobile",
+            typeSnapshot: "phone",
+            value: { country: "NZ", e164: "+64211234567" },
+          },
+          [teamId]: textAnswer("Team", "Blue"),
+        },
+      }),
+  );
+
+  const result = await admin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [
+      {
+        rowNumber: 2,
+        registrationId: registration._id,
+        answers: {
+          [dietaryId]: "",
+          [shirtId]: "L",
+          [notesId]: "Arrives late",
+          [phoneId]: "021 123 4567",
+          [photosId]: false,
+        },
+      },
+    ],
+  });
+
+  expect(result).toEqual({ imported: 1, failed: [] });
+
+  const { page } = await admin.query(api.auditLog.listPage, {
+    filters: { order: "desc" },
+    paginationOpts,
+  });
+
+  expect(page).toHaveLength(1);
+  expect(page[0]).toMatchObject({
+    action: "Updated registration answers",
+    eventId: event._id,
+    targets: [{ id: registration._id, label: registration.attendeeName }],
+  });
+  expect(await registrationAuditChanges(admin, registration._id)).toEqual([
+    { field: "Answer: Dietary needs", before: "Set" },
+    { field: "Answer: Photos", after: "Set" },
+    { field: "Answer: T-shirt size", before: "Set", after: "Changed" },
+  ]);
+});
+
+test("an import by registration ID reads each registration at most twice", async () => {
+  const rows = 10;
+  const answer = "x".repeat(2000);
+
+  /** A Registration is larger than its answer, so reading each one three times passes this limit. */
+  const { app, admin, event } = await auditFixture({ bytesRead: rows * answer.length * 3 });
+
+  const notesId = itemAt(await insertParticipantFields(app, event._id, [{ label: "Notes" }]), 0);
+
+  const registrationIds = await app.run(async (ctx) => {
+    const ids: Id<"registrations">[] = [];
+
+    for (let person = 0; person < rows; person += 1) {
+      const { registration } = await insertRegistration(ctx, {
+        event,
+        fieldValues: { [notesId]: textAnswer("Notes", answer) },
+      });
+
+      ids.push(registration._id);
+    }
+
+    return ids;
+  });
+
+  const result = await admin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: registrationIds.map((registrationId, index) => ({
+      rowNumber: index + 2,
+      registrationId,
+      answers: { [notesId]: "y".repeat(answer.length) },
+    })),
+  });
+
+  expect(result).toEqual({ imported: rows, failed: [] });
 });
 
 test("an explicit No on a checkbox answer logs its own Answer row apart from unset", async () => {

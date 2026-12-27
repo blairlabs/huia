@@ -20,7 +20,13 @@ export class StoryError extends Data.TaggedError("StoryError")<{
 }> {}
 
 /** An email captured by the app instead of being sent, with only the address of its recipient. */
-export type Email = { readonly to: string; readonly subject: string; readonly html: string };
+export type Email = {
+  /** When the app captured it, in Unix milliseconds. */
+  readonly at: number;
+  readonly to: string;
+  readonly subject: string;
+  readonly html: string;
+};
 
 /** Everything a scene can use. */
 export type World = {
@@ -42,11 +48,16 @@ export type World = {
   readonly staff: readonly StaffAccount[];
   /** Directory for this run's own files, deleted with its services. */
   readonly directory: string;
+  /** People still on the payment page after the rush, who will not pay. */
+  readonly lingering: Lingering[];
   /** QR codes saved early in the day to be tried at the door later. */
   readonly savedQrs: Map<"deleted" | "expired", SavedQr>;
   /** Rules found broken so far, in the order they broke. */
   readonly violations: Violation[];
 };
+
+/** Someone who has left the payment page open: their person, and the payment that holds a seat. */
+export type Lingering = { readonly person: Person; readonly sessionId: string };
 
 /** A QR code someone saved as a screenshot. */
 export type SavedQr = {
@@ -76,25 +87,42 @@ const readTablePage = Effect.fnUntraced(function* (
   table: string,
   order: "asc" | "desc",
   cursor: string | null,
+  ts?: string,
 ) {
-  const response = yield* HttpClient.post(`${services.convexUrl}/api/query`, {
+  const path = ts === undefined ? "query" : "query_at_ts";
+
+  const response = yield* HttpClient.post(`${services.convexUrl}/api/${path}`, {
     headers: { Authorization: `Convex ${services.adminKey}` },
     body: HttpBody.jsonUnsafe({
       path: "_system/cli/tableData",
       format: "json",
       args: [{ table, order, paginationOpts: { numItems: PAGE_SIZE, cursor } }],
+      ts,
     }),
   });
 
   return (yield* decodeTablePage(yield* response.json)).value;
 }, Effect.orDie);
 
-const readRows = Effect.fnUntraced(function* (services: EventDayServices, table: string) {
+const readMoment = Schema.decodeUnknownEffect(Schema.Struct({ ts: Schema.String }));
+
+/** Takes a moment in the database's history. Tables read at one moment agree with each other, whatever is written meanwhile. */
+export const takeMoment = Effect.fn("takeMoment")(function* (services: EventDayServices) {
+  const response = yield* HttpClient.post(`${services.convexUrl}/api/query_ts`);
+
+  return (yield* readMoment(yield* response.json)).ts;
+}, Effect.orDie);
+
+const readRows = Effect.fnUntraced(function* (
+  services: EventDayServices,
+  table: string,
+  ts?: string,
+) {
   const rows: unknown[] = [];
   let cursor: string | null = null;
 
   while (true) {
-    const page: TablePage = yield* readTablePage(services, table, "asc", cursor);
+    const page: TablePage = yield* readTablePage(services, table, "asc", cursor, ts);
 
     rows.push(...page.page);
 
@@ -105,15 +133,16 @@ const readRows = Effect.fnUntraced(function* (services: EventDayServices, table:
 });
 
 /**
- * Reads a whole table directly from the database.
+ * Reads a whole table directly from the database, as it was at `ts` when given.
  *
  * This is one of the few places the simulation goes around the app's own client: it uses the backend's admin key to read final state and people's email, and never writes.
  */
 export const readTable = Effect.fn("readTable")(function* <Table extends TableNames>(
   services: EventDayServices,
   table: Table,
+  ts?: string,
 ) {
-  const rows = yield* readRows(services, table);
+  const rows = yield* readRows(services, table, ts);
 
   // SAFETY: Convex validated every stored document against this table's schema when it was written.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The CLI's table query is untyped; only the schema knows the row's type.
@@ -140,6 +169,7 @@ export const readFailedJobs = Effect.fn("readFailedJobs")(function* (services: E
 const capturedEmails = Schema.Array(
   Schema.Struct({
     _id: Schema.String,
+    _creationTime: Schema.Finite,
     to: Schema.String,
     subject: Schema.String,
     html: Schema.String,
@@ -164,9 +194,9 @@ export const followInbox = Effect.fn("followInbox")(function* (world: World) {
       const emails = yield* Effect.orDie(decodeCapturedEmails(page.page));
       const unread = emails.filter(({ _id }) => !seen.has(_id));
 
-      for (const { _id, to, subject, html } of unread) {
+      for (const { _id, _creationTime: at, to, subject, html } of unread) {
         seen.add(_id);
-        fresh.push({ to: addressIn(to), subject, html });
+        fresh.push({ at, to: addressIn(to), subject, html });
       }
 
       if (page.isDone || unread.length < emails.length) break;

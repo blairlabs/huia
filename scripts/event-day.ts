@@ -11,17 +11,15 @@ import { readFinalState } from "./event-day/finalState.ts";
 import { newLedger, note } from "./event-day/ledger.ts";
 import type { Ledger } from "./event-day/ledger.ts";
 import { FINAL_RULES, brokenRules } from "./event-day/rules.ts";
-import type { Violation } from "./event-day/rules.ts";
 import { startServices } from "./event-day/services.ts";
 import type { StaffAccount } from "./event-day/services.ts";
 import { STORY } from "./event-day/story.ts";
-import { summarize } from "./event-day/summary.ts";
-import { StoryError, followInbox } from "./event-day/world.ts";
+import { describeViolations, summarize } from "./event-day/summary.ts";
+import { StoryError, followInbox, reportProblem } from "./event-day/world.ts";
 import type { World } from "./event-day/world.ts";
 import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 
 const TIMELINE_LINES = 25;
-const VIOLATION_LINES = 20;
 
 /** Failure returned when the day ended with a broken rule or could not be finished. */
 class EventDayFailed extends Data.TaggedError("EventDayFailed")<{
@@ -55,22 +53,6 @@ function describeTimeline({ timeline, startedAt }: Ledger): string {
     .join("\n");
 }
 
-function describeViolations(violations: readonly Violation[]): string {
-  const [first, ...others] = violations;
-
-  if (!first) return "";
-
-  const hidden = others.length - VIOLATION_LINES;
-
-  return [
-    `First broken rule: ${first.rule}`,
-    `  ${first.found}`,
-    ...(others.length > 0 ? ["Also broken:"] : []),
-    ...others.slice(0, VIOLATION_LINES).map(({ rule, found }) => `  ${rule}: ${found}`),
-    ...(hidden > 0 ? [`  and ${hidden} more`] : []),
-  ].join("\n");
-}
-
 /** Collects the services' output, so a run prints only its own story unless a service fails to start. */
 function quietConsole(lines: string[]): Console.Console {
   const write = (...parts: unknown[]) => {
@@ -90,35 +72,54 @@ function describeCause(cause: Cause.Cause<unknown>): string {
 /** Longer than any scene of the large profile takes, so only a stuck one reaches it. */
 const SCENE_TIMEOUT = "8 minutes";
 
+const withDeadline = <A, E, R>(name: string, step: Effect.Effect<A, E, R>) =>
+  Effect.timeoutOrElse(step, {
+    duration: SCENE_TIMEOUT,
+    orElse: () =>
+      new StoryError({
+        operation: name,
+        reason: "TimedOut",
+        message: `"${name}" had not finished after ${SCENE_TIMEOUT}.`,
+      }),
+  });
+
 const tellStory = Effect.fnUntraced(function* (world: World) {
   for (const { name, run } of STORY) {
     const startedAt = yield* Clock.currentTimeMillis;
 
     yield* note(world.ledger, name);
-    yield* Effect.scoped(run(world)).pipe(
-      Effect.timeoutOrElse({
-        duration: SCENE_TIMEOUT,
-        orElse: () =>
-          new StoryError({
-            operation: name,
-            reason: "TimedOut",
-            message: `"${name}" had not finished after ${SCENE_TIMEOUT}.`,
-          }),
-      }),
+
+    /** The rest of the day goes on without this part, unless there is no event to go on with. */
+    const finished = yield* withDeadline(name, Effect.scoped(run(world))).pipe(
+      Effect.as(true),
+      Effect.catchIf(
+        () => world.eventIds.size === Object.keys(world.events).length,
+        ({ message }) =>
+          Effect.as(reportProblem(world, `"${name}" was cut short: ${message}`), false),
+      ),
     );
+
     yield* Console.log(
-      `✓ ${name} (${Math.round(((yield* Clock.currentTimeMillis) - startedAt) / 1000)} s)`,
+      `${finished ? "✓" : "✗"} ${name} (${Math.round(((yield* Clock.currentTimeMillis) - startedAt) / 1000)} s)`,
     );
   }
 
-  const state = yield* readFinalState(world, world.dashboard);
+  const state = yield* withDeadline(
+    "Reading the final state",
+    readFinalState(world, world.dashboard),
+  );
 
   world.violations.push(
     ...brokenRules(FINAL_RULES, { ledger: world.ledger, events: world.events, state }),
   );
 });
 
-const simulate = Effect.fnUntraced(function* (seed: string, sizes: Sizes, repeat: string) {
+const simulate = Effect.fnUntraced(function* (
+  seed: string,
+  sizes: Sizes,
+  repeat: string,
+  isFull: boolean,
+) {
   const fs = yield* FileSystem.FileSystem;
   const directory = yield* Effect.orDie(fs.makeTempDirectoryScoped({ prefix: "huia-event-day-" }));
   const staff = planStaff(sizes.helpers);
@@ -126,7 +127,10 @@ const simulate = Effect.fnUntraced(function* (seed: string, sizes: Sizes, repeat
 
   yield* Console.log("Starting a private copy of Huia…");
 
-  const { services, stopped } = yield* startServices(directory, staff).pipe(
+  const { services, stopped } = yield* withDeadline(
+    "Starting the services",
+    startServices(directory, staff),
+  ).pipe(
     Effect.provideService(Console.Console, quietConsole(serviceLog)),
     Effect.tapError(() => Console.error(serviceLog.slice(-40).join("\n"))),
   );
@@ -151,6 +155,7 @@ const simulate = Effect.fnUntraced(function* (seed: string, sizes: Sizes, repeat
     eventIds: new Map(),
     people,
     inbox: [],
+    lingering: [],
     savedQrs: new Map(),
     violations: [],
   };
@@ -186,12 +191,7 @@ const simulate = Effect.fnUntraced(function* (seed: string, sizes: Sizes, repeat
     return;
   }
 
-  const broken = describeViolations([
-    ...world.violations,
-    ...(Exit.isFailure(finished)
-      ? ledger.problems.map((found) => ({ rule: "Nothing broke", found }))
-      : []),
-  ]);
+  const broken = describeViolations(world.violations, isFull);
 
   return yield* new EventDayFailed({
     ...FAILED,
@@ -201,8 +201,9 @@ const simulate = Effect.fnUntraced(function* (seed: string, sizes: Sizes, repeat
       describeTimeline(ledger),
       "",
       ...(Exit.isFailure(finished)
-        ? [`The day stopped early: ${describeCause(finished.cause)}`]
+        ? [`The day stopped early: ${describeCause(finished.cause)}`, ...ledger.problems]
         : []),
+      "Broken rules, most harmful first:",
       broken,
       "",
       `Seed: ${seed}. Repeat the same people and choices with: ${repeat}`,
@@ -226,9 +227,13 @@ const eventDay = Command.make(
     ),
     people: size("people", "How many people want a ticket to the free fair."),
     seats: size("seats", "How many seats the free fair has."),
+    full: Flag.Boolean("full").pipe(
+      Flag.withDescription("List every finding instead of one of each kind."),
+      Flag.withDefault(false),
+    ),
     helpers: size("helpers", "How many helpers scan tickets at the door; at least 3."),
   },
-  Effect.fnUntraced(function* ({ profile, seed, people, seats, helpers }) {
+  Effect.fnUntraced(function* ({ profile, seed, people, seats, helpers, full: isFull }) {
     const chosen = Option.getOrElse(seed, () => randomBytes(4).toString("hex"));
     const base = PROFILES[profile];
 
@@ -247,6 +252,7 @@ const eventDay = Command.make(
       chosen,
       sizes,
       `pnpm e2e:event-day --profile ${profile} --seed ${chosen} --people ${sizes.fairPeople} --seats ${sizes.fairSeats} --helpers ${sizes.helpers}`,
+      isFull,
     );
   }),
 ).pipe(
@@ -264,6 +270,7 @@ runScript(
       PortProbeError: exitWith(1),
       PortRangeExhaustedError: exitWith(1),
       PortStateError: exitWith(1),
+      StoryError: exitWith(1),
     }),
     Effect.provide(FetchHttpClient.layer),
   ),

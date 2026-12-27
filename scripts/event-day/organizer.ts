@@ -6,6 +6,7 @@ import type { Download, Page } from "playwright-core";
 import { DISCOUNT_CODES } from "./cast.ts";
 import type { EventKey, EventPlan } from "./cast.ts";
 import { inBrowser } from "./browser.ts";
+import { workAround } from "./ledger.ts";
 import type { StaffAccount } from "./services.ts";
 import { StoryError, readTable } from "./world.ts";
 import type { World } from "./world.ts";
@@ -73,6 +74,11 @@ export const signInAsHelper = (world: World, page: Page, account: StaffAccount) 
 
       if (await accountButton.isVisible()) break;
 
+      world.ledger.browserRefusals.shown += 1;
+      workAround(
+        world.ledger,
+        "A helper waited and signed in again. All helpers share one network, which may sign in three times every 10 seconds",
+      );
       world.ledger.refusals.push({
         step: "Sign in with SSO",
         message: TOO_MANY_SIGN_INS,

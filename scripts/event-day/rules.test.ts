@@ -4,7 +4,7 @@ import { PROFILES, planEvents } from "./cast.ts";
 import type { FinalState } from "./finalState.ts";
 import { MOMENTS, newLedger } from "./ledger.ts";
 import type { HeldTicket, Ledger } from "./ledger.ts";
-import { FINAL_RULES, OFFER_RULES, SWARM_RULES, brokenRules } from "./rules.ts";
+import { FINAL_RULES, PAYMENT_RULES, SWARM_RULES, brokenRules } from "./rules.ts";
 import type { Rule } from "./rules.ts";
 import { confirmationSubject, spotOpenedSubject } from "./visitor.ts";
 
@@ -24,6 +24,8 @@ const events = planEvents({ ...PROFILES.small, fairSeats: 2, dinnerSeats: 2 });
 const FAIR_GOERS: HeldTicket[] = ["ana", "ben"].map((name) => ({
   event: "fair",
   email: `${name}@example.org`,
+  name,
+  answers: { "Dietary requirements": `${name} eats everything` },
   accessToken: `token-${name}`,
   paidCents: null,
 }));
@@ -31,6 +33,8 @@ const FAIR_GOERS: HeldTicket[] = ["ana", "ben"].map((name) => ({
 const DINER: HeldTicket = {
   event: "dinner",
   email: "dee@example.org",
+  name: "dee",
+  answers: {},
   accessToken: "token-dee",
   paidCents: 4_500,
 };
@@ -39,6 +43,8 @@ const TICKETS = [...FAIR_GOERS, DINER];
 
 const row = (email: string, checkedIn: string, paid = "") => ({
   Email: email,
+  Name: email.split("@")[0] ?? "",
+  "Dietary requirements": `${email.split("@")[0]} eats everything`,
   "Checked in": checkedIn,
   "Amount paid (NZD)": paid,
 });
@@ -47,11 +53,19 @@ const row = (email: string, checkedIn: string, paid = "") => ({
 function goodDay(): Day {
   const ledger: Writable<Ledger> = {
     ...newLedger(0),
+    openings: [],
     reached: new Set(MOMENTS),
     tickets: structuredClone(TICKETS),
     waitlisted: [{ event: "fair", email: "wes@example.org" }],
     payments: [{ event: "dinner", email: DINER.email, sessionId: "cs_1", cents: 4_500 }],
-    campaigns: [{ event: "fair", subject: "Hello", to: FAIR_GOERS.map(({ email }) => email) }],
+    campaigns: [
+      {
+        event: "fair",
+        subject: "Hello",
+        text: "See you",
+        to: FAIR_GOERS.map(({ email }) => email),
+      },
+    ],
     scans: [
       {
         event: "fair",
@@ -65,12 +79,17 @@ function goodDay(): Day {
   };
 
   const state: Writable<FinalState> = {
-    registrations: TICKETS.map(({ event, email, accessToken }) => ({
+    readAt: 0,
+    seatsLeft: { fair: 0, dinner: 1, conference: null },
+    registrations: TICKETS.map(({ event, email, name, answers, accessToken }) => ({
       id: `registration-${email}`,
       event,
       email,
+      name,
+      answers: { ...answers },
       tickets: [
         {
+          id: `id-${accessToken}`,
           accessToken,
           restriction: null,
           checkedInTo: accessToken === "token-ana" ? ["Session 1"] : [],
@@ -83,17 +102,24 @@ function goodDay(): Day {
         sessionId: "cs_1",
         status: "completed",
         amountCents: 4_500,
+        holdEndsAt: 0,
         registrationId: `registration-${DINER.email}`,
       },
     ],
-    waitlist: [{ event: "fair", email: "wes@example.org", joinedAt: 1, emailed: false }],
+    waitlist: [{ event: "fair", email: "wes@example.org" }],
     emails: [
       ...TICKETS.map(({ event, email, accessToken }) => ({
+        at: 0,
         to: email,
         subject: confirmationSubject(events[event].name),
         html: `<a href="http://localhost/t/${accessToken}">Ticket</a>`,
       })),
-      ...FAIR_GOERS.map(({ email }) => ({ to: email, subject: "Hello", html: "" })),
+      ...FAIR_GOERS.map(({ email }) => ({
+        at: 0,
+        to: email,
+        subject: "Hello",
+        html: "See you",
+      })),
     ],
     stripe: [{ sessionId: "cs_1", paidCents: 4_500, refundedCents: 0 }],
     dashboards: {
@@ -107,11 +133,11 @@ function goodDay(): Day {
       conference: [],
     },
     audit: [
-      { actor: "Ada Admin", action: "Created event" },
-      { actor: "Ada Admin", action: "Created event" },
-      { actor: "Ada Admin", action: "Created event" },
-      { actor: "Hana Helper", action: "Checked in ticket" },
-      { actor: "Ada Admin", action: "Created campaign" },
+      { actor: "Ada Admin", action: "Created event", recordId: "" },
+      { actor: "Ada Admin", action: "Created event", recordId: "" },
+      { actor: "Ada Admin", action: "Created event", recordId: "" },
+      { actor: "Hana Helper", action: "Checked in ticket", recordId: "id-token-ana" },
+      { actor: "Ada Admin", action: "Created campaign", recordId: "" },
     ],
     failedJobs: [],
   };
@@ -124,27 +150,39 @@ function broken(rules: readonly Rule<FinalState>[], spoil: (day: Day) => void): 
 
   spoil(day);
 
-  return [...new Set(brokenRules(rules, { ...day, events }).map(({ rule }) => rule))];
+  return [...new Set(brokenRules(rules, { ...day, events }).map(({ rule }) => rule.name))];
 }
 
 const extraRegistration = (email: string) => ({
   id: `registration-${email}`,
   event: "fair" as const,
   email,
-  tickets: [{ accessToken: `token-${email}`, restriction: null, checkedInTo: [] }],
+  name: "cat",
+  answers: {},
+  tickets: [
+    { id: `id-${email}`, accessToken: `token-${email}`, restriction: null, checkedInTo: [] },
+  ],
 });
 
-const offerOf = (email: string) => ({
+const offerOf = (email: string, at: number) => ({
+  at,
   to: email,
   subject: spotOpenedSubject(events.fair.name),
-  html: "",
+  html: `<a href="http://localhost/events/${events.fair.slug}">Register</a>`,
+});
+
+const opening = (at: number, waiting: string[]) => ({
+  event: "fair" as const,
+  at,
+  how: "a deleted registration",
+  waiting,
 });
 
 describe("event day rules", () => {
   it.each([
     ["the final rules", FINAL_RULES],
     ["the rules after the swarm", SWARM_RULES],
-    ["the rules after an offer", OFFER_RULES],
+    ["the rules after payments fall through", PAYMENT_RULES],
   ])("find nothing wrong with a good day: %s", (_name, rules) => {
     expect(broken(rules, () => undefined)).toEqual([]);
   });
@@ -170,7 +208,7 @@ describe("event day rules", () => {
       ({ state }) => state.registrations.splice(0, 1),
     ],
     [
-      "Everyone told they are on the waitlist is on it once",
+      "The waitlist holds everyone still waiting, once each, and nobody else",
       "a waitlist entry is lost",
       ({ state }) => state.waitlist.splice(0),
     ],
@@ -245,7 +283,7 @@ describe("event day rules", () => {
       },
     ],
     [
-      "Dashboard totals, exports and stored records agree with what happened",
+      "Revenue is the money the organiser keeps",
       "the export shows the wrong amount",
       ({ state }) => {
         itemAt(state.exports.dinner, 0)["Amount paid (NZD)"] = "4.50";
@@ -279,6 +317,80 @@ describe("event day rules", () => {
             { ...paid, sessionId: "cs_2", status: "pending" },
             { ...paid, sessionId: "cs_3", status: "pending" },
           );
+      },
+    ],
+    [
+      "The event page shows the seats that are really left",
+      "an expired payment keeps its seat",
+      ({ state }) => {
+        state.seatsLeft.dinner = 0;
+      },
+    ],
+    [
+      "The waitlist holds everyone still waiting, once each, and nobody else",
+      "someone with a ticket is still on it",
+      ({ state }) => state.waitlist.push({ event: "fair", email: "ana@example.org" }),
+    ],
+    [
+      "Nobody has two registrations for one event",
+      "a double-click made two tickets and told the person about both",
+      ({ ledger, state }) => {
+        ledger.tickets.push({ ...DINER, accessToken: "token-dee-2" });
+        state.registrations.push({
+          ...extraRegistration(DINER.email),
+          event: "dinner",
+          tickets: [{ id: "id-2", accessToken: "token-dee-2", restriction: null, checkedInTo: [] }],
+        });
+      },
+    ],
+    [
+      "Names and answers are stored as they were typed",
+      "an answer is stored under the wrong person",
+      ({ state }) => {
+        itemAt(state.registrations, 0).answers["Dietary requirements"] = "ben eats everything";
+      },
+    ],
+    [
+      "Names and answers in the participants export are what people typed",
+      "the export leaves an answer out",
+      ({ state }) => {
+        itemAt(state.exports.fair, 0)["Dietary requirements"] = "";
+      },
+    ],
+    [
+      "Revenue is the money the organiser keeps",
+      "a payment the bank took back is still counted",
+      ({ ledger }) => ledger.lostPayments.add(DINER.accessToken),
+    ],
+    [
+      "Each campaign reached every participant once and nobody else",
+      "a campaign arrives empty",
+      ({ state }) => {
+        itemAt(state.emails, 3).html = "";
+      },
+    ],
+    [
+      "Nobody who waits as long as they are told is turned away again",
+      "someone gives up after waiting a minute twice",
+      ({ ledger }) =>
+        ledger.waitsInVain.push({
+          event: "fair",
+          who: "fair-1",
+          message: "Please try again in a minute.",
+          waits: 2,
+          gaveUp: true,
+        }),
+    ],
+    [
+      "Nobody waits too long for an answer",
+      "one scan in four hangs",
+      ({ ledger }) => ledger.timings.set("Scan a ticket", [100, 100, 100, 3_100]),
+    ],
+    [
+      "A page says so when it is told to slow down",
+      "a refusal is only in the console",
+      ({ ledger }) => {
+        ledger.browserRefusals.sent = 1;
       },
     ],
     [
@@ -318,42 +430,73 @@ describe("event day rules", () => {
     expect(rules).not.toContain("No event is oversold");
   });
 
-  it("reports people sent to the waitlist while seats are free", () => {
+  it("reports people sent to the waitlist while seats are free, and that the seats stay empty", () => {
     expect(
       broken(SWARM_RULES, ({ ledger, state }) => {
         ledger.tickets.splice(1, 1);
         state.registrations.splice(1, 1);
+        state.seatsLeft.fair = 1;
+
+        for (const who of ["ana", "ben", "wes"]) {
+          ledger.outcomes.set(who, { event: "fair", outcome: "registered" });
+        }
       }),
-    ).toEqual(["Nobody is turned away from a free event that still has seats"]);
+    ).toEqual([
+      "Nobody is turned away from an event that still has seats",
+      "An event that enough people want fills up",
+    ]);
   });
 
-  it("reports a freed spot offered to someone further back in the line", () => {
+  it("reports a seat that is still held after someone cancelled at payment", () => {
     expect(
-      broken(OFFER_RULES, ({ state }) => {
-        state.waitlist.push({
-          event: "fair",
-          email: "xia@example.org",
-          joinedAt: 2,
-          emailed: true,
+      broken(PAYMENT_RULES, ({ ledger, state }) => {
+        ledger.cancelledPayments.push({ sessionId: "cs_2", email: "eli@example.org" });
+        state.checkouts.push({
+          ...itemAt(state.checkouts, 0),
+          sessionId: "cs_2",
+          status: "pending",
+          registrationId: null,
         });
-        state.emails.push(offerOf("xia@example.org"));
+        state.seatsLeft.dinner = 0;
       }),
-    ).toEqual(["Freed spots are offered to everyone waiting, once each, with nobody skipped"]);
+    ).toEqual(["Cancelling at payment gives the seat back"]);
   });
 
-  it("reports someone waiting who is not offered a seat the organiser freed", () => {
+  const [wes, xia] = ["wes@example.org", "xia@example.org"];
+
+  it.each<
+    [how: string, openings: ReturnType<typeof opening>[], offers: ReturnType<typeof offerOf>[]]
+  >([
+    ["nobody waiting is told", [opening(1, [wes])], []],
+    ["one of two people is skipped", [opening(1, [wes, xia])], [offerOf(xia, 2)]],
+    ["someone is told twice", [opening(1, [wes])], [offerOf(wes, 2), offerOf(wes, 3)]],
+    [
+      "the second freed seat is kept quiet",
+      [opening(1, [wes]), opening(5, [wes])],
+      [offerOf(wes, 2)],
+    ],
+    [
+      "someone is told while the event is full",
+      [opening(4, [wes])],
+      [offerOf(wes, 2), offerOf(wes, 5)],
+    ],
+    ["someone who isn't waiting is told", [opening(1, [wes])], [offerOf(wes, 2), offerOf(xia, 2)]],
+    ["an offer has no link", [opening(1, [wes])], [{ ...offerOf(wes, 2), html: "" }]],
+  ])("reports an offer that goes wrong: %s", (_how, openings, offers) => {
     expect(
-      broken(OFFER_RULES, ({ ledger }) => {
-        ledger.removed.push(itemAt(FAIR_GOERS, 0));
+      broken(FINAL_RULES, ({ ledger, state }) => {
+        ledger.openings.push(...structuredClone(openings));
+        state.emails.push(...offers);
       }),
-    ).toEqual(["Freed spots are offered to everyone waiting, once each, with nobody skipped"]);
+    ).toEqual(["Everyone waiting is told once each time a full event gets a free seat"]);
   });
 
-  it("reports an offer that is recorded but was never emailed", () => {
+  it("accepts one offer to each person for each freed seat", () => {
     expect(
-      broken(OFFER_RULES, ({ state }) => {
-        itemAt(state.waitlist, 0).emailed = true;
+      broken(FINAL_RULES, ({ ledger, state }) => {
+        ledger.openings.push(opening(1, [wes]), opening(5, [wes]));
+        state.emails.push(offerOf(wes, 2), offerOf(wes, 6));
       }),
-    ).toEqual(["Freed spots are offered to everyone waiting, once each, with nobody skipped"]);
+    ).toEqual([]);
   });
 });

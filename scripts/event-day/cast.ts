@@ -48,8 +48,10 @@ export type Person = {
   readonly address: string;
   readonly arrivesAfterMs: number;
   readonly fillsFormForMs: number;
-  /** How long they wait before each new try when a refusal names no time; they give up once these run out. */
-  readonly retryAfterMs: readonly number[];
+  /** How many times they wait as long as a refusal tells them and try again, before giving up. */
+  readonly patience: number;
+  /** How much longer than told each wait lasts, since nobody watches the clock. */
+  readonly dawdlesMs: number;
   readonly comesBackAfterMs: number;
   readonly reachesDoorAfterMs: number;
   readonly noShow: boolean;
@@ -85,7 +87,7 @@ export const PROFILES = {
   },
   large: {
     fairPeople: 200,
-    fairSeats: 60,
+    fairSeats: 100,
     dinnerPeople: 50,
     dinnerSeats: 36,
     conferencePeople: 50,
@@ -111,7 +113,7 @@ const VENUE_WIFI = "127.77.0.1";
 const ON_VENUE_WIFI = 0.25;
 
 const FIRST_NAMES = ["Aroha", "Ben", "Chloe", "Dev", "Eru", "Fatima", "Grace", "Hemi", "Isla"];
-const LAST_NAMES = ["Ngata", "Walker", "Singh", "Okafor", "Tane", "Rossi", "Larsen", "Kim"];
+const LAST_NAMES = ["Ngāta", "Walker", "O'Brien", "Okafor", "Tāne", "Müller", "Larsen, Jr", "Kim"];
 
 /** Habits dealt out in turn, so that every one appears even in a small crowd. */
 const HABITS: readonly Habit[] = [
@@ -139,7 +141,8 @@ const PAYMENTS: readonly PaymentPlan[] = [
   "wrong-code",
 ];
 
-const EARLY_DINER_LEAD_MS = 12_000;
+const EARLY_DINER_MS = 2_000;
+const DINER_DELAY_MS = 14_000;
 
 /** What the dinner costs someone with this plan, worked out from the organiser's prices rather than from what the app charges. */
 export function dinnerPriceFor(plan: PaymentPlan): number {
@@ -207,7 +210,7 @@ export function planPeople(seed: string, sizes: Sizes): Person[] {
       return {
         id,
         name,
-        email: `${name.toLowerCase().replace(" ", ".")}.${id}@example.org`,
+        email: `${id}@example.org`,
         event,
         /** Someone at the dinner already has a payment to get right, so their form is filled in once. */
         habit: event === "dinner" ? "none" : (HABITS[turn % HABITS.length] ?? "none"),
@@ -217,10 +220,12 @@ export function planPeople(seed: string, sizes: Sizes): Person[] {
           : `127.${random.int(1, 76)}.${random.int(1, 250)}.${random.int(2, 250)}`,
         /** At the dinner, one buyer for each payment plan arrives before the rest, so that each plan gets a seat. */
         arrivesAfterMs:
-          burstOffset(random, sizes.swarmMs) +
-          (event === "dinner" && turn >= PAYMENTS.length ? EARLY_DINER_LEAD_MS : 0),
+          event === "dinner" && turn < PAYMENTS.length
+            ? random.int(0, EARLY_DINER_MS)
+            : burstOffset(random, sizes.swarmMs) + (event === "dinner" ? DINER_DELAY_MS : 0),
         fillsFormForMs: random.int(200, 2_500),
-        retryAfterMs: Array.from({ length: random.int(1, 3) }, () => random.int(4_000, 15_000)),
+        patience: random.int(1, 3),
+        dawdlesMs: random.int(500, 8_000),
         comesBackAfterMs: random.int(200, 4_000),
         reachesDoorAfterMs: burstOffset(random, sizes.doorsMs),
         noShow: random.chance(0.1),

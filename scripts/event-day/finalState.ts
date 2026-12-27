@@ -1,20 +1,27 @@
 /// <reference types="node" />
 import { readFile } from "node:fs/promises";
-import { Effect, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 import type { Page } from "playwright-core";
+import type { Doc } from "../../convex/_generated/dataModel.d.ts";
+import { api } from "../../convex/_generated/api.js";
 import { inTab } from "./browser.ts";
+import { openTab } from "./client.ts";
 import type { EventKey } from "./cast.ts";
 import { exportAuditLog, exportParticipants, readDashboard } from "./organizer.ts";
 import type { CsvRow, DashboardTotals } from "./organizer.ts";
-import { readFailedJobs, readTable } from "./world.ts";
-import type { World } from "./world.ts";
+import { readFailedJobs, readTable, reportProblem, takeMoment } from "./world.ts";
+import type { StoryError, World } from "./world.ts";
 
 /** A registration as stored, joined to its event and tickets. */
 export type StoredRegistration = {
   readonly id: string;
   readonly event: EventKey;
   readonly email: string;
+  readonly name: string;
+  /** Answers by the label of their question. */
+  readonly answers: Readonly<Record<string, string>>;
   readonly tickets: readonly {
+    readonly id: string;
     readonly accessToken: string;
     readonly restriction: "suspended" | "void" | null;
     /** Names of the sessions this ticket is checked in to; an event without sessions uses its single default one. */
@@ -24,21 +31,25 @@ export type StoredRegistration = {
 
 /** Everything the rules compare with the ledger. */
 export type FinalState = {
+  readonly readAt: number;
+  /** Seats the public event page says are left, or `null` without a limit. */
+  readonly seatsLeft: Readonly<Record<EventKey, number | null>>;
   readonly registrations: readonly StoredRegistration[];
   readonly checkouts: readonly {
     readonly event: EventKey;
     readonly sessionId: string;
     readonly status: "pending" | "completed" | "expired" | "refunded";
     readonly amountCents: number;
+    /** When an unfinished payment gives its seat back by itself. */
+    readonly holdEndsAt: number;
     readonly registrationId: string | null;
   }[];
   readonly waitlist: readonly {
     readonly event: EventKey;
     readonly email: string;
-    readonly joinedAt: number;
-    readonly emailed: boolean;
   }[];
   readonly emails: readonly {
+    readonly at: number;
     readonly to: string;
     readonly subject: string;
     readonly html: string;
@@ -50,25 +61,59 @@ export type FinalState = {
   }[];
   readonly dashboards: Readonly<Record<EventKey, DashboardTotals>>;
   readonly exports: Readonly<Record<EventKey, readonly CsvRow[]>>;
-  readonly audit: readonly { readonly actor: string; readonly action: string }[];
+  readonly audit: readonly {
+    readonly actor: string;
+    readonly action: string;
+    readonly recordId: string;
+  }[];
   /** Background jobs that ended in an error. */
   readonly failedJobs: readonly string[];
 };
 
 /** The parts of the database the seat and ticket rules need, which can be read at any point in the day. */
-export type StoredState = Pick<FinalState, "registrations" | "checkouts" | "waitlist" | "emails">;
+export type StoredState = Pick<
+  FinalState,
+  "readAt" | "seatsLeft" | "registrations" | "checkouts" | "waitlist" | "emails"
+>;
 
-/** Reads the stored registrations, tickets, checkouts and waitlist directly from the database, not through the app. */
+type StoredAnswer = Doc<"registrations">["fieldValues"][string]["value"];
+
+/** A stored answer as an organiser would read it. */
+function answerText(value: StoredAnswer): string {
+  if (value === null || value === undefined) return "";
+
+  if (value === true) return "TRUE";
+
+  if (value === false) return "FALSE";
+
+  if (value instanceof Object) return "e164" in value ? value.e164 : value.label;
+
+  return value;
+}
+
+const readSeatsLeft = Effect.fnUntraced(function* (world: World, eventSlug: string) {
+  const client = yield* openTab(world);
+
+  const page = yield* Effect.promise(() =>
+    client.query(api.events.queries.getPublic, { eventSlug }),
+  );
+
+  return page?.event.spotsRemaining ?? null;
+}, Effect.scoped);
+
+/** Reads the stored registrations, tickets, checkouts and waitlist directly from the database, not through the app, and the seats left from the public pages. */
 export const readStoredState = Effect.fn("readStoredState")(function* (world: World) {
   const { services } = world;
 
+  const ts = yield* takeMoment(services);
+
   const [events, registrations, tickets, checkouts, waitlist] = yield* Effect.all(
     [
-      readTable(services, "events"),
-      readTable(services, "registrations"),
-      readTable(services, "tickets"),
-      readTable(services, "checkoutSessions"),
-      readTable(services, "waitlistEntries"),
+      readTable(services, "events", ts),
+      readTable(services, "registrations", ts),
+      readTable(services, "tickets", ts),
+      readTable(services, "checkoutSessions", ts),
+      readTable(services, "waitlistEntries", ts),
     ],
     { concurrency: "unbounded" },
   );
@@ -86,32 +131,50 @@ export const readStoredState = Effect.fn("readStoredState")(function* (world: Wo
       return event ? [{ ...row, event }] : [];
     });
 
+  const { fair, dinner, conference } = world.events;
+
   const state: StoredState = {
-    registrations: known(registrations).map(({ _id, event, attendeeEmail }) => ({
-      id: _id,
-      event,
-      email: attendeeEmail,
-      tickets: tickets
-        .filter(({ registrationId }) => registrationId === _id)
-        .map(({ accessToken, restriction, checkIns }) => ({
-          accessToken,
-          restriction: restriction?.kind ?? null,
-          checkedInTo: Object.keys(checkIns).map((id) => sessionNames.get(id) ?? id),
-        })),
-    })),
-    checkouts: known(checkouts).map(({ event, stripeSessionId, status, amountCents, detail }) => ({
-      event,
-      sessionId: stripeSessionId ?? "",
-      status,
-      amountCents,
-      registrationId: detail.kind === "completed" ? detail.registrationId : null,
-    })),
-    waitlist: known(waitlist).map(({ event, email, _creationTime, notifiedAt }) => ({
-      event,
-      email,
-      joinedAt: _creationTime,
-      emailed: notifiedAt !== undefined,
-    })),
+    readAt: yield* Clock.currentTimeMillis,
+    seatsLeft: yield* Effect.all({
+      fair: readSeatsLeft(world, fair.slug),
+      dinner: readSeatsLeft(world, dinner.slug),
+      conference: readSeatsLeft(world, conference.slug),
+    }),
+    registrations: known(registrations).map(
+      ({ _id, event, attendeeEmail, attendeeName, fieldValues }) => ({
+        id: _id,
+        event,
+        email: attendeeEmail,
+        name: attendeeName,
+        answers: Object.fromEntries(
+          Object.values(fieldValues).map(({ labelSnapshot, value }) => [
+            labelSnapshot,
+            answerText(value),
+          ]),
+        ),
+        tickets: tickets
+          .filter(({ registrationId }) => registrationId === _id)
+          .map(({ _id: id, accessToken, restriction, checkIns }) => ({
+            id,
+            accessToken,
+            restriction: restriction?.kind ?? null,
+            checkedInTo: Object.keys(checkIns).map(
+              (session) => sessionNames.get(session) ?? session,
+            ),
+          })),
+      }),
+    ),
+    checkouts: known(checkouts).map(
+      ({ event, stripeSessionId, status, amountCents, expiresAt, detail }) => ({
+        event,
+        sessionId: stripeSessionId ?? "",
+        status,
+        amountCents,
+        holdEndsAt: expiresAt,
+        registrationId: detail.kind === "completed" ? detail.registrationId : null,
+      }),
+    ),
+    waitlist: known(waitlist).map(({ event, email }) => ({ event, email })),
     emails: world.inbox,
   };
 
@@ -153,13 +216,26 @@ const readStripe = Effect.fnUntraced(function* (world: World) {
   }));
 });
 
-/** Reads everything the rules need: the database, the Stripe emulator, and what the dashboard and its exports show an organiser. */
+const UNREAD_TOTALS: DashboardTotals = {
+  registrations: Number.NaN,
+  checkedIn: Number.NaN,
+  revenueCents: null,
+};
+
+/** Reads everything the rules need: the database, the Stripe emulator, and what the dashboard and its exports show an organiser. A page that can't be read is reported and counts as empty, so that the rest is still checked. */
 export const readFinalState = Effect.fn("readFinalState")(function* (world: World, page: Page) {
+  const orElse =
+    <A>(empty: A) =>
+    <R>(read: Effect.Effect<A, StoryError, R>) =>
+      Effect.catchTag(read, "StoryError", ({ message }) =>
+        Effect.as(reportProblem(world, message), empty),
+      );
+
   const readEvent = (key: EventKey) =>
     inTab(world, (tab) =>
       Effect.all({
-        totals: readDashboard(world, tab, key),
-        rows: exportParticipants(world, tab, key),
+        totals: orElse(UNREAD_TOTALS)(readDashboard(world, tab, key)),
+        rows: orElse<readonly CsvRow[]>([])(exportParticipants(world, tab, key)),
       }),
     );
 
@@ -168,7 +244,7 @@ export const readFinalState = Effect.fn("readFinalState")(function* (world: Worl
     { concurrency: "unbounded" },
   );
 
-  const audit = yield* exportAuditLog(world, page);
+  const audit = yield* orElse<readonly CsvRow[]>([])(exportAuditLog(world, page));
   const jobs = yield* readFailedJobs(world.services);
 
   const state: FinalState = {
@@ -176,7 +252,11 @@ export const readFinalState = Effect.fn("readFinalState")(function* (world: Worl
     stripe: yield* readStripe(world),
     dashboards: { fair: fair.totals, dinner: dinner.totals, conference: conference.totals },
     exports: { fair: fair.rows, dinner: dinner.rows, conference: conference.rows },
-    audit: audit.map(({ Person: actor = "", Action: action = "" }) => ({ actor, action })),
+    audit: audit.map(({ Person: actor = "", Action: action = "", "Record ID": recordId = "" }) => ({
+      actor,
+      action,
+      recordId,
+    })),
     failedJobs: jobs,
   };
 

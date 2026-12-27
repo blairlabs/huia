@@ -15,10 +15,10 @@ import { DISCOUNT_CODES, dinnerPriceFor } from "./cast.ts";
 import type { Person } from "./cast.ts";
 import { attempt, openTab, requestCode, subscribe, unexpectedReply } from "./client.ts";
 import type { Broken, Refused } from "./client.ts";
-import { causeOf, heldTickets, note } from "./ledger.ts";
+import { causeOf, heldTickets, note, timed, workAround } from "./ledger.ts";
 import type { Outcome } from "./ledger.ts";
 import { reportProblem, waitFor } from "./world.ts";
-import type { StoryError, World } from "./world.ts";
+import type { Lingering, StoryError, World } from "./world.ts";
 
 type PublicEvent = NonNullable<FunctionReturnType<typeof api.events.queries.getPublic>>;
 
@@ -51,47 +51,81 @@ const openEventPage = Effect.fnUntraced(function* (
     submissionKey,
   });
 
-  const page = yield* waitFor(`Loading /events/${slug}`, () => latest() ?? undefined);
+  const page = yield* waitFor(`Loading /events/${slug}`, () => latest() ?? undefined).pipe(
+    timed(world.ledger, "Load the event page"),
+  );
 
   return { client, page };
 });
 
-function answerQuestions(
-  page: PublicEvent,
-  person: Person,
-): Record<string, ParticipantAnswerInput> {
-  return Object.fromEntries(
-    page.fields.map((field, index): [fieldId: string, answer: ParticipantAnswerInput] => {
-      const [option] = field.options;
+type Answer = {
+  readonly fieldId: string;
+  readonly label: string;
+  readonly given: ParticipantAnswerInput;
+  /** The same answer as an organiser would read it. */
+  readonly read: string;
+};
 
-      if (field.type === "checkbox") return [field._id, true];
+function answersOf(page: PublicEvent, person: Person): Answer[] {
+  return page.fields.map((field, index) => {
+    const { _id: fieldId, label, type, options } = field;
+    const option = options[person.id.length % Math.max(1, options.length)];
 
-      if (field.type === "select" && option)
-        return [field._id, { optionId: option.id, label: option.label }];
+    if (type === "checkbox") return { fieldId, label, given: true, read: "TRUE" };
 
-      return [field._id, `${person.name}'s answer ${index + 1}`];
-    }),
-  );
+    if (type === "select" && option) {
+      const given = { optionId: option.id, label: option.label };
+
+      return { fieldId, label, given, read: option.label };
+    }
+
+    const text = `Answer ${index + 1}: no nuts, "please" (${person.name})`;
+
+    return { fieldId, label, given: text, read: text };
+  });
 }
+
+const answerQuestions = (page: PublicEvent, person: Person) =>
+  Object.fromEntries(answersOf(page, person).map(({ fieldId, given }) => [fieldId, given]));
 
 type Verification = { readonly verificationCode: string; readonly verificationRequest: string };
 
-/** Reads how long a refusal such as "Wait 42 seconds before requesting another code" asks for, or `null` when it names no time. */
-function waitAskedFor(message: string): number | null {
+/** Reads how long a refusal asks someone to wait. A message that names no time is read as a minute. */
+function waitAskedFor(message: string): number {
   const seconds = /Wait (\d+) seconds?/.exec(message)?.[1];
 
-  return seconds === undefined ? null : (Number(seconds) + 1) * 1000;
+  if (seconds !== undefined) return Number(seconds) * 1000;
+
+  if (message.includes("in a moment")) return 5_000;
+
+  return message.includes("in a few minutes") ? 180_000 : 60_000;
 }
 
+/** Reads the answer to every request for a code, and gets the code from the email. */
+const readCode = Effect.fnUntraced(function* (world: World, person: Person, since: number) {
+  const { name } = world.events[person.event];
+
+  const email = yield* waitFor(`The verification email to ${person.id}`, () =>
+    world.inbox
+      .slice(since)
+      .findLast(
+        ({ to, subject }) =>
+          to === person.email && subject.endsWith(`is your verification code for ${name}`),
+      ),
+  ).pipe(timed(world.ledger, "Receive the emailed code"));
+
+  return email.subject.slice(0, 6);
+});
+
 /**
- * Gets a verification code by email, waiting and trying again when told to, as often as this person has patience for.
+ * Gets a verification code by email. When told to wait, they wait that long and a little more, then try again, as often as they have patience for.
  *
  * @returns The code, or `undefined` once they give up.
  */
 const verifyEmail = Effect.fnUntraced(function* (world: World, person: Person) {
-  const { name, slug } = world.events[person.event];
+  const { slug } = world.events[person.event];
 
-  for (const pause of [...person.retryAfterMs, null]) {
+  for (let waits = 0; ; waits += 1) {
     const alreadyRead = world.inbox.length;
 
     const answer = yield* requestCode(world, {
@@ -101,33 +135,32 @@ const verifyEmail = Effect.fnUntraced(function* (world: World, person: Person) {
     }).pipe(
       Effect.map((verificationRequest) => ({ verificationRequest })),
       Effect.catchTags({
-        Refused: ({ message }) => Effect.succeed({ waitMs: waitAskedFor(message) }),
+        Refused: ({ message }) => Effect.succeed({ message }),
         /** The form says to wait and try again, so they do, but a server error is still a problem. */
         Broken: ({ message }) =>
-          Effect.as(reportProblem(world, `${person.id}: ${message}`), { waitMs: null }),
+          Effect.as(reportProblem(world, `${person.id}: ${message}`), { message }),
       }),
     );
 
     if ("verificationRequest" in answer) {
-      const email = yield* waitFor(`The verification email to ${person.id}`, () =>
-        world.inbox
-          .slice(alreadyRead)
-          .findLast(
-            ({ to, subject }) =>
-              to === person.email && subject.endsWith(`is your verification code for ${name}`),
-          ),
-      );
-
       return {
         verificationRequest: answer.verificationRequest,
-        verificationCode: email.subject.slice(0, 6),
+        verificationCode: yield* readCode(world, person, alreadyRead),
       };
     }
 
-    if (pause !== null) yield* Effect.sleep(answer.waitMs ?? pause);
-  }
+    const gaveUp = waits === person.patience;
 
-  return undefined;
+    if (waits > 0) {
+      const { event, id: who } = person;
+
+      world.ledger.waitsInVain.push({ event, who, message: answer.message, waits, gaveUp });
+    }
+
+    if (gaveUp) return undefined;
+
+    yield* Effect.sleep(waitAskedFor(answer.message) + person.dawdlesMs);
+  }
 });
 
 const joinWaitlist = Effect.fnUntraced(function* (
@@ -153,13 +186,21 @@ const joinWaitlist = Effect.fnUntraced(function* (
 });
 
 /** Records that someone was told they have a ticket. Being told twice about one ticket is not two tickets. */
-function recordTicket(world: World, person: Person, accessToken: string, paidCents: number | null) {
+function recordTicket(
+  world: World,
+  page: PublicEvent,
+  person: Person,
+  accessToken: string,
+  paidCents: number | null,
+) {
   const known = world.ledger.tickets.some((ticket) => ticket.accessToken === accessToken);
 
   if (!known) {
     world.ledger.tickets.push({
       event: person.event,
       email: person.email,
+      name: person.name,
+      answers: Object.fromEntries(answersOf(page, person).map(({ label, read }) => [label, read])),
       accessToken,
       paidCents,
     });
@@ -212,7 +253,7 @@ const registerFree = Effect.fnUntraced(function* (
   if (person.habit === "retries") answers.push(yield* submit(verification.verificationCode));
 
   for (const answer of answers) {
-    if (answer.kind === "registered") recordTicket(world, person, answer.accessToken, null);
+    if (answer.kind === "registered") recordTicket(world, page, person, answer.accessToken, null);
   }
 
   const [first] = answers;
@@ -243,6 +284,11 @@ const askForTicketAgain = Effect.fnUntraced(function* (
 
   if (sent.kind === "sent") {
     world.ledger.resends.push({ event: person.event, email: person.email });
+  } else {
+    yield* reportProblem(
+      world,
+      `${person.id} asked for their ticket again and was not sent it: ${sent.kind}`,
+    );
   }
 });
 
@@ -286,7 +332,7 @@ const visitFreeEvent = Effect.fnUntraced(function* (
   return "stopped by an error";
 }, Effect.scoped);
 
-const stripeSession = Schema.Struct({ amount_total: Schema.Finite, cancel_url: Schema.String });
+const stripeSession = Schema.Struct({ amount_total: Schema.Finite });
 
 const parseStripeSession = Schema.decodeUnknownSync(stripeSession);
 
@@ -308,9 +354,7 @@ const readStripeSession = (world: World, sessionId: string) =>
 
     const session: unknown = await reply.json();
 
-    const { amount_total: cents, cancel_url: cancelUrl } = parseStripeSession(session);
-
-    return { session, cents, cancelUrl };
+    return { session, cents: parseStripeSession(session).amount_total };
   });
 
 /** Sends Stripe's "payment finished" webhook the way Stripe does, `times` times at once with one event ID. */
@@ -394,31 +438,24 @@ const waitForPaidTicket = Effect.fnUntraced(function* (
   });
 });
 
-/** Follows the payment page's Cancel link, which leads back to the event's own page. */
-const cancelPayment = (world: World, cancelUrl: string) =>
-  attempt(world.ledger, "Cancel at payment", async () => {
-    const reply = await fetch(cancelUrl);
-
-    if (!reply.ok || !cancelUrl.startsWith(world.services.appUrl))
-      throw unexpectedReply("Cancel at payment", reply.status, cancelUrl);
-  });
-
-/** Lets a payment expire and waits for the app to give up the seat it was holding. */
-const letPaymentExpire = Effect.fnUntraced(function* (
+/** Lets a payment expire, as Stripe does once someone has left its page open for long enough. */
+export const letPaymentExpire = Effect.fn("letPaymentExpire")(function* (
   world: World,
-  client: ConvexClient,
-  person: Person,
-  sessionId: string,
+  { person, sessionId }: Lingering,
 ) {
+  const client = yield* openTab(world);
+
   const latest = yield* subscribe(world, client, api.checkouts.lifecycle.statusBySession, {
     stripeSessionId: sessionId,
   });
 
   yield* pressOnStripe(world, sessionId, "expire");
-  yield* waitFor(`${person.id}'s expired payment giving its seat back`, () =>
+  yield* waitFor(`${person.id}'s payment expiring`, () =>
     latest()?.status === "expired" ? true : undefined,
   );
-});
+  world.ledger.reached.add("a payment expired and gave its seat back");
+  world.ledger.outcomes.set(person.id, { event: person.event, outcome: "let the payment expire" });
+}, Effect.scoped);
 
 /** Reads the ticket link from the confirmation email, for someone who closed the tab before seeing it. */
 const ticketFromEmail = (world: World, person: Person) =>
@@ -470,7 +507,10 @@ const visitPaidEvent = Effect.fnUntraced(function* (
       message: answer.message,
       cause: causeOf(answer.message),
     });
+    world.ledger.reached.add("a made-up discount code was refused");
     answer = yield* checkOut(undefined);
+  } else if (person.payment === "wrong-code") {
+    yield* reportProblem(world, `${person.id} used a made-up discount code and was not told so`);
   }
 
   if (answer.kind === "full") {
@@ -483,7 +523,7 @@ const visitPaidEvent = Effect.fnUntraced(function* (
   const price = dinnerPriceFor(person.payment);
 
   if (answer.kind === "registered") {
-    recordTicket(world, person, answer.accessToken, null);
+    recordTicket(world, page, person, answer.accessToken, null);
 
     if (price > 0) yield* reportProblem(world, `${person.id} got a ${price} cent ticket for free`);
     else world.ledger.reached.add("a discount code made the dinner free");
@@ -498,7 +538,7 @@ const visitPaidEvent = Effect.fnUntraced(function* (
   }
 
   const sessionId = new URL(answer.url).pathname.split("/").at(-1) ?? "";
-  const { cents, cancelUrl } = yield* readStripeSession(world, sessionId);
+  const { cents } = yield* readStripeSession(world, sessionId);
 
   if (cents !== price) {
     yield* reportProblem(world, `${person.id} was asked for ${cents} cents instead of ${price}`);
@@ -506,18 +546,11 @@ const visitPaidEvent = Effect.fnUntraced(function* (
 
   yield* Effect.sleep(person.fillsFormForMs);
 
-  if (person.payment === "cancels") {
-    yield* cancelPayment(world, cancelUrl);
-    world.ledger.reached.add("someone cancelled at payment");
+  /** They leave the page open until after the rush, when the dinner is full and others are waiting for their seat. */
+  if (person.payment === "cancels" || person.payment === "expires") {
+    world.lingering.push({ person, sessionId });
 
-    return "cancelled at payment";
-  }
-
-  if (person.payment === "expires") {
-    yield* letPaymentExpire(world, client, person, sessionId);
-    world.ledger.reached.add("a payment expired and gave its seat back");
-
-    return "let the payment expire";
+    return "left the payment page open";
   }
 
   const heldBack = person.payment === "late-webhook" || person.payment === "duplicate-webhook";
@@ -537,7 +570,7 @@ const visitPaidEvent = Effect.fnUntraced(function* (
     ? yield* ticketFromEmail(world, person)
     : yield* waitForPaidTicket(world, client, person, sessionId);
 
-  recordTicket(world, person, accessToken, price);
+  recordTicket(world, page, person, accessToken, price);
 
   if (person.payment === "half-price") world.ledger.reached.add("a discount code halved the price");
 
@@ -547,6 +580,9 @@ const visitPaidEvent = Effect.fnUntraced(function* (
 function visitOnce(world: World, person: Person) {
   return person.event === "dinner" ? visitPaidEvent(world, person) : visitFreeEvent(world, person);
 }
+
+const ON_ANOTHER_NETWORK =
+  "Someone came back on another network. On the same one they would have had to wait a minute for another code";
 
 /** Address of someone's phone, which is on another network than the computer they first registered with. */
 const phoneAddress = (world: World, person: Person) =>
@@ -566,10 +602,18 @@ export const visit = Effect.fn("visit")(function* (world: World, person: Person)
     /** Reloading before asking for a code loses the form, so they start again. */
     if (person.habit === "reloads") yield* Effect.scoped(openEventPage(world, person));
 
-    const outcome = yield* visitOnce(world, person);
+    const outcome = yield* visitOnce(world, person).pipe(
+      /** Someone just gave a seat back, and the page tells them to register after all. */
+      Effect.catchTag("Refused", (refusal) =>
+        causeOf(refusal.message) === "a spot opened meanwhile"
+          ? visitOnce(world, { ...person, habit: "none" })
+          : Effect.fail(refusal),
+      ),
+    );
 
     /** They forget they have registered and try again on their phone. */
     if (person.habit === "registers-twice" && outcome === "registered") {
+      workAround(world.ledger, ON_ANOTHER_NETWORK);
       yield* visitOnce(world, { ...person, address: phoneAddress(world, person) });
     }
 
@@ -590,12 +634,10 @@ export const visit = Effect.fn("visit")(function* (world: World, person: Person)
   );
 });
 
-/**
- * Runs the visit of someone from the waitlist who opens the "a spot has opened" email on their phone.
- *
- * From the same network they would first wait out the one-minute gap between codes, which this compressed day would turn into its longest step.
- */
+/** Runs the visit of someone from the waitlist who opens the "a spot has opened" email on their phone. */
 export const comeBack = Effect.fn("comeBack")(function* (world: World, person: Person) {
+  workAround(world.ledger, ON_ANOTHER_NETWORK);
+
   yield* visit(world, {
     ...person,
     habit: "none",
@@ -605,6 +647,10 @@ export const comeBack = Effect.fn("comeBack")(function* (world: World, person: P
   });
 
   if (heldTickets(world.ledger, person.event).some(({ email }) => email === person.email)) {
-    world.ledger.reached.add("someone took a freed spot at the fair");
+    world.ledger.reached.add(
+      person.event === "dinner"
+        ? "someone took a freed spot at the dinner"
+        : "someone took a freed spot at the fair",
+    );
   }
 });

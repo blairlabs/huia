@@ -57,21 +57,27 @@ export const launchBrowser = (args: readonly string[] = []) =>
 
 /** Reports everything that goes wrong inside `context`'s pages as `who`'s problem. */
 function watch(world: Pick<World, "ledger">, who: string, context: BrowserContext): void {
-  const report = (text: string) => world.ledger.problems.push(`${who}: ${text}`);
+  const report = (text: string, page: Page | null | undefined) => {
+    const { ledger } = world;
+    const at = Math.round((Date.now() - ledger.startedAt) / 1000);
+    const where = page ? new URL(page.url()).pathname : "a closed page";
 
-  context.on("weberror", (error) => report(`page error: ${error.error().message}`));
+    ledger.problems.push(`${who}, on ${where} at ${at} s: ${text}`);
+  };
+
+  context.on("weberror", (error) => report(`page error: ${error.error().message}`, error.page()));
   context.on("console", (message) => {
-    /** Being told to slow down is a refusal the page shows, which the simulation counts as one. */
-    const isRefusal = message.text().includes("status of 429");
+    if (message.type() !== "error") return;
 
-    if (message.type() === "error" && !isRefusal)
-      report(`console error: ${message.text().slice(0, 800)}`);
+    /** Being told to slow down is a refusal. Whether the page said so is a rule of its own. */
+    if (message.text().includes("status of 429")) world.ledger.browserRefusals.sent += 1;
+    else report(`console error: ${message.text().slice(0, 800)}`, message.page());
   });
   context.on("request", (request) => {
     const url = new URL(request.url());
 
     if (url.protocol.startsWith("http") && !LOCAL_HOSTS.has(url.hostname))
-      report(`request to the internet: ${url.origin}`);
+      report(`request to the internet: ${url.origin}`, null);
   });
 }
 

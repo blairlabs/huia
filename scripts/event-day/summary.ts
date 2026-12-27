@@ -1,4 +1,6 @@
 import type { Ledger } from "./ledger.ts";
+import { SEVERITIES } from "./rules.ts";
+import type { Violation } from "./rules.ts";
 import type { World } from "./world.ts";
 
 function table(rows: readonly (readonly string[])[]): string[] {
@@ -56,7 +58,46 @@ export function summarize({ ledger, events }: World): string {
       tally(ledger.refusals.map(({ cause, message }) => cause ?? `unexplained: ${message}`)),
     ),
     "",
+    "Limits this run stepped around, which real people could meet",
+    ...table([...ledger.workarounds].map(([how, count]) => [`${count}`, how])),
+    "",
     "How long each step took",
     ...table([["Step", "Runs", "Typical", "95%", "Slowest"], ...timingRows(ledger)]),
   ].join("\n");
+}
+
+/** Leaves out who, when and how many, so that the same finding about two people reads the same. */
+const withoutDetails = (found: string) =>
+  found
+    .replace(/^(?:after [^:]+|\d+ s in): /, "")
+    .replaceAll(/[\w.+-]+@[\w.-]+/g, "someone")
+    .replaceAll(/"[^"]*"/g, (quoted) => (quoted.length > 80 ? "text" : quoted))
+    .replaceAll(/[\w-]*\d[\w-]*/g, "#");
+
+/** Lists every broken rule once, the most harmful first, with what it means for people and one example of each kind of finding. `isFull` lists every finding. */
+export function describeViolations(violations: readonly Violation[], isFull: boolean): string {
+  const rules = [...new Set(violations.map(({ rule }) => rule))].toSorted(
+    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
+  );
+
+  return rules
+    .map((rule, index) => {
+      const found = [
+        ...new Set(violations.flatMap((one) => (one.rule === rule ? [one.found] : []))),
+      ];
+
+      const kinds = Map.groupBy(found, isFull ? (text) => text : withoutDetails);
+
+      const examples = [...kinds.values()].map(
+        ([example = "", ...others]) =>
+          `   - ${example}${others.length > 0 ? ` (and ${others.length} more like it)` : ""}`,
+      );
+
+      return [
+        `${index + 1}. [${rule.severity}] ${rule.name}`,
+        `   ${rule.experience}`,
+        ...examples,
+      ].join("\n");
+    })
+    .join("\n");
 }

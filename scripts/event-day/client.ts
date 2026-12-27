@@ -199,6 +199,11 @@ export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* 
     Effect.forkScoped,
   );
 
+  ledger.workarounds.set(
+    "Spam checks solved before the rush, because one computer stands in for everyone's phones",
+    count,
+  );
+
   /** Taking one starts another, so there are always enough for people who try again. */
   const next = Effect.andThen(Effect.forkIn(solve, yield* Effect.scope), Queue.take(solved));
 

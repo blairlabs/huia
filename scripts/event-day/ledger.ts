@@ -9,6 +9,7 @@ export type Outcome =
   | "gave up after being told to wait"
   | "cancelled at payment"
   | "let the payment expire"
+  | "left the payment page open"
   | "stopped by an error";
 
 /** Why a person or helper was turned away. Each cause has one meaning, whatever the wording on screen. */
@@ -22,6 +23,7 @@ export type RefusalCause =
   | "asked for another code too soon"
   | "wrong verification code"
   | "already registered"
+  | "a spot opened meanwhile"
   | "discount code not recognised"
   | "ticket for another event"
   | "ticket QR code expired"
@@ -33,13 +35,17 @@ export type RefusalCause =
 
 /** Parts of the day that a run must reach. Without them its rules would hold only because nothing happened. */
 export const MOMENTS = [
+  "a late visitor saw that the fair is full",
+  "a real browser registered while the crowd was registering",
   "someone took a freed spot at the fair",
+  "someone took a freed spot at the dinner",
   "someone cancelled at payment",
   "a payment expired and gave its seat back",
   "a payment webhook arrived late",
   "a payment webhook arrived twice",
   "a discount code halved the price",
   "a discount code made the dinner free",
+  "a made-up discount code was refused",
   "one ticket was scanned at two doors at once",
   "a helper lost the network with a scan on its way",
   "a real browser scanned a ticket with its camera",
@@ -72,8 +78,29 @@ export type HeldTicket = {
   readonly event: EventKey;
   readonly email: string;
   readonly accessToken: string;
-  /** What Stripe charged, or `null` when no payment was asked for. */
+  readonly name: string;
+  /** What they answered to each question, by its label. */
+  readonly answers: Readonly<Record<string, string>>;
+  /** What the organiser's prices say they should have paid, or `null` when no payment was due. */
   readonly paidCents: number | null;
+};
+
+/** A moment when a full event got a free seat while people were on its waitlist. */
+export type Opening = {
+  readonly event: EventKey;
+  readonly at: number;
+  /** How the seat was freed, such as "a deleted registration". */
+  readonly how: string;
+  readonly waiting: readonly string[];
+};
+
+/** Someone who did what a refusal said, waited that long and was refused again. */
+export type WaitInVain = {
+  readonly event: EventKey;
+  readonly who: string;
+  readonly message: string;
+  readonly waits: number;
+  readonly gaveUp: boolean;
 };
 
 /** The simulation's own account of the day, written only from what people saw and did. */
@@ -91,11 +118,20 @@ export type Ledger = {
     readonly sessionId: string;
     readonly cents: number;
   }[];
+  readonly openings: Opening[];
+  readonly waitsInVain: WaitInVain[];
+  /** Payments people backed out of with the payment page's Cancel link. */
+  readonly cancelledPayments: { readonly sessionId: string; readonly email: string }[];
+  /** Tickets whose payment the bank took back, by access token. */
+  readonly lostPayments: Set<string>;
+  /** Times the simulation stepped around a limit a real person would have met, by what it did. */
+  readonly workarounds: Map<string, number>;
   /** Registrations the organiser deleted. */
   readonly removed: HeldTicket[];
   readonly campaigns: {
     readonly event: EventKey;
     readonly subject: string;
+    readonly text: string;
     readonly to: readonly string[];
   }[];
   readonly scans: Scan[];
@@ -106,6 +142,8 @@ export type Ledger = {
     readonly message: string;
     readonly cause: RefusalCause | null;
   }[];
+  /** Times a real browser was told to slow down, and times its page said so. */
+  readonly browserRefusals: { sent: number; shown: number };
   /** Things that must never happen: page errors, unhandled failures and requests to the internet. */
   readonly problems: string[];
   readonly timings: Map<string, number[]>;
@@ -121,11 +159,17 @@ export function newLedger(startedAt: number): Ledger {
     resends: [],
     waitlisted: [],
     payments: [],
+    openings: [],
+    waitsInVain: [],
+    cancelledPayments: [],
+    lostPayments: new Set(),
+    workarounds: new Map(),
     removed: [],
     campaigns: [],
     scans: [],
     reached: new Set(),
     refusals: [],
+    browserRefusals: { sent: 0, shown: 0 },
     problems: [],
     timings: new Map(),
     timeline: [],
@@ -145,6 +189,7 @@ const CAUSES: readonly (readonly [RegExp, RefusalCause])[] = [
     "too many codes across Huia",
   ],
   [/^Wait .+ before requesting another code$/, "asked for another code too soon"],
+  [/^A spot is available\. Register now\.$/, "a spot opened meanwhile"],
   [/^That verification code is not correct$/, "wrong verification code"],
   [/^This discount code is invalid or can't be used$/, "discount code not recognised"],
   [/^Ticket is for another event$/, "ticket for another event"],
@@ -188,4 +233,22 @@ export function heldTickets(ledger: Ledger, event: EventKey): HeldTicket[] {
   return ledger.tickets.filter(
     (ticket) => ticket.event === event && !removed.has(ticket.accessToken),
   );
+}
+
+/** Email addresses on the waitlist of `event`, by what people were told: they joined and have no ticket. */
+export function waitingFor(ledger: Ledger, event: EventKey): string[] {
+  const served = new Set(heldTickets(ledger, event).map(({ email }) => email));
+
+  return [
+    ...new Set(
+      ledger.waitlisted.flatMap((entry) =>
+        entry.event === event && !served.has(entry.email) ? [entry.email] : [],
+      ),
+    ),
+  ];
+}
+
+/** Records that the simulation stepped around a limit, so that the summary can say so. */
+export function workAround(ledger: Ledger, how: string): void {
+  ledger.workarounds.set(how, (ledger.workarounds.get(how) ?? 0) + 1);
 }

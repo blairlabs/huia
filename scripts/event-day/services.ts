@@ -52,11 +52,13 @@ export type EventDayServices = {
   readonly admin: { readonly email: string; readonly password: string };
 };
 
-/** The caller's environment without anything that could point the Convex CLI at another deployment, and with `CI` set because that turns the CLI's error reports to Sentry off. */
+/** The caller's environment without anything that could point the Convex CLI at another deployment or send requests through a proxy, and with `CI` set because that turns the CLI's error reports to Sentry off. */
 function isolatedEnv(): NodeJS.ProcessEnv {
   return {
     ...Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !/^(?:CONVEX_|VERCEL$)/.test(name)),
+      Object.entries(process.env).filter(
+        ([name]) => !/^(?:CONVEX_|VERCEL$|(?:https?|all|no)_proxy$)/i.test(name),
+      ),
     ),
     CI: "1",
   };

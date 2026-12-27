@@ -10,7 +10,7 @@ import { attempt, openTab, subscribe } from "./client.ts";
 import type { Broken, Refused } from "./client.ts";
 import { inBrowser } from "./browser.ts";
 import type { EventKey } from "./cast.ts";
-import { causeOf, note } from "./ledger.ts";
+import { causeOf, note, timed } from "./ledger.ts";
 import type { HeldTicket, Scan, ScanResult } from "./ledger.ts";
 import { openEventPage } from "./organizer.ts";
 import { reportProblem, waitFor } from "./world.ts";
@@ -101,7 +101,9 @@ export const openTicket = Effect.fn("openTicket")(function* (world: World, ticke
 
   const latest = yield* subscribe(world, client, api.tickets.getByAccessToken, { accessToken });
 
-  const page = yield* waitFor("Loading a ticket page", latest);
+  const page = yield* waitFor("Loading a ticket page", latest).pipe(
+    timed(world.ledger, "Load a ticket page"),
+  );
 
   if (page === null) {
     yield* reportProblem(world, `The ticket page of ${ticket.email} says the ticket is missing`);
@@ -168,23 +170,31 @@ export function eventIdOf(world: World, event: EventKey) {
 
 type ScanRequest = {
   readonly event: EventKey;
-  readonly session: ShownSession;
+  /** Reads the session the helper's page shows at the moment of the scan. */
+  readonly readSession: () => ShownSession;
   readonly accessToken: string | null;
   readonly payload: string;
   readonly expected: Scan["expected"];
   readonly step?: string;
 };
 
+/** What the helper's screen would say was wrong if the session had changed since their page loaded it. */
+const SESSION_CHANGED = "check-in session changed";
+
 /**
  * Scans one QR code and writes down what the helper's screen said.
+ *
+ * Being told that the session changed is right only if the helper's page soon shows another session than the one they scanned for.
  *
  * @returns What the helper's screen said, or fails with `Broken` when it got no answer.
  */
 export const scan = Effect.fn("scan")(function* (
   world: World,
   helper: Helper,
-  { event, session, accessToken, payload, expected, step = "Scan a ticket" }: ScanRequest,
+  { event, readSession, accessToken, payload, expected, step = "Scan a ticket" }: ScanRequest,
 ): Effect.fn.Return<ScanResult, Broken> {
+  const session = readSession();
+
   const result = yield* attempt(world.ledger, step, () =>
     helper.client.mutation(api.tickets.checkInWithRollingQr, {
       eventId: eventIdOf(world, event),
@@ -200,12 +210,21 @@ export const scan = Effect.fn("scan")(function* (
     ),
   );
 
+  const hasChanged =
+    result.kind === "refused" && causeOf(result.message) === SESSION_CHANGED
+      ? yield* waitFor(
+          "The new session",
+          () => readSession().id !== session.id || undefined,
+          5_000,
+        ).pipe(Effect.orElseSucceed(() => false))
+      : false;
+
   world.ledger.scans.push({
     event,
     session: session.name ?? null,
     accessToken,
     helper: helper.name,
-    expected,
+    expected: hasChanged ? [SESSION_CHANGED] : expected,
     result,
   });
 
@@ -213,7 +232,7 @@ export const scan = Effect.fn("scan")(function* (
 });
 
 /**
- * Lets someone in: they show their code, a helper scans it, and both screens agree.
+ * Lets someone in: they show their code, a helper scans it, and both screens agree. If the session has just changed, the helper scans them once more.
  *
  * @returns Nothing, or fails with `StoryError` when a page stops responding, `Refused` when there is no QR code to show and `Broken` when a request fails.
  */
@@ -225,7 +244,7 @@ export const admit = Effect.fn("admit")(function* (
 ): Effect.fn.Return<void, Refused | Broken | StoryError, Scope.Scope> {
   const { showQr, seeCheckedIn } = yield* openTicket(world, ticket);
 
-  while (true) {
+  for (const isLastTry of [false, true]) {
     const payload: string | null = yield* showQr;
 
     if (payload === null) {
@@ -234,20 +253,19 @@ export const admit = Effect.fn("admit")(function* (
 
     const result: ScanResult = yield* scan(world, helper, {
       event: ticket.event,
-      session: readSession(),
+      readSession,
       accessToken: ticket.accessToken,
       payload,
-      expected: ["checked in", "check-in session changed"],
+      expected: ["checked in"],
     });
 
-    /** The session changed while they were walking up, so the helper scans them again. */
-    if (result.kind === "refused" && causeOf(result.message) === "check-in session changed") {
-      continue;
+    if (result.kind !== "refused") {
+      yield* seeCheckedIn;
+
+      return;
     }
 
-    if (result.kind !== "refused") yield* seeCheckedIn;
-
-    return;
+    if (isLastTry || causeOf(result.message) !== SESSION_CHANGED) return;
   }
 }, Effect.scoped);
 

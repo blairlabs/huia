@@ -1,6 +1,6 @@
 import type { EventKey, EventPlan } from "./cast.ts";
-import { MOMENTS, causeOf, heldTickets } from "./ledger.ts";
-import type { HeldTicket, Ledger, RefusalCause } from "./ledger.ts";
+import { MOMENTS, causeOf, heldTickets, waitingFor } from "./ledger.ts";
+import type { HeldTicket, Ledger, Opening, Outcome, RefusalCause } from "./ledger.ts";
 import type { CsvRow } from "./organizer.ts";
 import type { FinalState, StoredState } from "./finalState.ts";
 import { confirmationSubject, spotOpenedSubject, ticketTokenIn } from "./visitor.ts";
@@ -12,14 +12,24 @@ export type Evidence<State> = {
   readonly state: State;
 };
 
-/** Something that must be true. `check` returns one sentence for each way it is not. */
-export type Rule<State> = {
+/** How badly a broken rule hurts people, worst first: `critical` costs them money, a seat or entry, `major` misleads or blocks them, and `minor` is untidy. */
+export const SEVERITIES = ["critical", "major", "minor"] as const;
+
+/** A rule as a reader of the report sees it. */
+export type RuleInfo = {
   readonly name: string;
+  readonly severity: (typeof SEVERITIES)[number];
+  /** What someone at the event lives through when this rule is broken. */
+  readonly experience: string;
+};
+
+/** Something that must be true. `check` returns one sentence for each way it is not. */
+export type Rule<State> = RuleInfo & {
   readonly check: (evidence: Evidence<State>) => readonly string[];
 };
 
 /** A rule that did not hold, with what was found. */
-export type Violation = { readonly rule: string; readonly found: string };
+export type Violation = { readonly rule: RuleInfo; readonly found: string };
 
 const countBy = <A>(items: readonly A[], keyOf: (item: A) => string): Map<string, number> => {
   const counts = new Map<string, number>();
@@ -42,39 +52,87 @@ function differences(what: string, expected: readonly string[], actual: readonly
   });
 }
 
-/** Name of the rule that no event ever has more people than seats, also used by the count kept during the swarm. */
-export const OVERSOLD_RULE = "No event is oversold";
+/** What someone typed into the form, by the column that shows it in the participants export. */
+const describePerson = ({ name, answers }: Pick<HeldTicket, "name" | "answers">) => ({
+  Name: name,
+  ...answers,
+});
+
+/** Compares two records cell by cell, where a missing cell counts as empty. */
+function differentCells(
+  what: string,
+  expected: Readonly<Record<string, string>>,
+  actual: Readonly<Record<string, string>>,
+) {
+  return [...new Set([...Object.keys(expected), ...Object.keys(actual)])].flatMap((key) =>
+    (expected[key] ?? "") === (actual[key] ?? "")
+      ? []
+      : [`${what}: ${key} is "${actual[key] ?? ""}" instead of "${expected[key] ?? ""}"`],
+  );
+}
+
+/** Seats taken by registrations and by payments that aren't finished. */
+function seatsTaken({ registrations, checkouts }: StoredState, key: EventKey): number {
+  const unfinished = checkouts.filter(({ event, status }) => event === key && status === "pending");
+
+  /** Voiding a ticket before the event frees its seat for someone else. */
+  const stored = registrations.filter(
+    ({ event, tickets }) =>
+      event === key && !tickets.some(({ restriction }) => restriction === "void"),
+  );
+
+  return stored.length + unfinished.length;
+}
+
+/** The rule that no event ever has more people than seats, also used by the count kept during the swarm. */
+export const OVERSOLD_RULE: Rule<StoredState> = {
+  name: "No event is oversold",
+  severity: "critical",
+  experience: "People with valid tickets turn up to an event that has no room for them.",
+  check: ({ ledger, events, state }) =>
+    Object.values(events).flatMap(({ key, name, capacity }) => {
+      if (capacity === null) return [];
+
+      /** A ticket whose payment the bank took back is void, so its seat may go to someone else. */
+      const valid = heldTickets(ledger, key).filter(
+        ({ accessToken }) => !ledger.lostPayments.has(accessToken),
+      );
+
+      const counts = {
+        "stored or held for a payment": seatsTaken(state, key),
+        "handed out": valid.length,
+      };
+
+      return Object.entries(counts).flatMap(([kind, count]) =>
+        count > capacity ? [`${name} has ${count} tickets ${kind} for ${capacity} seats`] : [],
+      );
+    }),
+};
 
 /** Rules about seats and tickets, which hold at any quiet moment of the day. */
 export const SEAT_RULES: readonly Rule<StoredState>[] = [
+  OVERSOLD_RULE,
   {
-    name: OVERSOLD_RULE,
-    check: ({ ledger, events, state }) =>
+    name: "The event page shows the seats that are really left",
+    severity: "major",
+    experience:
+      "Visitors are told the event is full when it isn't, or that there is room when there is none.",
+    check: ({ events, state }) =>
       Object.values(events).flatMap(({ key, name, capacity }) => {
         if (capacity === null) return [];
 
-        const unfinished = state.checkouts.filter(
-          ({ event, status }) => event === key && status === "pending",
-        );
+        const left = Math.max(0, capacity - seatsTaken(state, key));
 
-        /** Voiding a ticket before the event frees its seat for someone else. */
-        const stored = state.registrations.filter(
-          ({ event, tickets }) =>
-            event === key && !tickets.some(({ restriction }) => restriction === "void"),
-        );
-
-        const counts = {
-          "stored or held for a payment": stored.length + unfinished.length,
-          "handed out": heldTickets(ledger, key).length,
-        };
-
-        return Object.entries(counts).flatMap(([kind, count]) =>
-          count > capacity ? [`${name} has ${count} tickets ${kind} for ${capacity} seats`] : [],
-        );
+        return state.seatsLeft[key] === left
+          ? []
+          : [`${name} shows ${state.seatsLeft[key]} seats left instead of ${left}`];
       }),
   },
   {
     name: "Everyone told they are registered has exactly one ticket, and nobody else does",
+    severity: "critical",
+    experience:
+      "Someone was told they have a ticket and doesn't, or has one they never knew about.",
     check: ({ ledger, events, state }) => {
       const held = Object.values(events).flatMap(({ key }) => heldTickets(ledger, key));
 
@@ -93,17 +151,60 @@ export const SEAT_RULES: readonly Rule<StoredState>[] = [
     },
   },
   {
-    name: "Everyone told they are on the waitlist is on it once",
-    check: ({ ledger, state }) =>
-      differences(
-        "Waitlist places",
-        [...new Set(ledger.waitlisted.map(placeOf))].filter(
-          (place) => !ledger.tickets.some((ticket) => placeOf(ticket) === place),
-        ),
-        state.waitlist
-          .map(placeOf)
-          .filter((place) => !ledger.tickets.some((ticket) => placeOf(ticket) === place)),
+    name: "Nobody has two registrations for one event",
+    severity: "critical",
+    experience: "One person takes two seats without meaning to, and someone else goes without.",
+    check: ({ state }) =>
+      [...countBy(state.registrations, placeOf)].flatMap(([place, count]) =>
+        count > 1 ? [`${place} has ${count} registrations`] : [],
       ),
+  },
+  {
+    name: "Names and answers are stored as they were typed",
+    severity: "major",
+    experience: "A badge has the wrong name, or the organiser never learns about an allergy.",
+    check: ({ ledger, events, state }) => {
+      const held = Object.values(events).flatMap(({ key }) => heldTickets(ledger, key));
+      const typed = new Map(held.map((ticket) => [ticket.accessToken, ticket]));
+
+      return state.registrations.flatMap(({ event, email, name, answers, tickets }) => {
+        const ticket = typed.get(tickets[0]?.accessToken ?? "");
+
+        /** A registration nobody was told about breaks the rule about tickets instead. */
+        if (!ticket) return [];
+
+        const stored = describePerson({ name, answers });
+
+        return differentCells(placeOf({ event, email }), describePerson(ticket), stored);
+      });
+    },
+  },
+  {
+    name: "The waitlist holds everyone still waiting, once each, and nobody else",
+    severity: "major",
+    experience:
+      "Someone loses their place, or the organiser sees people waiting who already have a ticket.",
+    check: ({ ledger, events, state }) =>
+      Object.values(events).flatMap(({ key }) => {
+        const waiting = new Set(waitingFor(ledger, key));
+        const served = new Set(heldTickets(ledger, key).map(({ email }) => email));
+
+        const listed = countBy(
+          state.waitlist.filter(({ event }) => event === key),
+          ({ email }) => email,
+        );
+
+        return [...new Set([...waiting, ...listed.keys()])].flatMap((email) => {
+          const count = listed.get(email) ?? 0;
+          const place = placeOf({ event: key, email });
+
+          if (served.has(email)) return [`${place} has a ticket and is still on the waitlist`];
+
+          if (!waiting.has(email)) return [`${place} is on the waitlist and never joined it`];
+
+          return count === 1 ? [] : [`${place} is on the waitlist ${count} times instead of once`];
+        });
+      }),
   },
 ];
 
@@ -111,70 +212,83 @@ export const SEAT_RULES: readonly Rule<StoredState>[] = [
 export const SWARM_RULES: readonly Rule<StoredState>[] = [
   ...SEAT_RULES,
   {
-    name: "Nobody is turned away from a free event that still has seats",
+    name: "Nobody is turned away from an event that still has seats",
+    severity: "critical",
+    experience: "Someone is told the event is full while seats are free.",
     check: ({ ledger, events, state }) =>
-      Object.values(events).flatMap(({ key, name, capacity, priceCents }) => {
-        const taken = state.registrations.filter(({ event }) => event === key).length;
+      Object.values(events).flatMap(({ key, name, capacity }) => {
         const turnedAway = ledger.waitlisted.filter(({ event }) => event === key).length;
+        const left = capacity === null ? 0 : capacity - seatsTaken(state, key);
 
-        return capacity !== null && priceCents === 0 && turnedAway > 0 && taken < capacity
+        return turnedAway > 0 && left > 0
+          ? [`${name} sent ${turnedAway} people to the waitlist with ${left} seats left`]
+          : [];
+      }),
+  },
+  {
+    name: "An event that enough people want fills up",
+    severity: "critical",
+    experience:
+      "People who wanted a seat went home without one, and the organiser is left with empty seats.",
+    check: ({ ledger, events, state }) =>
+      Object.values(events).flatMap(({ key, name, capacity }) => {
+        const here = [...ledger.outcomes.values()].filter(({ event }) => event === key);
+        const willing = here.filter(({ outcome }) => outcome !== "abandoned the form").length;
+        const gaveUp = here.filter(({ outcome }) => outcome === GAVE_UP).length;
+        const taken = seatsTaken(state, key);
+
+        return capacity !== null && taken < Math.min(capacity, willing)
           ? [
-              `${name} sent ${turnedAway} people to the waitlist with ${capacity - taken} seats left`,
+              `${name}: ${willing} people wanted one of ${capacity} seats, and only ${taken} are taken. ${gaveUp} people gave up after being told to wait`,
             ]
           : [];
       }),
   },
 ];
 
-/** Rules about the moment freed spots have been offered, before anyone takes one up. */
-export const OFFER_RULES: readonly Rule<StoredState>[] = [
+/** Rules about the moment some people have cancelled at payment. */
+export const PAYMENT_RULES: readonly Rule<StoredState>[] = [
+  ...SEAT_RULES,
   {
-    name: "Freed spots are offered to everyone waiting, once each, with nobody skipped",
-    check: ({ ledger, events, state }) =>
-      Object.values(events).flatMap(({ key, name }) => {
-        const line = state.waitlist
-          .filter(({ event }) => event === key)
-          .toSorted((a, b) => a.joinedAt - b.joinedAt);
-
-        const subject = spotOpenedSubject(name);
-
-        /** Every seat the organiser frees is offered to the whole waitlist, and the first to come back takes it. */
-        const isFreed = ledger.removed.some(({ event }) => event === key);
-        const waiting = ledger.waitlisted.filter(({ event }) => event === key);
-
-        const expected = isFreed
-          ? new Set(waiting.map(({ email }) => email))
-          : line.filter(({ emailed }) => emailed).map(({ email }) => email);
-
-        const lastEmailed = line.findLastIndex(({ emailed }) => emailed);
-
-        const skipped = line
-          .slice(0, Math.max(0, lastEmailed))
-          .filter(({ emailed }) => !emailed)
-          .map(
-            ({ email }) => `${name}: ${email} was skipped while someone behind them got an offer`,
-          );
-
-        return skipped.concat(
-          differences(
-            `${name}: offers`,
-            [...expected],
-            state.emails.filter((email) => email.subject === subject).map(({ to }) => to),
-          ),
+    name: "Cancelling at payment gives the seat back",
+    severity: "major",
+    experience:
+      "People waiting are told a paid event is full because of someone who has already left.",
+    check: ({ ledger, state }) =>
+      ledger.cancelledPayments.flatMap(({ sessionId, email }) => {
+        const held = state.checkouts.find(
+          (checkout) => checkout.sessionId === sessionId && checkout.status === "pending",
         );
+
+        return held
+          ? [
+              `${email} pressed Cancel on the payment page and still holds a seat for another ${Math.round((held.holdEndsAt - state.readAt) / 60_000)} minutes`,
+            ]
+          : [];
       }),
   },
 ];
 
+const GAVE_UP: Outcome = "gave up after being told to wait";
+
 const yes = (cell: string | undefined) => cell === "TRUE";
 
-/** Whether a row of the participants export shows any check-in, in either column layout. */
-const exportedCheckIns = (row: CsvRow) =>
-  Object.entries(row).filter(
-    ([column, cell]) => /^Checked in$|^Check-in: /.test(column) && yes(cell),
-  ).length;
-
 const SESSIONLESS = "the door";
+
+/** Sessions a row of the participants export shows as checked in, in either column layout. */
+const exportedCheckIns = (row: CsvRow) =>
+  Object.entries(row).flatMap(([column, cell]) => {
+    if (!yes(cell)) return [];
+
+    if (column === "Checked in") return [SESSIONLESS];
+
+    return column.startsWith("Check-in: ") ? [column.slice("Check-in: ".length)] : [];
+  });
+
+const describeRow = (email: string, sessions: readonly string[]) =>
+  `${email}, checked in to ${sessions.toSorted().join(" and ") || "nothing"}`;
+
+const paidCentsIn = (row: CsvRow) => Math.round(Number(row["Amount paid (NZD)"] ?? 0) * 100);
 
 const TOO_MANY_AT_ONCE = "too many people registering at once";
 
@@ -194,15 +308,85 @@ const CAUSES_BY_STEP = new Map<string, readonly RefusalCause[]>([
   ["Enter a wrong discount code", ["discount code not recognised"]],
   ["Register", [TOO_MANY_AT_ONCE, "event is full", "already registered"]],
   ["Start a payment", [TOO_MANY_AT_ONCE]],
-  ["Join the waitlist", [TOO_MANY_AT_ONCE]],
+  ["Join the waitlist", [TOO_MANY_AT_ONCE, "a spot opened meanwhile"]],
   ["Sign in with SSO", ["too many sign-ins from this network"]],
 ]);
+
+/** Longest anyone should wait at each step, from what people put up with rather than from how fast the app is today. Solving spam checks is left out, because one computer does it for the whole crowd. */
+const LONGEST_WAIT_SECONDS = {
+  "Load the event page": 5,
+  "Ask for a verification code": 10,
+  "Receive the emailed code": 30,
+  Register: 10,
+  "Join the waitlist": 10,
+  "Start a payment": 10,
+  "Load a ticket page": 5,
+  "Show the ticket QR code": 5,
+  "Scan a ticket": 3,
+} as const;
+
+/**
+ * Compares the "a spot has opened" emails for one event with what the ledger says freed its seats.
+ *
+ * Each time a full event gets a free seat, everyone waiting then should hear of it once, before the next time.
+ */
+function wrongOffers(
+  { key, name, slug }: EventPlan,
+  allOpenings: readonly Opening[],
+  { emails }: FinalState,
+): string[] {
+  const openings = allOpenings.filter(({ event }) => event === key);
+  const offers = emails.filter(({ subject }) => subject === spotOpenedSubject(name));
+  const unlinked = offers.filter(({ html }) => !html.includes(`/events/${slug}`));
+  const early = offers.filter(({ at }) => at < (openings[0]?.at ?? Number.POSITIVE_INFINITY));
+
+  return [
+    ...unlinked.map(({ to }) => `${name}: the offer to ${to} has no link to the event`),
+    ...early.map(({ to }) => `${name}: ${to} was offered a spot before any was free`),
+    ...openings.flatMap(({ at, how, waiting }, index) => {
+      const until = openings[index + 1]?.at ?? Number.POSITIVE_INFINITY;
+
+      const told = countBy(
+        offers.filter((offer) => offer.at >= at && offer.at < until),
+        ({ to }) => to,
+      );
+
+      const missed = waiting.filter((email) => !told.has(email));
+      const example = missed[0] === undefined ? "" : `, such as ${missed[0]}`;
+
+      const untold =
+        missed.length > 0
+          ? [
+              `${name}, after ${how}: ${missed.length} of ${waiting.length} people waiting were not told${example}`,
+            ]
+          : [];
+
+      return untold.concat(
+        [...told].flatMap(([email, count]) => {
+          if (!waiting.includes(email))
+            return [
+              `${name}, after ${how}: ${email} was offered a spot and wasn't waiting for one`,
+            ];
+
+          return count > 1 ? [`${name}, after ${how}: ${email} was told ${count} times`] : [];
+        }),
+      );
+    }),
+  ];
+}
+
+/** What a ticket really brought in: nothing if it was free or the bank took the payment back. */
+const centsKept = (ledger: Ledger, { accessToken, paidCents }: HeldTicket) =>
+  ledger.lostPayments.has(accessToken) ? 0 : (paidCents ?? 0);
 
 /** Rules about the whole day, checked once everyone has gone home. */
 export const FINAL_RULES: readonly Rule<FinalState>[] = [
   ...SEAT_RULES,
   {
     name: "Every part of the day happened",
+    severity: "minor",
+    experience:
+      "Nothing. The simulation didn't get to try something, so this run says nothing about it.",
     check: ({ ledger }) =>
       MOMENTS.filter((moment) => !ledger.reached.has(moment)).map(
         (moment) =>
@@ -211,6 +395,8 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
   },
   {
     name: "Nothing broke: no page errors, unhandled failures or requests to the internet",
+    severity: "major",
+    experience: "A page or a background job fails, or shows something it shouldn't.",
     check: ({ ledger, state }) => [
       ...new Set(ledger.problems),
       ...state.failedJobs.map((job) => `A background job failed: ${job}`),
@@ -218,6 +404,8 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
   },
   {
     name: "Every registration got exactly one confirmation email, with its own ticket link",
+    severity: "critical",
+    experience: "Someone never gets their ticket by email, gets it twice, or gets someone else's.",
     check: ({ ledger, events, state }) =>
       Object.values(events).flatMap(({ key, name }) => {
         const again = ledger.resends.filter(({ event }) => event === key);
@@ -238,7 +426,63 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
       }),
   },
   {
+    name: "Everyone waiting is told once each time a full event gets a free seat",
+    severity: "critical",
+    experience:
+      "Someone waiting never hears that a seat is free, or people are sent to a seat that isn't there or that they don't need.",
+    check: ({ ledger, events, state }) =>
+      Object.values(events).flatMap((event) => wrongOffers(event, ledger.openings, state)),
+  },
+  {
+    name: "Nobody who waits as long as they are told is turned away again",
+    severity: "critical",
+    experience:
+      "Someone does exactly what the page says, waits, tries again and is told to wait again, until they give up.",
+    check: ({ ledger, events }) =>
+      Object.values(events).flatMap(({ key, name }) => {
+        const here = ledger.waitsInVain.filter(({ event }) => event === key);
+
+        return [...countBy(here, ({ message }) => message)].map(([message]) => {
+          const told = here.filter((wait) => wait.message === message);
+          const people = new Set(told.map(({ who }) => who)).size;
+          const gaveUp = told.filter((wait) => wait.gaveUp).length;
+          const most = Math.max(...told.map(({ waits }) => waits));
+
+          return `${name}: ${people} people waited as told and were refused again, up to ${most} times, and ${gaveUp} gave up: "${message}"`;
+        });
+      }),
+  },
+  {
+    name: "Nobody waits too long for an answer",
+    severity: "major",
+    experience: "A page or a scanner hangs for so long that people press again or walk away.",
+    check: ({ ledger }) =>
+      Object.entries(LONGEST_WAIT_SECONDS).flatMap(([step, limit]) => {
+        const runs = ledger.timings.get(step) ?? [];
+        const slow = runs.filter((ms) => ms > limit * 1000);
+
+        return slow.length > 0
+          ? [
+              `"${step}" took more than ${limit} s ${slow.length} times out of ${runs.length}, and up to ${(Math.max(...slow) / 1000).toFixed(1)} s`,
+            ]
+          : [];
+      }),
+  },
+  {
+    name: "A page says so when it is told to slow down",
+    severity: "major",
+    experience: "Someone presses a button and nothing seems to happen.",
+    check: ({ ledger: { browserRefusals } }) =>
+      browserRefusals.sent > browserRefusals.shown
+        ? [
+            `Browsers were told to slow down ${browserRefusals.sent} times and showed it ${browserRefusals.shown} times`,
+          ]
+        : [],
+  },
+  {
     name: "Every payment bought a ticket or was refunded, for the price shown",
+    severity: "critical",
+    experience: "Someone pays and has nothing to show for it, or pays the wrong amount.",
     check: ({ ledger, state }) => {
       const paid = state.stripe.filter(({ paidCents }) => paidCents > 0);
 
@@ -276,6 +520,8 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
   },
   {
     name: "No ticket is checked in twice, and every check-in is stored",
+    severity: "critical",
+    experience: "Two people get in on one ticket, or someone let in is missing from the count.",
     check: ({ ledger, state }) => {
       const accepted = ledger.scans.filter(({ result }) => result.kind === "checked in");
 
@@ -304,6 +550,8 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
   },
   {
     name: "Every scan gave the right answer for the right reason",
+    severity: "critical",
+    experience: "A guest with a good ticket is turned away, or one with a bad ticket is let in.",
     check: ({ ledger }) =>
       ledger.scans.flatMap(({ helper, accessToken, expected, result }) => {
         const answer = result.kind === "refused" ? causeOf(result.message) : result.kind;
@@ -317,6 +565,8 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
   },
   {
     name: "Every refusal says clearly why, and for the right reason",
+    severity: "major",
+    experience: "Someone is turned away and can't tell what to do about it.",
     check: ({ ledger }) =>
       ledger.refusals.flatMap(({ step, cause, message }) =>
         cause === null || !(CAUSES_BY_STEP.get(step) ?? [cause]).includes(cause)
@@ -326,6 +576,8 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
   },
   {
     name: "Dashboard totals, exports and stored records agree with what happened",
+    severity: "major",
+    experience: "The organiser plans with wrong numbers.",
     check: ({ ledger, events, state }) =>
       Object.values(events).flatMap(({ key, name }) => {
         const held = heldTickets(ledger, key);
@@ -339,30 +591,17 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
         );
 
         const checkInsOf = (ticket: HeldTicket) =>
-          ledger.scans.filter(
-            ({ accessToken, result }) =>
-              accessToken === ticket.accessToken && result.kind === "checked in",
-          ).length;
-
-        const revenue = held.reduce((total, { paidCents }) => total + (paidCents ?? 0), 0);
+          ledger.scans
+            .filter(
+              ({ accessToken, result }) =>
+                accessToken === ticket.accessToken && result.kind === "checked in",
+            )
+            .map(({ session }) => session ?? SESSIONLESS);
 
         const comparisons: [what: string, expected: number, actual: number][] = [
           ["registrations on the dashboard", held.length, shown.registrations],
           ["people checked in on the dashboard", admitted.size, shown.checkedIn],
         ];
-
-        if (key === "dinner") {
-          comparisons.push(
-            ["cents of revenue on the dashboard", revenue, shown.revenueCents ?? Number.NaN],
-            [
-              "cents paid in the export",
-              revenue,
-              Math.round(
-                rows.reduce((total, row) => total + Number(row["Amount paid (NZD)"] ?? 0), 0) * 100,
-              ),
-            ],
-          );
-        }
 
         const miscounts = comparisons.flatMap(([what, expected, actual]) =>
           expected === actual ? [] : [`${name}: ${what}: expected ${expected}, found ${actual}`],
@@ -371,25 +610,87 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
         return miscounts.concat(
           differences(
             `${name}: export rows`,
-            held.map((ticket) => `${ticket.email} with ${checkInsOf(ticket)} check-ins`),
-            rows.map((row) => `${row.Email ?? ""} with ${exportedCheckIns(row)} check-ins`),
+            held.map((ticket) => describeRow(ticket.email, checkInsOf(ticket))),
+            rows.map((row) => describeRow(row.Email ?? "", exportedCheckIns(row))),
           ),
         );
       }),
   },
   {
+    name: "Names and answers in the participants export are what people typed",
+    severity: "major",
+    experience: "The organiser caters, seats or greets people from a spreadsheet that is wrong.",
+    check: ({ ledger, events, state }) =>
+      Object.values(events).flatMap(({ key }) => {
+        const rows = new Map(state.exports[key].map((row) => [row.Email, row]));
+
+        return heldTickets(ledger, key).flatMap((ticket) => {
+          const row = rows.get(ticket.email);
+          const typed = describePerson(ticket);
+
+          /** Someone missing from the export breaks the rule about its rows instead. */
+          return row
+            ? Object.entries(typed).flatMap(([column, value]) =>
+                differentCells(
+                  `${placeOf(ticket)}, exported`,
+                  { [column]: value },
+                  { [column]: row[column] ?? "" },
+                ),
+              )
+            : [];
+        });
+      }),
+  },
+  {
+    name: "Revenue is the money the organiser keeps",
+    severity: "major",
+    experience: "The organiser counts on money that a bank has already taken back.",
+    check: ({ ledger, events, state }) => {
+      const { key, name } = events.dinner;
+      const held = heldTickets(ledger, key);
+      const kept = held.reduce((total, ticket) => total + centsKept(ledger, ticket), 0);
+      const shown = state.dashboards[key].revenueCents ?? 0;
+      const paidBy = new Map(state.exports[key].map((row) => [row.Email, paidCentsIn(row)]));
+
+      return [
+        ...(shown === kept
+          ? []
+          : [`${name}: the dashboard shows ${shown} cents, and the organiser keeps ${kept}`]),
+        ...held.flatMap((ticket) => {
+          const exported = paidBy.get(ticket.email);
+          const cents = centsKept(ledger, ticket);
+
+          return exported === undefined || exported === cents
+            ? []
+            : [
+                `${name}: the export says ${ticket.email} paid ${exported} cents, and the organiser keeps ${cents}`,
+              ];
+        }),
+      ];
+    },
+  },
+  {
     name: "Each campaign reached every participant once and nobody else",
+    severity: "major",
+    experience: "Someone misses the organiser's message, or gets it twice.",
     check: ({ ledger, state }) =>
-      ledger.campaigns.flatMap(({ subject, to }) =>
+      ledger.campaigns.flatMap(({ subject, text, to }) =>
         differences(
           `Copies of "${subject}"`,
-          to,
-          state.emails.filter((email) => email.subject === subject).map((email) => email.to),
+          to.map((email) => `${email} with its text`),
+          state.emails
+            .filter((email) => email.subject === subject)
+            .map(
+              ({ to: email, html }) =>
+                `${email} ${html.includes(text) ? "with" : "without"} its text`,
+            ),
         ),
       ),
   },
   {
     name: "The audit log lists what staff did",
+    severity: "minor",
+    experience: "The organisation can't tell who did what.",
     check: ({ ledger, state }) => {
       const logged = countBy(state.audit, ({ action }) => action);
 
@@ -405,15 +706,24 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
           : [`"${action}" appears ${logged.get(action) ?? 0} times, expected ${count}`],
       );
 
+      const ticketIds = new Map(
+        state.registrations.flatMap(({ tickets }) =>
+          tickets.map(({ accessToken, id }) => [accessToken, id]),
+        ),
+      );
+
       return miscounts.concat(
         differences(
           "Logged check-ins",
           ledger.scans
             .filter(({ result }) => result.kind === "checked in")
-            .map(({ helper }) => helper),
+            .map(
+              ({ helper, accessToken }) =>
+                `${ticketIds.get(accessToken ?? "") ?? "an unknown ticket"} by ${helper}`,
+            ),
           state.audit
             .filter(({ action }) => action === "Checked in ticket")
-            .map(({ actor }) => actor.split(" ")[0] ?? ""),
+            .map(({ actor, recordId }) => `${recordId} by ${actor.split(" ")[0] ?? ""}`),
         ),
       );
     },
@@ -425,7 +735,5 @@ export function brokenRules<State>(
   rules: readonly Rule<State>[],
   evidence: Evidence<State>,
 ): Violation[] {
-  return rules.flatMap(({ name, check }) =>
-    check(evidence).map((found) => ({ rule: name, found })),
-  );
+  return rules.flatMap((rule) => rule.check(evidence).map((found) => ({ rule, found })));
 }

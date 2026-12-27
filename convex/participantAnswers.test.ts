@@ -925,7 +925,10 @@ test("admin-only fields are rejected publicly and hidden from event and ticket p
 
   expect(updated.imported).toBe(1);
   const ticket = await t.query(api.tickets.getByAccessToken, { accessToken: result.accessToken });
-  expect(ticket?.registration.fieldValues[textId]).toBeUndefined();
+  expect(ticket?.registration).toEqual({
+    attendeeName: args.attendeeName,
+    attendeeEmail: args.attendeeEmail,
+  });
   expect(
     (await t.run(async (ctx) => await ctx.db.get("registrations", result.registrationId)))
       ?.fieldValues[textId]?.value,

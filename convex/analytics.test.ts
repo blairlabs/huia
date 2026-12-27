@@ -239,12 +239,6 @@ test("daily registrations cover the 60 days the overview shows, even with two da
   );
 });
 
-test("a page opened before the deploy, which still sends its day, gets its daily registrations", async () => {
-  const { asAdmin } = await setUpOrganization();
-
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today: 0 })).toEqual([]);
-});
-
 test("deleting an Event removes its Registrations from the daily counts", async () => {
   const { t, orgId, asAdmin } = await setUpOrganization();
 

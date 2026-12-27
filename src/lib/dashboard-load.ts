@@ -67,7 +67,8 @@ export function startDashboardLoads(
  * Preloads queries for an active Membership's dashboard route, returning early without a
  * `startDashboardLoads` session or if redirected or aborted. The server render of a page that
  * carries a Convex token runs none of them: it lists what `run` asks for at once, for the browser
- * to ask as soon as it connects.
+ * to ask as soon as it connects. There `run` never gets past its first queries, so only a failure
+ * before them is waited for.
  *
  * @returns Success when loading finishes or is skipped, or fails with `DashboardLoadTimeoutError`
  * after cancelling inactive queries when the 8-second deadline expires.
@@ -85,7 +86,7 @@ export async function attemptDashboardLoad(
       return new Promise(() => {});
     };
 
-    void run({ query: list, stop: abortController.signal });
+    await Promise.race([run({ query: list, stop: abortController.signal }), Promise.resolve()]);
 
     return Result.void;
   }

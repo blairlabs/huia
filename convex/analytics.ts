@@ -33,11 +33,11 @@ export const forEvent = memberQuery({
 /**
  * Return the Organisation's daily Registration counts for its latest days that have any, newest first and enough to cover the registration history window. It sums each day's rows: one per shard, plus one unsharded row written before the rollup was sharded.
  *
- * It needs no `today`, so the dashboard can ask before it knows the Organisation's time zone. Pages opened before a deploy still send one.
+ * It needs no `today`, so the dashboard can ask before it knows the Organisation's time zone.
  */
 export const dailyRegistrationsForOrg = memberQuery({
   permission: "analytics:read",
-  args: { today: v.optional(v.number()) },
+  args: {},
   handler: async (ctx) => {
     const days = REGISTRATION_DAYS_WINDOW + DAYS_AHEAD;
 

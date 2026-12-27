@@ -131,6 +131,18 @@ test("the server render lists what a page's loaders ask for at once, and runs no
   expect(reads).toEqual([]);
 });
 
+test("the server render fails when a loader breaks before it asks for anything", async () => {
+  const { context, controller } = setup();
+  context.pageConvexToken.pending = Promise.resolve(Redacted.make("token"));
+
+  const load = loadDashboardRoute(
+    { context, location: { pathname: "/dashboard" }, abortController: controller },
+    () => Promise.reject(new Error("The loader broke")),
+  );
+
+  await expect(load).rejects.toThrow("The loader broke");
+});
+
 test("warms route queries and releases them when the Dashboard session ends", async () => {
   const { context, queryClient, controller, reads } = setup();
   const end = startDashboardLoads(context);

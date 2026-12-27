@@ -17,62 +17,6 @@ import { notificationEmailPurpose } from "@/convex/tables/notifications";
 import { storedFingerprint } from "@/convex/notifications/targets";
 import { casesHandled } from "@/shared/defects";
 
-/** Lifecycle state of a tracked Notification email send between dispatch and provider settlement. */
-export type NotificationEmailDeliveryState =
-  | { kind: "untracked" }
-  | { kind: "tracking" }
-  | { kind: "delivered" }
-  | { kind: "failed"; failure: NotificationFailure };
-
-/** Inputs that advance email delivery tracking from initial send through Resend webhook events. */
-export type NotificationEmailDeliveryEvent =
-  | { type: "sent" }
-  | { type: "provider-event"; event: EmailEvent };
-
-/** Map an existing delivery tracking record to `"tracking"`, or `"untracked"` when no record exists. */
-export function deriveNotificationEmailDeliveryState(
-  delivery: Doc<"notificationEmailDeliveries"> | null,
-): NotificationEmailDeliveryState {
-  return delivery === null ? { kind: "untracked" } : { kind: "tracking" };
-}
-
-/** Advance Notification email delivery state from a send confirmation or provider event, treating `"delivered"` and `"failed"` as terminal. */
-export function transitionNotificationEmailDelivery(
-  state: NotificationEmailDeliveryState,
-  event: NotificationEmailDeliveryEvent,
-): NotificationEmailDeliveryState {
-  if (state.kind === "delivered" || state.kind === "failed") return state;
-
-  if (event.type === "sent") return { kind: "tracking" };
-
-  if (state.kind === "untracked") return state;
-
-  if (event.event.type === "email.delivered") return { kind: "delivered" };
-
-  const failure = emailFailure(event.event);
-
-  return failure === null ? state : { kind: "failed", failure };
-}
-
-function emailFailure(event: EmailEvent): NotificationFailure | null {
-  switch (event.type) {
-    case "email.bounced":
-      return { reason: "email-bounced", detail: event.data.bounce.message };
-    case "email.failed":
-      return { reason: "email-failed", detail: event.data.failed.reason };
-    case "email.complained":
-      return { reason: "email-complained" };
-    case "email.sent":
-    case "email.delivered":
-    case "email.delivery_delayed":
-    case "email.opened":
-    case "email.clicked":
-      return null;
-    default:
-      return casesHandled(event);
-  }
-}
-
 async function deliveryForReference(
   ctx: MutationCtx,
   reference: Pick<Doc<"notificationEmailDeliveries">, "resendEmailId" | "devOutboxId">,
@@ -106,14 +50,7 @@ export const recordSent = internalMutation({
   handler: async (ctx, args) => {
     const existing = await deliveryForReference(ctx, args);
 
-    const state = transitionNotificationEmailDelivery(
-      deriveNotificationEmailDeliveryState(existing),
-      {
-        type: "sent",
-      },
-    );
-
-    if (state.kind !== "tracking" || existing !== null) return;
+    if (existing !== null) return;
 
     await ctx.db.insert("notificationEmailDeliveries", {
       notificationId: args.notificationId,
@@ -163,28 +100,32 @@ export async function applyNotificationEmailDeliveryEvent(
 
   if (delivery === null) return;
 
-  const state = transitionNotificationEmailDelivery(
-    deriveNotificationEmailDeliveryState(delivery),
-    {
-      type: "provider-event",
-      event,
-    },
-  );
-
-  switch (state.kind) {
-    case "untracked":
-    case "tracking":
-      return;
-    case "delivered":
-      await ctx.db.delete("notificationEmailDeliveries", delivery._id);
-
-      return;
-    case "failed":
-      await recordEmailFailure(ctx, delivery, state.failure);
-      await ctx.db.delete("notificationEmailDeliveries", delivery._id);
-
+  switch (event.type) {
+    case "email.delivered":
+      break;
+    case "email.bounced":
+      await recordEmailFailure(ctx, delivery, {
+        reason: "email-bounced",
+        detail: event.data.bounce.message,
+      });
+      break;
+    case "email.failed":
+      await recordEmailFailure(ctx, delivery, {
+        reason: "email-failed",
+        detail: event.data.failed.reason,
+      });
+      break;
+    case "email.complained":
+      await recordEmailFailure(ctx, delivery, { reason: "email-complained" });
+      break;
+    case "email.sent":
+    case "email.delivery_delayed":
+    case "email.opened":
+    case "email.clicked":
       return;
     default:
-      return casesHandled(state);
+      return casesHandled(event);
   }
+
+  await ctx.db.delete("notificationEmailDeliveries", delivery._id);
 }

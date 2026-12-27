@@ -7,6 +7,17 @@ const REVENUE_READ_BYTES = 8 * 1024 * 1024;
 /** Read budget kept free past the scan, which can overshoot its byte limit by one document of up to 1 MiB. */
 const REVENUE_READ_RESERVE_BYTES = 2 * 1024 * 1024;
 
+/**
+ * What the Organisation kept of a Checkout's payment: what was paid, less the Payment disputes the
+ * buyer won. Event revenue is the sum of this over completed Checkouts.
+ */
+export function keptCents({
+  amountCents,
+  lostDisputeCents = 0,
+}: Pick<Doc<"checkoutSessions">, "amountCents" | "lostDisputeCents">): number {
+  return Math.max(0, amountCents - lostDisputeCents);
+}
+
 async function eventRevenueRow(ctx: QueryCtx, eventId: Id<"events">) {
   return await ctx.db
     .query("eventRevenue")
@@ -21,13 +32,13 @@ async function sumCompletedCheckouts(ctx: QueryCtx, eventId: Id<"events">, limit
     .paginate({ numItems: limit, cursor: null, maximumBytesRead: REVENUE_READ_BYTES });
 
   return {
-    paidCents: completed.page.reduce((sum, checkout) => sum + checkout.amountCents, 0),
+    paidCents: completed.page.reduce((sum, checkout) => sum + keptCents(checkout), 0),
     capped: !completed.isDone,
   };
 }
 
 /**
- * Returns the sum of `amountCents` over an Event's completed Checkouts from its `eventRevenue` row.
+ * Returns the sum of `keptCents` over an Event's completed Checkouts from its `eventRevenue` row.
  * An Event without a stored total is scanned up to `REVENUE_CHECKOUT_READ_LIMIT`, and `capped`
  * reports that the scan stopped short.
  */
@@ -40,6 +51,12 @@ export async function eventRevenue(
   if (row && row.paidCents !== null) return { paidCents: row.paidCents, capped: false };
 
   return await sumCompletedCheckouts(ctx, eventId, REVENUE_CHECKOUT_READ_LIMIT);
+}
+
+async function addToRevenueRow(ctx: MutationCtx, row: Doc<"eventRevenue">, cents: number) {
+  if (row.paidCents === null || cents === 0) return;
+
+  await ctx.db.patch("eventRevenue", row._id, { paidCents: row.paidCents + cents });
 }
 
 /** Starts a new Event's `eventRevenue` total at zero, in the transaction that inserts the Event. */
@@ -56,14 +73,13 @@ export async function startEventRevenue(ctx: MutationCtx, eventId: Id<"events">)
  */
 export async function countCompletedCheckout(
   ctx: MutationCtx,
-  { eventId, amountCents }: Pick<Doc<"checkoutSessions">, "eventId" | "amountCents">,
+  checkout: Pick<Doc<"checkoutSessions">, "eventId" | "amountCents" | "lostDisputeCents">,
 ): Promise<void> {
+  const { eventId } = checkout;
   const row = await eventRevenueRow(ctx, eventId);
 
   if (row) {
-    if (row.paidCents !== null) {
-      await ctx.db.patch("eventRevenue", row._id, { paidCents: row.paidCents + amountCents });
-    }
+    await addToRevenueRow(ctx, row, keptCents(checkout));
 
     return;
   }
@@ -75,6 +91,37 @@ export async function countCompletedCheckout(
   const { paidCents, capped } = await sumCompletedCheckouts(ctx, eventId, REVENUE_START_READ_LIMIT);
 
   await ctx.db.insert("eventRevenue", { eventId, paidCents: capped ? null : paidCents });
+}
+
+/**
+ * Sets a Checkout's `lostDisputeCents` to the total of its lost Payment disputes, and moves its
+ * Event's `eventRevenue` total by the change in what the Checkout kept. Call it after writing a
+ * dispute: it works from every stored dispute, so a repeated or late update changes nothing.
+ */
+export async function applyLostDisputes(
+  ctx: MutationCtx,
+  checkout: Doc<"checkoutSessions">,
+): Promise<void> {
+  // eslint-disable-next-line @convex-dev/no-collect-in-query -- One payment only ever has a few disputes, and the total needs all the lost ones.
+  const lost = await ctx.db
+    .query("paymentDisputes")
+    .withIndex("by_checkout_and_status_and_updated_at", (q) =>
+      q.eq("checkoutId", checkout._id).eq("status", "lost"),
+    )
+    .collect();
+
+  const lostDisputeCents = lost.reduce((sum, dispute) => sum + dispute.amountCents, 0);
+
+  if (lostDisputeCents === (checkout.lostDisputeCents ?? 0)) return;
+
+  await ctx.db.patch("checkoutSessions", checkout._id, { lostDisputeCents });
+
+  if (checkout.status !== "completed") return;
+
+  const row = await eventRevenueRow(ctx, checkout.eventId);
+  const change = keptCents({ ...checkout, lostDisputeCents }) - keptCents(checkout);
+
+  if (row) await addToRevenueRow(ctx, row, change);
 }
 
 /** Deletes an Event's `eventRevenue` row, if it has one, as part of deleting the Event. */

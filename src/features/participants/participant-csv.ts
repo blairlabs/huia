@@ -25,7 +25,7 @@ export type CsvRegistration = { _id: string } & Pick<
   | "checkedIn"
   | "checkedInSessionIds"
   | "fieldValues"
-  | "amountPaidCents"
+  | "amountKeptCents"
   | "discountCode"
 >;
 
@@ -66,7 +66,7 @@ export function buildParticipantsCsv(
     "Email",
     csvDateTimeHeader("Registered at", timeZone),
     ...checkInHeaders,
-    `Amount paid (${CURRENCY_CODE})`,
+    `Amount kept (${CURRENCY_CODE})`,
     "Discount code",
     ...fields.map((field) => field.label),
   ];
@@ -84,7 +84,7 @@ export function buildParticipantsCsv(
       reg.attendeeEmail,
       formatCsvDateTime(reg._creationTime, timeZone),
       ...checkInCells,
-      reg.amountPaidCents === null ? "" : centsToPrice(reg.amountPaidCents).toFixed(2),
+      reg.amountKeptCents === null ? "" : centsToPrice(reg.amountKeptCents).toFixed(2),
       reg.discountCode ?? "",
       ...fields.map((field) => csvValue(reg.fieldValues[field._id]?.value, field.options)),
     ];

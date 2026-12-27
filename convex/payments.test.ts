@@ -4,8 +4,10 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { deleteEventRevenue } from "@/convex/checkouts/revenue";
 import { addRegistrationCounts, readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import schema from "@/convex/schema";
+import { itemAt } from "@/shared/item-at-test-helper";
 import { SESSION_ATTACH_LEASE_MS } from "@/shared/limits";
 import {
   insertAdmin,
@@ -165,7 +167,7 @@ test("a helper cannot read an event's revenue", async () => {
   ).rejects.toThrow("You do not have permission to perform this action");
 });
 
-test("the participants export carries the amount paid and the discount code used", async () => {
+test("the participants export carries the amount kept and the discount code used", async () => {
   const { t, event, asAdmin } = await seedPaidEvent();
 
   await checkout(t, event.slug, "half@example.com", {
@@ -192,15 +194,15 @@ test("the participants export carries the amount paid and the discount code used
   });
 
   expect(
-    page.map(({ attendeeEmail, amountPaidCents, discountCode }) => ({
+    page.map(({ attendeeEmail, amountKeptCents, discountCode }) => ({
       attendeeEmail,
-      amountPaidCents,
+      amountKeptCents,
       discountCode,
     })),
   ).toEqual([
-    { attendeeEmail: "half@example.com", amountPaidCents: 1_250, discountCode: "HALF" },
-    { attendeeEmail: "free@example.com", amountPaidCents: 0, discountCode: "FREE" },
-    { attendeeEmail: "added@example.com", amountPaidCents: null, discountCode: null },
+    { attendeeEmail: "half@example.com", amountKeptCents: 1_250, discountCode: "HALF" },
+    { attendeeEmail: "free@example.com", amountKeptCents: 0, discountCode: "FREE" },
+    { attendeeEmail: "added@example.com", amountKeptCents: null, discountCode: null },
   ]);
 });
 
@@ -478,7 +480,7 @@ async function storedRevenue(t: TestConvexApp, eventId: Id<"events">) {
   });
 }
 
-test("the revenue total counts each payment once and leaves overflow refunds and disputes out", async () => {
+test("the revenue total counts each payment once and leaves out overflow refunds and lost disputes", async () => {
   const { t, event, asAdmin } = await seedPaidEvent();
 
   await t.run(async (ctx) => {
@@ -526,11 +528,131 @@ test("the revenue total counts each payment once and leaves overflow refunds and
   expect(await t.run((ctx) => ctx.db.get("checkoutSessions", overflowId))).toMatchObject({
     status: "refunded",
   });
-  expect(await storedRevenue(t, event._id)).toBe(7_500);
+  expect(await storedRevenue(t, event._id)).toBe(5_000);
   expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).toEqual({
-    paidCents: 7_500,
+    paidCents: 5_000,
     capped: false,
   });
+});
+
+/** Reads an Event's revenue from its stored total, then again from a scan of its Checkouts. */
+async function revenueFromTotalAndScan(
+  t: TestConvexApp,
+  asAdmin: Pick<TestConvexApp, "query">,
+  eventId: Id<"events">,
+) {
+  const stored = await storedRevenue(t, eventId);
+
+  if (stored === "no row") throw new Error("Expected a stored revenue total");
+
+  await t.run(async (ctx) => {
+    await deleteEventRevenue(ctx, eventId);
+  });
+  const scanned = await asAdmin.query(api.payments.revenueForEvent, { eventId });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("eventRevenue", { eventId, paidCents: stored });
+  });
+
+  return { stored, scanned: scanned.paidCents };
+}
+
+test("only a lost dispute comes off the revenue, once, and winning an appeal puts it back", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+
+  const checkoutId = await requireCheckout(t, event.slug, "paid@example.com", {
+    stripeSessionId: "cs_paid",
+  });
+
+  for (const [stripeDisputeId, status, amountCents, expected] of [
+    ["dp_first", "needs_response", 1_000, 2_500],
+    ["dp_first", "lost", 1_000, 1_500],
+    ["dp_first", "lost", 1_000, 1_500],
+    ["dp_first", "under_review", 1_000, 1_500],
+    ["dp_second", "won", 700, 1_500],
+    ["dp_third", "lost", 700, 800],
+    ["dp_first", "appeal_under_review", 1_000, 1_800],
+    ["dp_first", "lost", 1_000, 800],
+    ["dp_first", "won", 1_000, 1_800],
+    ["dp_first", "lost", 1_000, 1_800],
+    ["dp_fourth", "lost", 9_000, 0],
+  ] as const) {
+    await t.mutation(internal.checkouts.disputes.recordDispute, {
+      stripeDisputeId,
+      checkoutId,
+      status,
+      amountCents,
+    });
+
+    expect(
+      await revenueFromTotalAndScan(t, asAdmin, event._id),
+      `${stripeDisputeId} ${status}`,
+    ).toEqual({ stored: expected, scanned: expected });
+  }
+});
+
+test("a dispute lost before its payment completes, or matched to it later, comes off the revenue", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+  const earlyId = await requireCheckout(t, event.slug, "early@example.com");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: earlyId,
+    stripeSessionId: "cs_early",
+  });
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    stripeDisputeId: "dp_early",
+    checkoutId: earlyId,
+    status: "lost",
+    amountCents: 1_000,
+  });
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_early" });
+  expect(await revenueFromTotalAndScan(t, asAdmin, event._id)).toEqual({
+    stored: 1_500,
+    scanned: 1_500,
+  });
+
+  const unmatched = {
+    stripeDisputeId: "dp_unmatched",
+    status: "lost" as const,
+    amountCents: 2_500,
+  };
+
+  const matchedId = await requireCheckout(t, event.slug, "matched@example.com", {
+    stripeSessionId: "cs_matched",
+  });
+
+  await t.mutation(internal.checkouts.disputes.recordDispute, { ...unmatched, checkoutId: null });
+  expect(await storedRevenue(t, event._id)).toBe(4_000);
+
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    ...unmatched,
+    checkoutId: matchedId,
+  });
+  expect(await revenueFromTotalAndScan(t, asAdmin, event._id)).toEqual({
+    stored: 1_500,
+    scanned: 1_500,
+  });
+});
+
+test("the participants export leaves out what a lost dispute took back", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+
+  const checkoutId = await requireCheckout(t, event.slug, "paid@example.com", {
+    stripeSessionId: "cs_paid",
+  });
+
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    stripeDisputeId: "dp_paid",
+    checkoutId,
+    status: "lost",
+    amountCents: 1_000,
+  });
+
+  const { page } = await asAdmin.query(api.registrations.exportPage, {
+    eventId: event._id,
+    paginationOpts: { numItems: 10, cursor: null },
+  });
+
+  expect(itemAt(page, 0).amountKeptCents).toBe(1_500);
 });
 
 async function insertUncountedPayments(

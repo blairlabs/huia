@@ -15,6 +15,7 @@ import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { ticketForRegistration } from "@/convex/lib/registrations";
 import { assertTablePageSize, paginateToExactEnd } from "@/convex/lib/tablePages";
 import { writeLog } from "@/convex/lib/log";
+import { applyLostDisputes } from "@/convex/checkouts/revenue";
 import { currentDispute } from "@/convex/payments";
 import schema from "@/convex/schema";
 import { CURRENCY_CODE } from "@/shared/money";
@@ -144,8 +145,9 @@ async function changeTicketValidity(
 }
 
 /**
- * Upserts a Payment dispute for a Checkout, suspending the Ticket (or voiding it when lost) and
- * notifying the Organisation; ignores updates that do not advance a linked dispute's status.
+ * Upserts a Payment dispute for a Checkout, suspending the Ticket (or voiding it when lost),
+ * taking a lost dispute off the Event's revenue, and notifying the Organisation;
+ * ignores updates that do not advance a linked dispute's status.
  */
 export const recordDispute = internalMutation({
   args: {
@@ -195,6 +197,8 @@ export const recordDispute = internalMutation({
       disputed: true,
       stripePaymentIntentId: args.stripePaymentIntentId ?? checkout.stripePaymentIntentId,
     });
+    await applyLostDisputes(ctx, checkout);
+
     const event = await ctx.db.get("events", checkout.eventId);
 
     const notificationOrgId = event?.orgId ?? checkout.deletedEvent?.orgId;

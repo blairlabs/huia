@@ -75,4 +75,6 @@ Use Stripe to submit evidence, accept a dispute, and inspect appeal deadlines. H
 
 A Ticket stays suspended while any dispute on its payment remains unresolved. After all disputes are won, an Admin can restore or permanently void it. If Huia first learns of a dispute after it was won, the Ticket is still suspended until an Admin makes that decision. Voiding before the Event starts releases the place through the existing Waitlist flow, preserves the Registration and check-in history, and does not itself issue a refund.
 
+Event revenue is the money kept: when a dispute is lost, its amount comes off the dashboard, the participants export and MCP. Open and won disputes don't change it. While a lost dispute is being appealed, its amount is added back. Stripe's fees and refunds made in the Stripe Dashboard don't come off revenue; check those in Stripe.
+
 Preliminary inquiries, early fraud warnings, and prevented disputes do not change Ticket validity. Refunds initiated independently in the Stripe Dashboard do not automatically revoke Tickets; handle the Registration explicitly. Bans across future Events are outside this workflow.

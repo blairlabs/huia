@@ -17,6 +17,7 @@ import {
   isTicketCheckedInForSession,
 } from "@/shared/check-in-sessions";
 import type { CheckInSession } from "@/shared/check-in-sessions";
+import { sameAnswer } from "@/shared/participant-answers";
 import type { ParticipantAnswerInput, ParticipantAnswerValue } from "@/shared/participant-answers";
 import { casesHandled } from "@/shared/defects";
 import { isPhoneAnswer, phoneInputFromStored } from "@/shared/phone";
@@ -217,7 +218,7 @@ export function EditParticipantDialog({
       defaultValues={mountedDefaults}
       validators={{ onSubmit: schema }}
       revalidateOnChange
-      onSubmit={async ({ value, isChanged }) => {
+      onSubmit={async ({ value }) => {
         const parsed = parseValidated(schema, value);
 
         const sessionUpdates = diffSessionCheckIns(
@@ -226,23 +227,26 @@ export function EditParticipantDialog({
           parsed.sessionCheckIns,
         );
 
-        const nameChanged = isChanged("attendeeName");
-        const emailChanged = isChanged("attendeeEmail");
+        const nameChanged = parsed.attendeeName !== shown.attendeeName;
+        const emailChanged = parsed.attendeeEmail !== shown.attendeeEmail;
 
-        const changedAnswers = <T,>(answers: Record<string, T>) =>
-          Object.fromEntries(
-            Object.entries(answers).filter(([fieldId]) => isChanged(`answers.${fieldId}`)),
-          );
+        const changedAnswers = fields
+          .map(({ _id }) => ({
+            _id,
+            answer: parsed.answers[_id] ?? null,
+            replaced: shown.answers[_id] ?? null,
+          }))
+          .filter(({ answer, replaced }) => !sameAnswer(answer, replaced));
 
         const saved = await update({
           registrationId: reg._id,
           attendeeName: nameChanged ? parsed.attendeeName : undefined,
           attendeeEmail: emailChanged ? parsed.attendeeEmail : undefined,
-          answers: changedAnswers(parsed.answers),
+          answers: Object.fromEntries(changedAnswers.map(({ _id, answer }) => [_id, answer])),
           replacing: {
             attendeeName: nameChanged ? shown.attendeeName : undefined,
             attendeeEmail: emailChanged ? shown.attendeeEmail : undefined,
-            answers: changedAnswers(shown.answers),
+            answers: Object.fromEntries(changedAnswers.map(({ _id, replaced }) => [_id, replaced])),
           },
           sessionCheckIns: sessionUpdates,
         });

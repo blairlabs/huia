@@ -219,7 +219,14 @@ test("an edit that replaces something changed since it was shown saves nothing a
   await expect(
     asAdmin.mutation(api.registrations.update, {
       ...edit,
-      replacing: { attendeeName: "Ana Tui", answers: { [textId]: "Allergic to nuts" } },
+      answers: { [textId]: "Vegan", [selectId]: shirt("l") },
+      replacing: {
+        attendeeName: "Ana Tui",
+        answers: {
+          [textId]: "Allergic to nuts",
+          [selectId]: { optionId: "m", label: "M before it was renamed" },
+        },
+      },
     }),
   ).resolves.toEqual({ kind: "saved" });
 });

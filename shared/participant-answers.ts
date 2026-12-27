@@ -1,4 +1,5 @@
 import { z } from "zod";
+import * as Equal from "effect/Equal";
 import * as Predicate from "effect/Predicate";
 import type { RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -288,6 +289,17 @@ export function storedAnswerValue(raw: AnyParticipantAnswer): ParticipantAnswerV
   if (isPhoneAnswerInput(raw)) return storedPhoneAnswer(raw);
 
   return raw.trim() === "" ? null : raw;
+}
+
+/** Whether two answers would be stored alike: empty answers match each other, and choices match by option ID. */
+export function sameAnswer(a: AnyParticipantAnswer, b: AnyParticipantAnswer): boolean {
+  const [first, second] = [storedAnswerValue(a), storedAnswerValue(b)];
+
+  if (!answerHasValue(first) && !answerHasValue(second)) return true;
+
+  if (isSelectAnswer(first) && isSelectAnswer(second)) return first.optionId === second.optionId;
+
+  return Equal.equals(first, second);
 }
 
 function answerTextLength(raw: AnyParticipantAnswer): number {

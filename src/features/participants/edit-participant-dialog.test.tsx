@@ -77,23 +77,28 @@ function openDialog(...results: unknown[]) {
     await convex.close();
   });
 
-  act(() =>
-    root.render(
-      <ConvexProvider client={convex}>
-        <EditParticipantDialog
-          reg={REG}
-          fields={FIELDS}
-          sessions={[]}
-          open
-          onOpenChange={onOpenChange}
-        />
-      </ConvexProvider>,
-    ),
-  );
+  const render = (fields: ParticipantField[]) =>
+    act(() =>
+      root.render(
+        <ConvexProvider client={convex}>
+          <EditParticipantDialog
+            reg={REG}
+            fields={fields}
+            sessions={[]}
+            open
+            onOpenChange={onOpenChange}
+          />
+        </ConvexProvider>,
+      ),
+    );
+
+  render(FIELDS);
 
   return {
     onOpenChange,
     save,
+    /** Shows a different set of questions, as when someone adds or archives one. */
+    showFields: render,
     type: (field: string, value: string) => {
       const input = document.querySelector<HTMLInputElement>(`#participant-registration-${field}`);
 
@@ -161,4 +166,26 @@ test("an answer someone else changed is shown before a second save replaces it",
     expect.anything(),
   );
   expect(dialog.onOpenChange).toHaveBeenCalledWith(false);
+});
+
+test("only answers still shown and really changed are sent, with a question added meanwhile as unanswered", async () => {
+  const dialog = openDialog({ kind: "saved" });
+  const added = asId<"participantFields">("added");
+
+  dialog.type(DIETARY, "Vegan");
+  dialog.type(DIETARY, "");
+  dialog.type(NOTES, "Arrives early");
+  dialog.showFields([textField(DIETARY, "Dietary needs"), textField(added, "Access needs")]);
+  dialog.type(added, "Step-free access");
+  await dialog.submit();
+
+  expect(dialog.save).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    {
+      registrationId: REG._id,
+      answers: { [added]: "Step-free access" },
+      replacing: { answers: { [added]: null } },
+    },
+    expect.anything(),
+  );
 });

@@ -1,6 +1,6 @@
 import { Stack } from "@/components/layout";
 import type { ReactNode } from "react";
-import type { DeepKeys, FormValidateOrFn } from "@tanstack/react-form";
+import type { FormValidateOrFn } from "@tanstack/react-form";
 import { revalidateAfterFailedSubmit, useAppForm } from "@/components/forms/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,11 +37,7 @@ type FormDialogProps<TFormData> = {
   getDefaultValues?: () => TFormData;
   validators?: { onSubmit?: FormValidateOrFn<TFormData> };
   revalidateOnChange?: boolean;
-  onSubmit: (args: {
-    value: TFormData;
-    /** Whether a mounted field differs from the value it opened with. */
-    isChanged: (name: DeepKeys<TFormData>) => boolean;
-  }) => Promise<FormDialogRejection | void>;
+  onSubmit: (args: { value: TFormData }) => Promise<FormDialogRejection | void>;
   children: ReactNode;
 };
 
@@ -72,12 +68,9 @@ export function FormDialog<TFormData>({
     defaultValues,
     validators,
     listeners: revalidateOnChange ? revalidateAfterFailedSubmit : undefined,
-    onSubmit: async ({ value, formApi }) => {
+    onSubmit: async ({ value }) => {
       try {
-        const rejection = await onSubmit({
-          value,
-          isChanged: (name) => formApi.getFieldMeta(name)?.isDefaultValue === false,
-        });
+        const rejection = await onSubmit({ value });
 
         if (rejection) {
           toast.error(rejection.error);

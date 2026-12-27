@@ -2,14 +2,12 @@ import { deliverableNotifications } from "@/convex/notifications/notificationDel
 import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import { ConvexError } from "convex/values";
 import * as Data from "effect/Data";
-import * as Equal from "effect/Equal";
 import * as Match from "effect/Match";
 import * as Result from "effect/Result";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
-  answerHasValue,
   answersExceedTotal,
   isSelectAnswer,
   isSelectLabelInput,
@@ -17,6 +15,7 @@ import {
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   participantAnswerError,
   resolveAnswerString,
+  sameAnswer,
   storedAnswerValue,
 } from "@/shared/participant-answers";
 import type {
@@ -91,10 +90,6 @@ export class EmailAlreadyRegisteredError extends Data.TaggedError("EmailAlreadyR
 export type RegistrationValidationError =
   | ParticipantAnswersRejectedError
   | EmailAlreadyRegisteredError;
-
-function sameAnswer(a: ParticipantAnswerValue, b: ParticipantAnswerValue): boolean {
-  return (!answerHasValue(a) && !answerHasValue(b)) || Equal.equals(a, b);
-}
 
 type EditedRegistration = Pick<
   Doc<"registrations">,

@@ -120,6 +120,13 @@ export type WaitInVain = {
   readonly gaveUp: boolean;
 };
 
+/** Someone who was told to wait before they could get a verification code. */
+export type ToldToWait = {
+  readonly event: EventKey;
+  readonly email: string;
+  readonly message: string;
+};
+
 /** The simulation's own account of the day, written only from what people saw and did. */
 export type Ledger = {
   readonly startedAt: number;
@@ -136,6 +143,8 @@ export type Ledger = {
     readonly cents: number;
   }[];
   readonly openings: Opening[];
+  /** The first time each person was told to wait, which shows what became of the people a limit turned away. */
+  readonly toldToWait: ToldToWait[];
   readonly waitsInVain: WaitInVain[];
   /** Payments people backed out of with the payment page's Cancel link. */
   readonly cancelledPayments: { readonly sessionId: string; readonly email: string }[];
@@ -179,6 +188,7 @@ export function newLedger(startedAt: number): Ledger {
     waitlisted: [],
     payments: [],
     openings: [],
+    toldToWait: [],
     waitsInVain: [],
     cancelledPayments: [],
     lostPayments: new Set(),

@@ -162,9 +162,11 @@ const verifyEmail = Effect.fnUntraced(function* (world: World, person: Person) {
 
     const gaveUp = waits === person.patience;
 
-    if (waits > 0) {
-      const { event, id: who } = person;
+    const { event, id: who } = person;
 
+    if (waits === 0) {
+      world.ledger.toldToWait.push({ event, email: person.email, message: answer.message });
+    } else {
       world.ledger.waitsInVain.push({ event, who, message: answer.message, waits, gaveUp });
     }
 

@@ -1,3 +1,4 @@
+import { causeOf } from "./ledger.ts";
 import type { Ledger } from "./ledger.ts";
 import { SEVERITIES } from "./rules.ts";
 import type { Violation } from "./rules.ts";
@@ -38,6 +39,34 @@ function timingRows({ timings }: Ledger): string[][] {
   });
 }
 
+/** What became of the people a limit turned away, by event and by the first reason they were given. */
+function toldToWaitRows({ ledger, events }: Pick<World, "ledger" | "events">): string[][] {
+  const reasons = Map.groupBy(
+    ledger.toldToWait,
+    ({ event, message }) => `${events[event].name}: ${causeOf(message) ?? message}`,
+  );
+
+  return [...reasons].map(([reason, told]) => {
+    const ends = Map.groupBy(told, ({ event, email }) => {
+      if (ledger.tickets.some((ticket) => ticket.event === event && ticket.email === email)) {
+        return "ticket";
+      }
+
+      return ledger.waitlisted.some((entry) => entry.event === event && entry.email === email)
+        ? "waitlist"
+        : "neither";
+    });
+
+    const share = (end: "ticket" | "waitlist" | "neither") => {
+      const count = ends.get(end)?.length ?? 0;
+
+      return `${count} (${Math.round((100 * count) / told.length)}%)`;
+    };
+
+    return [reason, `${told.length}`, share("ticket"), share("waitlist"), share("neither")];
+  });
+}
+
 /** Writes the day up for a person to read: who came, how it went for them, how long steps took and why people were refused. */
 export function summarize({ ledger, events }: World): string {
   const outcomes = [...ledger.outcomes.values()];
@@ -57,6 +86,12 @@ export function summarize({ ledger, events }: World): string {
     ...table(
       tally(ledger.refusals.map(({ cause, message }) => cause ?? `unexplained: ${message}`)),
     ),
+    "",
+    "People told to wait before they could get a code, and what they had in the end",
+    ...table([
+      ["First reason", "People", "A ticket", "A waitlist place", "Neither"],
+      ...toldToWaitRows({ ledger, events }),
+    ]),
     "",
     "Limits this run stepped around, which real people could meet",
     ...table([...ledger.workarounds].map(([how, count]) => [`${count}`, how])),

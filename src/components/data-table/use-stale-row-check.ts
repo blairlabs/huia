@@ -30,8 +30,12 @@ type RenderedRow = { inputs: DataTableRowInputs; element: HTMLTableRowElement };
 
 type RowSnapshot = { inputs: DataTableRowInputs; markup: readonly string[] };
 
+/**
+ * Returns each cell's markup without `aria-hidden="true"`, which Base UI sets on elements outside an open modal dialog.
+ * Nothing on them tells it from one a cell renders, so the check misses a cell whose only stale markup is that attribute.
+ */
 function cellMarkup(row: HTMLTableRowElement): readonly string[] {
-  return Array.from(row.cells, (cell) => cell.innerHTML);
+  return Array.from(row.cells, (cell) => cell.innerHTML.replaceAll(' aria-hidden="true"', ""));
 }
 
 function verifySkippedRow(id: string, snapshot: RowSnapshot, row: RenderedRow) {

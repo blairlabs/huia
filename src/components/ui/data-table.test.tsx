@@ -14,6 +14,8 @@ import { createRoot } from "react-dom/client";
 import { useTable } from "@tanstack/react-table";
 import type { ColumnDef, RowSelectionState, SortingState } from "@tanstack/react-table";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { CopyTextButton } from "@/components/copy-text-button";
+import { AlertDialog, AlertDialogPopup, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DataTable, dataTableFeatures } from "@/components/ui/data-table";
 import type { DataTableFeatures } from "@/components/ui/data-table";
@@ -243,6 +245,45 @@ test("the stale row check ignores state a cell sets for itself while the table r
 
   expect(rowText(0)).toBe("closed");
   table.unmount();
+});
+
+const copyColumns: ColumnDef<DataTableFeatures, Person>[] = [
+  {
+    id: "copy",
+    cell: ({ row }) => <CopyTextButton subject="email address" value={row.original.name} />,
+  },
+];
+
+function DialogTable({ open, tick }: { open: boolean; tick: number }) {
+  return (
+    <>
+      <Harness columns={copyColumns} tick={tick} />
+      {open ? (
+        <AlertDialog open>
+          <AlertDialogPopup>
+            <AlertDialogTitle>Delete participant?</AlertDialogTitle>
+          </AlertDialogPopup>
+        </AlertDialog>
+      ) : null}
+    </>
+  );
+}
+
+/** Unmounts the dialog in the commit that re-renders the skipped rows, so its clean-up lands between the two snapshots. */
+test("the stale row check ignores aria-hidden that an open dialog sets on cells", () => {
+  const root = createRoot(container);
+  const hidden = () => container.querySelector("tbody button")?.getAttribute("aria-hidden");
+
+  act(() => root.render(<DialogTable open tick={0} />));
+  act(() => root.render(<DialogTable open tick={1} />));
+  expect(hidden()).toBe("true");
+
+  act(() => {
+    root.render(<DialogTable open={false} tick={1} />);
+    vi.runAllTimers();
+  });
+  expect(hidden()).toBeNull();
+  act(() => root.unmount());
 });
 
 test("rows whose cells read only row inputs and context stay current without tripping the check", () => {

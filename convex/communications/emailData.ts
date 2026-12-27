@@ -9,7 +9,7 @@ import { shouldNeverHappen } from "@/shared/defects";
 import { eventSchedule } from "@/shared/event-schedule";
 import { isPublicEventStatus } from "@/shared/event-status";
 
-/** Load Ticket, Registration, Event, and Organisation branding data needed to render a confirmation or Ticket-validity email by `accessToken`, returning `null` if any record is missing. `calendarStampedAt` is the resend reservation's request time when `resendId` is given, otherwise the Ticket's creation time, so retries of one send share it. */
+/** Load Ticket, Registration, Event, and Organisation branding data needed to render a confirmation or Ticket-validity email by `accessToken`, returning `null` if any record is missing or the Event is being deleted. `calendarStampedAt` is the resend reservation's request time when `resendId` is given, otherwise the Ticket's creation time, so retries of one send share it. */
 export const confirmationData = internalQuery({
   args: { accessToken: v.string(), resendId: v.optional(v.id("confirmationResends")) },
   handler: async (ctx, { accessToken, resendId }) => {
@@ -24,7 +24,7 @@ export const confirmationData = internalQuery({
     if (!registration) return null;
     const event = await ctx.db.get("events", registration.eventId);
 
-    if (!event) return null;
+    if (!event || event.deletingAt !== undefined) return null;
     const org = await ctx.db.get("organizations", event.orgId);
 
     if (!org) return null;

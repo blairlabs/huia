@@ -317,7 +317,7 @@ async function insertRegistrations(
       name,
       email,
       fieldValues,
-      sendConfirmationEmail: false,
+      confirmationEmailDelayMs: null,
     });
 
     await incrementFieldAnswerCountsFromValues(ctx, fieldValues);

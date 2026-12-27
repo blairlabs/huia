@@ -50,7 +50,12 @@ const emailSendSeedValidator = v.union(
     ticketId: v.id("tickets"),
     transitionId: v.string(),
   }),
-  v.object({ purpose: v.literal("confirmation"), ticketId: v.id("tickets") }),
+  v.object({
+    purpose: v.literal("confirmation"),
+    ticketId: v.id("tickets"),
+    /** SHA-256 of the address. A first confirmation can be tried again for hours, and Resend refuses a key it has seen with a different address. */
+    recipientHash: v.string(),
+  }),
   confirmationResendReservationValidator.extend({ purpose: v.literal("confirmation-resend") }),
   v.object({ purpose: v.literal("campaign-delivery"), deliveryId: v.id("emailDeliveries") }),
   v.object({
@@ -94,7 +99,7 @@ export function emailIdempotencyKey(seed: EmailSendSeed): string {
     case "ticket-validity":
       return `ticket-validity:${seed.ticketId}:${seed.transitionId}`;
     case "confirmation":
-      return `confirmation:${seed.ticketId}`;
+      return `confirmation:${seed.ticketId}:${seed.recipientHash}`;
     case "confirmation-resend":
       return `confirmation-resend:${seed.resendId}:${seed.resendNumber}`;
     case "campaign-delivery":

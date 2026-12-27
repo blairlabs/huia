@@ -117,7 +117,7 @@ async function registerOnce(
       name: "Participant",
       email,
       fieldValues: {},
-      sendConfirmationEmail: false,
+      confirmationEmailDelayMs: null,
     });
 
     await addRegistrationCounts(ctx, event._id, { registeredCount: 1 });

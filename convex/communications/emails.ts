@@ -1,9 +1,11 @@
 "use node";
 
 import type * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
+import * as Random from "effect/Random";
 import { ConvexError, v } from "convex/values";
 import type { Infer, ObjectType } from "convex/values";
 import type { FunctionArgs } from "convex/server";
@@ -28,7 +30,7 @@ import {
 } from "@/convex/communications/emails/waitlistOpen";
 import { HAND_OFF_MAX_EMAILS } from "@/convex/communications/campaignHandOff";
 import { notificationBatchSend, waitlistEmailReason } from "@/convex/lib/waitlistEmails";
-import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
+import { retryRefusedMutation, retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import {
   confirmationFailureMessage,
   confirmationResendAudit,
@@ -41,6 +43,8 @@ import type {
 } from "@/convex/lib/resend";
 import type { ResendApi } from "@/convex/lib/resendApi";
 import { EmailConfigError } from "@/convex/lib/resendErrors";
+import type { ResendProviderUnavailableError } from "@/convex/lib/resendErrors";
+import { sha256Hex } from "@/convex/lib/sha256";
 import { emailSuppressionReason } from "@/convex/tables/communications";
 import { casesHandled } from "@/shared/defects";
 import { annotateLogFields } from "@/shared/effect-line-logger";
@@ -86,6 +90,8 @@ function emailLinkBase(): Effect.Effect<string> {
 /**
  * Render and send a Registration confirmation email with an `.ics` calendar attachment when the Event has a start date (or a Ticket-validity notice if restricted), optionally recording a member resend audit entry.
  *
+ * It reads the Registration afresh, so a send that waited its turn or is being tried again uses the current name and address. A first confirmation is not sent, and is reported `missing`, when the Registration or Event is gone or the Ticket has since been restricted: the restriction sent its own email.
+ *
  * @returns `ConfirmationSendResult` on success, `EmailConfigError` when no email transport is configured, `ResendProviderRejectedError` when Resend rejects the email request, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, or returns a conflict or server error after retries.
  * @throws Dies with the rejection when a Convex query or mutation it runs rejects.
  */
@@ -108,7 +114,11 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
 
   const seed: EmailSendSeed | null = resend
     ? { purpose: "confirmation-resend", ...resend }
-    : data && { purpose: "confirmation", ticketId: data.ticketId };
+    : data && {
+        purpose: "confirmation",
+        ticketId: data.ticketId,
+        recipientHash: yield* Effect.promise(() => sha256Hex(data.attendeeEmail)),
+      };
 
   if (!isEmailConfigured()) {
     return yield* new EmailConfigError({
@@ -119,7 +129,7 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
     });
   }
 
-  if (!data || !seed) return { status: "missing" };
+  if (!data || !seed || (!resend && data.restriction)) return { status: "missing" };
 
   const appUrl = yield* emailLinkBase().pipe(annotateLogFields({ ticketId: data.ticketId }));
   const ticketUrl = `${appUrl}/t/${accessToken}`;
@@ -238,36 +248,19 @@ function confirmationFailureOutcome(
   });
 }
 
-async function runSendConfirmation(
-  ctx: ActionCtx,
-  args: {
-    accessToken: string;
-    resend?: ConfirmationResendReservation;
-    audit?: Infer<typeof confirmationResendAudit>;
-  },
-): Promise<Infer<typeof sendConfirmationResultValidator>> {
-  return await runConvexAction(
-    Effect.map(
-      sendConfirmationEmail(ctx, args),
-      (outcome): Infer<typeof sendConfirmationResultValidator> => {
-        switch (outcome.status) {
-          case "sent":
-            return { kind: "sent" as const, handoff: outcome.handoff };
-          case "missing":
-            return { kind: "missing" as const };
-          case "suppressed":
-            return { kind: "suppressed" as const, reason: outcome.reason };
-          default:
-            return casesHandled(outcome, "Unknown confirmation send status");
-        }
-      },
-    ).pipe(
-      Effect.catch((cause) =>
-        Effect.as(logConfirmationFailure(cause), confirmationFailureOutcome(cause)),
-      ),
-    ),
-    casesHandled,
-  );
+function confirmationSendOutcome(
+  outcome: ConfirmationSendResult,
+): Infer<typeof sendConfirmationResultValidator> {
+  switch (outcome.status) {
+    case "sent":
+      return { kind: "sent", handoff: outcome.handoff };
+    case "missing":
+      return { kind: "missing" };
+    case "suppressed":
+      return { kind: "suppressed", reason: outcome.reason };
+    default:
+      return casesHandled(outcome, "Unknown confirmation send status");
+  }
 }
 
 /** Internal action wrapper that sends a Registration confirmation email via `sendConfirmationEmail`. */
@@ -278,18 +271,103 @@ export const sendConfirmation = internalAction({
     audit: v.optional(confirmationResendAudit),
   },
   returns: sendConfirmationResultValidator,
-  handler: async (ctx, args) => await runSendConfirmation(ctx, args),
+  handler: async (ctx, args) =>
+    await runConvexAction(
+      sendConfirmationEmail(ctx, args).pipe(
+        Effect.map(confirmationSendOutcome),
+        Effect.catch((cause) =>
+          Effect.as(logConfirmationFailure(cause), confirmationFailureOutcome(cause)),
+        ),
+      ),
+      casesHandled,
+    ),
 });
 
-/** Scheduled internal action that sends an initial Registration confirmation email and fails the job with a safe error when delivery fails. */
+/** How long a first confirmation email is tried for. Resend drops a repeat of an email it already accepted for 24 hours after the first try, so this stays under that. */
+const CONFIRMATION_RETRY_WINDOW_MS = 23 * 60 * 60 * 1000;
+
+const FIRST_CONFIRMATION_RETRY_MS = 30 * 1000;
+
+const LONGEST_CONFIRMATION_RETRY_MS = 15 * 60 * 1000;
+
+/** Earlier tries of a first confirmation email: when the first one started, and how many there were. */
+const confirmationRetry = v.object({ firstTriedAt: v.number(), tries: v.number() });
+
+/**
+ * Schedules another try of a first confirmation email that Resend was too busy or unreachable to take.
+ *
+ * The next try waits twice as long as the last, up to 15 minutes, or as long as Resend asked, plus a random part of half that, at most 7.5 minutes, so that emails refused together do not come back together.
+ *
+ * @returns Whether one was scheduled; `false` once it would start outside `CONFIRMATION_RETRY_WINDOW_MS`.
+ */
+const retryConfirmationLater = Effect.fnUntraced(function* (
+  ctx: ActionCtx,
+  accessToken: string,
+  { firstTriedAt, tries }: Infer<typeof confirmationRetry>,
+  { reason, status, idempotencyKey, retryAfterMs }: ResendProviderUnavailableError,
+): Effect.fn.Return<boolean> {
+  const now = yield* Clock.currentTimeMillis;
+
+  const waitMs = Math.max(
+    retryAfterMs ?? 0,
+    Math.min(FIRST_CONFIRMATION_RETRY_MS * 2 ** tries, LONGEST_CONFIRMATION_RETRY_MS),
+  );
+
+  const spreadMs = Math.min(waitMs, LONGEST_CONFIRMATION_RETRY_MS) / 2;
+  const delayMs = Math.ceil(waitMs + spreadMs * (yield* Random.next));
+
+  if (now + delayMs > firstTriedAt + CONFIRMATION_RETRY_WINDOW_MS) return false;
+
+  yield* Effect.promise(() =>
+    retryRefusedMutation(() =>
+      ctx.scheduler.runAfter(delayMs, internal.communications.emails.sendScheduledConfirmation, {
+        accessToken,
+        retry: { firstTriedAt, tries: tries + 1 },
+      }),
+    ),
+  );
+  yield* Effect.logWarning(
+    "Confirmation email will be tried again because Resend was unavailable",
+    {
+      reason,
+      status,
+      idempotencyKey,
+      delayMs,
+    } satisfies LogFields,
+  );
+
+  return true;
+});
+
+/**
+ * Scheduled internal action that sends an initial Registration confirmation email, scheduling itself again while Resend is unavailable or over its limit.
+ *
+ * @throws {ConvexError} A safe error, failing the job, when Resend rejects the email or `CONFIRMATION_RETRY_WINDOW_MS` runs out.
+ */
 export const sendScheduledConfirmation = internalAction({
-  args: { accessToken: v.string() },
+  args: { accessToken: v.string(), retry: v.optional(confirmationRetry) },
   returns: v.null(),
-  handler: async (ctx, args) => {
-    const outcome = await runSendConfirmation(ctx, args);
+  handler: async (ctx, { accessToken, retry }) => {
+    const earlier = retry ?? { firstTriedAt: Date.now(), tries: 0 };
+
+    const outcome = await runConvexAction(
+      sendConfirmationEmail(ctx, { accessToken }).pipe(
+        Effect.map(confirmationSendOutcome),
+        Effect.catchTag("ResendProviderUnavailableError", (cause) =>
+          Effect.flatMap(retryConfirmationLater(ctx, accessToken, earlier, cause), (scheduled) =>
+            scheduled ? Effect.succeed({ kind: "retrying" as const }) : Effect.fail(cause),
+          ),
+        ),
+        Effect.catch((cause) =>
+          Effect.as(logConfirmationFailure(cause), confirmationFailureOutcome(cause)),
+        ),
+      ),
+      casesHandled,
+    );
 
     switch (outcome.kind) {
       case "sent":
+      case "retrying":
       case "missing":
       case "suppressed":
         return null;

@@ -34,6 +34,8 @@ export class ResendProviderUnavailableError extends Data.TaggedError(
   readonly operation: "postEmailToResend";
   readonly reason: "NetworkError" | "RateLimited" | "Conflict" | "ServerError";
   readonly idempotencyKey: string;
+  /** How long Resend asked to be left alone, when it said so. */
+  readonly retryAfterMs?: number;
   readonly status?: number;
   readonly message: string;
   readonly cause: unknown;

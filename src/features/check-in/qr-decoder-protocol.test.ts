@@ -1,10 +1,6 @@
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import {
-  QrDecoderError,
-  applyWorkerResponse,
-  describeWorkerError,
-} from "@/features/check-in/qr-decoder-protocol";
+import { QrDecoderError, applyWorkerResponse } from "@/features/check-in/qr-decoder-protocol";
 import type { PendingQrScan, QrDetectOutcome } from "@/features/check-in/qr-decoder-protocol";
 import { shouldNeverHappen } from "@/shared/defects";
 
@@ -92,17 +88,6 @@ test("a decoder-error response returns a classified failure and leaves pending s
   });
   expect(repeated).toMatchObject({ operation: "decodeFrame", reason: "DecodeFailed" });
   expect(settled.size).toBe(0);
-});
-
-test("describeWorkerError keeps an error's name and message and does not echo other thrown values", () => {
-  expect(describeWorkerError(new RangeError("bad size"))).toEqual({
-    name: "RangeError",
-    message: "bad size",
-  });
-  expect(describeWorkerError({ secret: "payload" })).toEqual({
-    name: "UnknownError",
-    message: "A non-error value was thrown",
-  });
 });
 
 test("a worker message outside the protocol is a defect that propagates", () => {

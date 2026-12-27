@@ -275,7 +275,7 @@ export const PARTICIPANT_ANSWERS_TOTAL_MESSAGE = `Answers must be ${PARTICIPANT_
 
 /**
  * Convert raw phone text to a stored number, or `null` if it cannot be stored.
- * Map missing answers, blank text and unmatched labels to `null`; leave other values unchanged.
+ * Trim text, and map missing answers, blank text and unmatched labels to `null`; leave other values unchanged.
  * This does not enforce field rules or resolve select labels.
  */
 export function storedAnswerValue(raw: AnyParticipantAnswer): ParticipantAnswerValue {
@@ -287,7 +287,7 @@ export function storedAnswerValue(raw: AnyParticipantAnswer): ParticipantAnswerV
 
   if (isPhoneAnswerInput(raw)) return storedPhoneAnswer(raw);
 
-  return raw.trim() === "" ? null : raw;
+  return raw.trim() || null;
 }
 
 function answerTextLength(raw: AnyParticipantAnswer): number {

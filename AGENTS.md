@@ -5,7 +5,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 ## Product rules
 
 - Convex is the source of truth for roles and authorisation. Enforce every check server-side in Convex functions; the UI only reflects it.
-- The schema is not in production: change it freely and reset the dev DB, with no migrations or fallbacks. A field the live deployment's documents won't have must be optional with a defaulting read, or the documents updated before tagging.
+- The schema is not in production: change it freely and reset the dev DB, with no migrations or fallbacks.
 - User-facing copy is sentence case: capitalise only the first word and proper nouns, so glossary terms are common nouns ("Contact the organisation"). Copy is British ("organisation"); code is US (`organization`, `org`).
 
 ## Taste

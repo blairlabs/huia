@@ -210,7 +210,7 @@ test("reports a decoder failure when every decoder stops working", async () => {
 
 function stubWorkerCamera(reply: (request: QrDecodeRequest) => QrWorkerResponse | undefined) {
   vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "setImmediate", "clearImmediate", "performance"],
+    toFake: ["setTimeout", "clearTimeout", "setImmediate", "clearImmediate", "performance", "Date"],
   });
   const camera = stubCamera();
   const video = { ...camera.video, readyState: 2, videoWidth: 1280, videoHeight: 720 };
@@ -352,6 +352,28 @@ test.for([
     scanner.unmount();
   },
 );
+
+test("a worker can answer after the clock jumps past its timeout during the first wait", async () => {
+  const camera = stubWorkerCamera(({ id }) =>
+    id === 0 ? { type: "decode-result", id, value: null } : undefined,
+  );
+
+  const scanner = openScanner(camera.video, camera.onScan);
+
+  await advanceScanner(200);
+  expect(camera.closeFrame).toHaveBeenCalledTimes(2);
+
+  await act(async () => {
+    vi.setSystemTime(Date.now() + 3000);
+    await vi.advanceTimersToNextTimerAsync();
+  });
+
+  camera.deliver({ type: "decode-result", id: 1, value: "ticket after wake" });
+  await advanceScanner(1);
+  expect(camera.onScan).toHaveBeenCalledExactlyOnceWith("ticket after wake");
+  expect(camera.terminate).not.toHaveBeenCalled();
+  scanner.unmount();
+});
 
 test("stopping a scan with a frame in flight closes it and ignores the late answer", async () => {
   const camera = stubWorkerCamera(() => undefined);

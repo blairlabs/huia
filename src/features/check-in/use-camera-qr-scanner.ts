@@ -352,6 +352,7 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
       );
     });
 
+    /** Waits for the worker in two halves so suspension can expire only the timer already running. */
     function decodeOnWorker(post: (id: number) => void) {
       return Effect.suspend(() => {
         const id = nextScanId;
@@ -360,6 +361,22 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
         const response = Deferred.makeUnsafe<string | null, QrDecoderError>();
         pendingScans.set(id, {
           resolve: (outcome) => Deferred.doneUnsafe(response, Effect.fromResult(outcome)),
+        });
+
+        const timeoutMs = hasAnswered ? WORKER_ANSWER_TIMEOUT_MS : FIRST_WORKER_ANSWER_TIMEOUT_MS;
+
+        const workerSilent = Effect.suspend(() => {
+          const failure = new QrDecoderError({
+            operation: "decodeFrame",
+            decoder: "worker",
+            reason: "WorkerSilent",
+            message:
+              "The QR decoder worker stopped responding. Scanning falls back to the main thread.",
+          });
+
+          failDecoder(failure);
+
+          return Effect.fail(failure);
         });
 
         return Effect.try({
@@ -374,22 +391,12 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
             }),
         }).pipe(
           Effect.andThen(Deferred.await(response)),
-          Effect.timeoutOrElse({
-            duration: hasAnswered ? WORKER_ANSWER_TIMEOUT_MS : FIRST_WORKER_ANSWER_TIMEOUT_MS,
-            orElse: () => {
-              const failure = new QrDecoderError({
-                operation: "decodeFrame",
-                decoder: "worker",
-                reason: "WorkerSilent",
-                message:
-                  "The QR decoder worker stopped responding. Scanning falls back to the main thread.",
-              });
-
-              failDecoder(failure);
-
-              return Effect.fail(failure);
-            },
-          }),
+          Effect.raceFirst(
+            Effect.sleep(timeoutMs / 2).pipe(
+              Effect.repeat({ times: 1 }),
+              Effect.andThen(workerSilent),
+            ),
+          ),
           Effect.ensuring(Effect.sync(() => pendingScans.delete(id))),
         );
       });
@@ -426,6 +433,7 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
             return yield* outcome.failure;
           }
 
+          reportUnexpectedError(outcome.failure);
           useVideoFrame = false;
         }
 

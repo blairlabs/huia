@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -78,10 +78,6 @@ function failedOutput(message: string) {
 async function storedEntry(helper: McpTestHelper, entryId: Id<"waitlistEntries">) {
   return await helper.t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
 }
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe("Waitlist notification failures", () => {
   beforeAll(preloadMcpTestModules);

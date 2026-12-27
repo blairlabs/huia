@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
 
 const MCP_CONTEXT_BUDGET_CHARS = 23_300;
@@ -22,10 +22,6 @@ describe("MCP context budget", () => {
 
   beforeAll(async () => {
     listed = await listAdminTools();
-  });
-
-  afterAll(() => {
-    vi.unstubAllEnvs();
   });
 
   it("keeps what an admin agent reads before its first call under the budget", () => {

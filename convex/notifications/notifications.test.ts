@@ -56,6 +56,7 @@ import { sha256Hex } from "@/convex/lib/sha256";
 import {
   insertAdmin,
   insertDiscountCode,
+  insertCampaign,
   insertEvent,
   insertOrganization,
   nextSubmissionKey,
@@ -1500,24 +1501,11 @@ test("a failed Campaign delivery sends one Campaign failure notice", async () =>
 
     const now = Date.now();
 
-    const campaignId = await ctx.db.insert("emailCampaigns", {
-      eventId: event._id,
-      subject: "Venue details",
-      fields: [],
-      status: "sending",
+    const { _id: campaignId } = await insertCampaign(ctx, {
+      event,
       createdByUserId: user._id,
       recipientCount: 2,
       batchesStarted: 1,
-      updatedAt: now,
-    });
-
-    await ctx.db.insert("emailCampaignBodies", {
-      campaignId,
-      eventId: event._id,
-      body: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
-      },
     });
 
     return await Promise.all(

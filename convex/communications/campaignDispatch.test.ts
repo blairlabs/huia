@@ -11,6 +11,7 @@ import schema from "@/convex/schema";
 import { nextOutboxStatus } from "@/convex/dev/outbox";
 import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
 import {
+  insertCampaign,
   insertEvent,
   insertOrganization,
   insertAdmin,
@@ -64,20 +65,11 @@ async function setUpCampaign(recipientCount: number, options?: Parameters<typeof
       });
     }
 
-    const seededCampaignId = await ctx.db.insert("emailCampaigns", {
-      eventId: seededEvent._id,
-      subject: "Event update",
-      fields: [],
-      status: "scheduled",
+    const { _id: seededCampaignId } = await insertCampaign(ctx, {
+      event: seededEvent,
       createdByUserId: seededAdmin._id,
-      recipientCount: 0,
-      batchesStarted: 0,
-      updatedAt: Date.now(),
-    });
-
-    await ctx.db.insert("emailCampaignBodies", {
-      campaignId: seededCampaignId,
-      eventId: seededEvent._id,
+      subject: "Event update",
+      status: "scheduled",
       body: richTextDoc("Hello {{ name }}"),
     });
 
@@ -909,20 +901,13 @@ test("batchSendData includes live select options so campaign variables read rena
       },
     });
 
-    const campaignId = await ctx.db.insert("emailCampaigns", {
-      eventId: event._id,
+    const { _id: campaignId } = await insertCampaign(ctx, {
+      event,
+      createdByUserId: user._id,
       subject: "Size: {{ shirt }}",
       fields: [{ _id: fieldId, key: "shirt", label: "Shirt" }],
-      status: "sending",
-      createdByUserId: user._id,
       recipientCount: 1,
       batchesStarted: 1,
-      updatedAt: Date.now(),
-    });
-
-    await ctx.db.insert("emailCampaignBodies", {
-      eventId: event._id,
-      campaignId,
       body: richTextDoc("Your shirt is {{ shirt }}."),
     });
 

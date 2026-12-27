@@ -1,20 +1,11 @@
-/// <reference types="vite/client" />
-import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
-import { convexTest } from "@/convex/test/convexTest.testHelper";
-import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import crons from "@/convex/crons";
-import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import { insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
-import { MCP_TEST_ENV } from "@/convex/test/mcpOAuth.testHelper";
-
-const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
-
-const authModules = import.meta.glob("./betterAuth/**/*.ts");
+import { createMcpOAuthApp } from "@/convex/test/mcpOAuth.testHelper";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -24,23 +15,6 @@ const tokenListPage = z.object({
   page: z.array(z.object({ token: z.string().nullish() })),
   isDone: z.boolean(),
   continueCursor: z.string(),
-});
-
-function setUp(): TestConvexApp {
-  const t = convexTest(schema, modules);
-
-  registerRateLimiter(t);
-  registerBetterAuth(t, authModules);
-
-  return t;
-}
-
-beforeEach(() => {
-  for (const [name, value] of Object.entries(MCP_TEST_ENV)) vi.stubEnv(name, value);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 async function hashStoredToken(token: string): Promise<string> {
@@ -95,7 +69,7 @@ test("expired OAuth token cron sweeps expired rows in bounded batches while reta
   try {
     expect(crons.crons["delete expired OAuth tokens"]).toBeDefined();
 
-    const t = setUp();
+    const t = createMcpOAuthApp();
     const now = 1_800_000_000_000;
 
     await t.run(async (ctx) => {
@@ -318,7 +292,7 @@ test("expired OAuth token cron sweeps expired rows in bounded batches while reta
 });
 
 test("OAuth revoke treats expired refresh tokens as no-ops while preserving client validation, null/missing expiry, and unexpired revoked behavior", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const now = Date.now();
   const clientId = "client-revoke-contract";
 

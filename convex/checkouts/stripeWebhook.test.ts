@@ -12,7 +12,9 @@ import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import type { Id } from "@/convex/_generated/dataModel";
+import { eventRevenue } from "@/convex/checkouts/revenue";
 import { StripeClient, stripeClientTestLayer } from "@/convex/checkouts/stripe";
+import type { IStripeClient } from "@/convex/checkouts/stripe";
 import { processStripeWebhook } from "@/convex/checkouts/stripeWebhook";
 import {
   insertEvent,
@@ -306,9 +308,14 @@ function signedDisputeEvent(disputeId: string) {
   return { payload, signature };
 }
 
-test("a dispute with no PaymentIntent on it or its charge is still recorded", async () => {
-  const t = convexTest(schema, modules);
+type StripeDispute = Effect.Success<ReturnType<IStripeClient["retrieveDispute"]>>;
 
+/** Handles one dispute webhook delivery against a Stripe account where `retrieveDispute` answers. */
+async function deliverDispute(
+  t: TestConvexApp,
+  disputeId: string,
+  retrieveDispute: () => Promise<Omit<StripeDispute, "id">> | Omit<StripeDispute, "id">,
+) {
   const stripe = Layer.effect(
     StripeClient,
     Effect.map(StripeClient, (emptyAccount) =>
@@ -323,18 +330,12 @@ test("a dispute with no PaymentIntent on it or its charge is still recorded", as
                 "whsec_fixture",
               ),
           ),
-        retrieveDispute: (id) =>
-          Effect.succeed({
-            id,
-            status: "needs_response",
-            amountCents: 2_500,
-            paymentIntentId: undefined,
-          }),
+        retrieveDispute: (id) => Effect.promise(async () => ({ id, ...(await retrieveDispute()) })),
       }),
     ),
   ).pipe(Layer.provide(stripeClientTestLayer));
 
-  const { payload, signature } = signedDisputeEvent("dp_chargeless");
+  const { payload, signature } = signedDisputeEvent(disputeId);
 
   await t.action(
     async (ctx) =>
@@ -345,6 +346,16 @@ test("a dispute with no PaymentIntent on it or its charge is still recorded", as
         },
       ),
   );
+}
+
+test("a dispute with no PaymentIntent on it or its charge is still recorded", async () => {
+  const t = convexTest(schema, modules);
+
+  await deliverDispute(t, "dp_chargeless", () => ({
+    status: "needs_response",
+    amountCents: 2_500,
+    paymentIntentId: undefined,
+  }));
 
   const disputes = await t.run(async (ctx) => await ctx.db.query("paymentDisputes").take(10));
 
@@ -358,6 +369,46 @@ test("a dispute with no PaymentIntent on it or its charge is still recorded", as
     { stripeDisputeId: "dp_chargeless", stripePaymentIntentId: undefined, checkoutId: undefined },
   ]);
 });
+
+test.each([{ stored: "under_review" }, { stored: "lost" }] as const)(
+  "a final loss stays lost when an overlapping delivery read the appeal before it (stored as $stored)",
+  async ({ stored }) => {
+    vi.useRealTimers();
+    const { t, event, prepared } = await setupCheckout();
+
+    await t.mutation(internal.checkouts.lifecycle.complete, {
+      stripeSessionId: "cs_test_reconcile",
+    });
+    await t.run(async (ctx) => {
+      await ctx.db.patch("checkoutSessions", prepared.checkoutId, {
+        stripePaymentIntentId: "pi_appealed",
+      });
+    });
+
+    const facts = { amountCents: 1_000, paymentIntentId: "pi_appealed" };
+    await deliverDispute(t, "dp_appealed", () => ({ ...facts, status: stored }));
+
+    let reads = 0;
+
+    await deliverDispute(t, "dp_appealed", async () => {
+      reads += 1;
+
+      if (reads > 1) return { ...facts, status: "lost" };
+
+      await deliverDispute(t, "dp_appealed", () => ({ ...facts, status: "lost" }));
+
+      return { ...facts, status: "appeal_under_review" };
+    });
+
+    const saved = await t.run(async (ctx) => ({
+      dispute: await ctx.db.query("paymentDisputes").unique(),
+      revenue: await eventRevenue(ctx, event._id),
+    }));
+
+    expect(saved.dispute?.status).toBe("lost");
+    expect(saved.revenue.paidCents).toBe(1_500);
+  },
+);
 
 type FakeStripeReply = { status: number; body: unknown };
 

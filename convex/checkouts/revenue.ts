@@ -102,7 +102,7 @@ export async function applyLostDisputes(
   ctx: MutationCtx,
   checkout: Doc<"checkoutSessions">,
 ): Promise<void> {
-  // eslint-disable-next-line @convex-dev/no-collect-in-query -- One payment only ever has a few disputes, and the total needs all the lost ones.
+  // eslint-disable-next-line @convex-dev/no-collect-in-query -- A payment has a handful of disputes at most, one per challenge its bank opens, and the total needs every lost one.
   const lost = await ctx.db
     .query("paymentDisputes")
     .withIndex("by_checkout_and_status_and_updated_at", (q) =>

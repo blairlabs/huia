@@ -98,6 +98,7 @@ import { updateRegistrationArgs } from "@/shared/registrations";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import { firstZodIssueMessage, parseOrThrow, zInternalMutation } from "@/convex/lib/zodMutations";
+import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
@@ -1371,7 +1372,9 @@ const sendVerifiedTicketResend = Effect.fn("sendVerifiedTicketResend")(function*
   args: FunctionArgs<typeof internal.registrations.reserveVerifiedTicketResend>,
 ): Effect.fn.Return<VerificationCodeRejected | { kind: "sent" }, VerifiedTicketResendError> {
   const reserved = yield* Effect.promise(() =>
-    ctx.runMutation(internal.registrations.reserveVerifiedTicketResend, args),
+    retryWriteConflicts(() =>
+      ctx.runMutation(internal.registrations.reserveVerifiedTicketResend, args),
+    ),
   );
 
   if (reserved.kind === "code-rejected") return reserved;

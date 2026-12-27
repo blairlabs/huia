@@ -1460,6 +1460,16 @@ test("the cancel link of a replaced Checkout leaves the newer one open", async (
   });
 });
 
+async function reconcile(t: TestConvexApp, stripe: StripeDouble) {
+  return await t.action(
+    async (ctx) =>
+      await runConvexAction(
+        reconcileStripeSession(ctx, STRIPE_SESSION_ID).pipe(Effect.provide(stripe), Effect.orDie),
+        casesHandled,
+      ),
+  );
+}
+
 test.each(["cancelling", "the success page"])(
   "a delayed payment seen by %s keeps its seat past the old deadline when its webhook is late",
   async (seenBy) => {
@@ -1470,17 +1480,7 @@ test.each(["cancelling", "the success page"])(
     });
 
     if (seenBy === "cancelling") await cancelCheckout(t, stripe, returned);
-    else
-      await t.action(
-        async (ctx) =>
-          await runConvexAction(
-            reconcileStripeSession(ctx, STRIPE_SESSION_ID).pipe(
-              Effect.provide(stripe),
-              Effect.orDie,
-            ),
-            casesHandled,
-          ),
-      );
+    else await reconcile(t, stripe);
 
     vi.advanceTimersByTime(36 * 60 * 1_000);
     await t.finishInProgressScheduledFunctions();
@@ -1492,21 +1492,27 @@ test.each(["cancelling", "the success page"])(
   },
 );
 
-test("cancelling after a delayed payment has failed frees the seat without waiting for the webhook", async () => {
-  const { t, event, returned } = await openCheckout();
+test.each([
+  { seenBy: "cancelling", settle: cancelCheckout, outcome: { kind: "released" } },
+  { seenBy: "the success page", settle: reconcile, outcome: "failed" },
+])(
+  "a delayed payment that $seenBy finds failed frees the seat without waiting for the webhook",
+  async ({ settle, outcome }) => {
+    const { t, event, returned } = await openCheckout();
 
-  const outcome = await cancelCheckout(
-    t,
-    stripeDouble({
+    const stripe = stripeDouble({
       retrieveCheckoutSession: () => Effect.succeed(settlingSession()),
       paymentIntentStatus: () => Effect.succeed("requires_payment_method"),
-    }),
-    returned,
-  );
+    });
 
-  expect(outcome).toEqual({ kind: "released" });
-  expect(await seatOutcome(t, event._id)).toEqual(RELEASED);
-});
+    await t.mutation(internal.checkouts.lifecycle.markProcessing, {
+      stripeSessionId: STRIPE_SESSION_ID,
+    });
+
+    expect(await settle(t, stripe, returned)).toEqual(outcome);
+    expect(await seatOutcome(t, event._id)).toEqual(RELEASED);
+  },
+);
 
 test("repeated cancels of one Checkout are throttled before they reach Stripe", async () => {
   const { t, returned } = await openCheckout();

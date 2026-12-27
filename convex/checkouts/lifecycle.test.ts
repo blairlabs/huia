@@ -355,6 +355,35 @@ test("retrying a completed submission returns the original ticket", async () => 
   expect(retry).toEqual({ kind: "registered", accessToken: accessTokenOf(completed) });
 });
 
+test("retrying a completed submission whose registration was deleted opens no second payment", async () => {
+  const { t, event, prepared, submissionKey } = await preparePaidCheckout("ana@example.com", {
+    allowMultipleRegistrationsPerEmail: false,
+  });
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_deleted_registration",
+  });
+  await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_deleted_registration",
+  });
+  await t.run(async (ctx) => {
+    for (const ticket of await ctx.db.query("tickets").take(10)) {
+      await ctx.db.delete("tickets", ticket._id);
+      await ctx.db.delete("registrations", ticket.registrationId);
+    }
+  });
+
+  await expect(prepareForEvent(t, event.slug, "ana@example.com", submissionKey)).rejects.toThrow(
+    "Checkout refused: TicketUnavailable",
+  );
+  expect(await checkoutsForEmail(t, "ana@example.com")).toHaveLength(1);
+
+  await expect(prepareForEvent(t, event.slug, "ana@example.com")).resolves.toMatchObject({
+    kind: "paid",
+  });
+});
+
 test("retrying the same submission reuses its Checkout inside the attach lease", async () => {
   const { t, event, prepared, submissionKey } = await preparePaidCheckout("ana@example.com", {
     allowMultipleRegistrationsPerEmail: false,

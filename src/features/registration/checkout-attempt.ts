@@ -104,7 +104,11 @@ function handlePageHide(): void {
 function handlePageShow(pageTransition: PageTransitionEvent): void {
   if (!pageTransition.persisted) return;
 
-  send({ type: "page-restored" });
+  for (const event of attempts.keys()) {
+    send({ type: "stored-attempt-read", event, stored: readTabStorage(storageKey(event)) });
+  }
+
+  notifyCheckoutAttempt();
 }
 
 let pageLifecycleBound = false;

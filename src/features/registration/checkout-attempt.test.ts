@@ -68,6 +68,23 @@ describe("checkout attempt storage", () => {
     expect(currentCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
   });
 
+  it("forgets the key on a back-forward restore when a later page in the tab cleared it", async () => {
+    const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
+    const form = await loadCheckoutAttempt();
+    const changed = vi.fn<() => void>();
+
+    form.currentCheckoutAttempt("event-a");
+    form.subscribeCheckoutAttempt(changed);
+    dispatchPageTransition("pagehide");
+
+    (await loadCheckoutAttempt()).clearCheckoutAttempt("event-a");
+    expect(items.size).toBe(0);
+
+    dispatchPageTransition("pageshow", true);
+    expect(form.currentCheckoutAttempt("event-a")).toBeNull();
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
   it("does not write back an attempt that was cleared", async () => {
     const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
     const { clearCheckoutAttempt, currentCheckoutAttempt } = await loadCheckoutAttempt();

@@ -106,18 +106,18 @@ async function submissionFingerprint(
   return codeDoc ? checkoutFingerprint({ ...details, discountCodeId: codeDoc._id }) : null;
 }
 
-/** Ticket a submission key already bought, whatever details it now sends: one key never pays twice. */
-async function completedAttemptAccessToken(
+/** What a submission key already bought, whatever details it now sends, with no `accessToken` once its Ticket is deleted: one key never pays twice. */
+async function completedAttempt(
   ctx: MutationCtx,
   forSubmission: Doc<"checkoutSessions">[],
-): Promise<string | null> {
+): Promise<{ accessToken: string | undefined } | null> {
   const registrationId = forSubmission.flatMap(({ detail }) =>
     detail.kind === "completed" ? [detail.registrationId] : [],
   )[0];
 
   if (!registrationId) return null;
 
-  return (await ticketForRegistration(ctx, registrationId))?.accessToken ?? null;
+  return { accessToken: (await ticketForRegistration(ctx, registrationId))?.accessToken };
 }
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
@@ -182,6 +182,7 @@ export type CheckoutRefusalReason =
   | "PaymentNotRequired"
   | "CheckoutInProgress"
   | "TooManyCheckouts"
+  | "TicketUnavailable"
   | "StripeNotConfigured";
 
 /** Failure returned when a Checkout submission is refused before anything is written. */
@@ -619,7 +620,7 @@ async function findCheckout(
  * sessions and calls again with their IDs in `closedSessionIds`, which moves the holds to the new
  * Checkout at once, unless Stripe's expiry webhook released them first.
  *
- * @returns `checkout-refused` with a reason when the Event is closed or free, another Checkout for the email is still opening or over the cap, or Stripe is not configured; nothing is written in that case.
+ * @returns `checkout-refused` with a reason when the Event is closed or free, another Checkout for the email is still opening or over the cap, the submission key's Ticket was deleted, or Stripe is not configured; nothing is written in that case.
  * @throws {ConvexError} When the submission key or Participant details are invalid, or when an exhausted Discount Code must roll back writes already made.
  */
 export const prepare = internalMutation({
@@ -679,9 +680,15 @@ export const prepare = internalMutation({
     const refundPolicyUrl = org?.refundPolicyUrl ?? null;
 
     if (submitted !== null) {
-      const completedAccessToken = await completedAttemptAccessToken(ctx, draft.attempts);
+      const completed = await completedAttempt(ctx, draft.attempts);
 
-      if (completedAccessToken) {
+      if (completed) {
+        const { accessToken } = completed;
+
+        if (!accessToken) {
+          return { kind: "checkout-refused" as const, reason: "TicketUnavailable" as const };
+        }
+
         if (unusedCodeId) {
           await consumeVerificationCode(ctx, unusedCodeId, {
             flow: "checkout",
@@ -690,7 +697,7 @@ export const prepare = internalMutation({
           });
         }
 
-        return { kind: "registered" as const, accessToken: completedAccessToken };
+        return { kind: "registered" as const, accessToken };
       }
     }
 

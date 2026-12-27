@@ -133,6 +133,8 @@ function checkoutRefusalMessage(reason: CheckoutRefusalReason): string {
       return "A checkout for this email is already in progress. Complete it or try again shortly.";
     case "TooManyCheckouts":
       return `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress. Complete one or try again shortly.`;
+    case "TicketUnavailable":
+      return "The ticket from your earlier registration is no longer available. Contact the organisation, or open the event in a new tab to register again.";
     case "StripeNotConfigured":
       return "Stripe is not configured. Contact the organisation.";
     default:
@@ -940,6 +942,13 @@ export const reconcileStripeSession: (
     case "event-missing":
       return "unavailable";
     case "closed":
+      yield* Effect.promise(() =>
+        ctx.runMutation(internal.checkouts.lifecycle.release, {
+          stripeSessionId,
+          reason: "reconciled",
+        }),
+      );
+
       return "failed";
     case "open":
     case "settling":

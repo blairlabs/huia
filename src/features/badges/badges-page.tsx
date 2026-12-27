@@ -5,7 +5,6 @@ import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import type { FunctionReturnType } from "convex/server";
 import { toast, toastError } from "@/lib/toast";
 import { runClientEffect } from "@/lib/run-client-effect";
 import { FileCheckIcon, PrinterIcon } from "lucide-react";
@@ -50,8 +49,6 @@ const BadgePreview = lazy(() =>
   })),
 );
 
-type Template = FunctionReturnType<typeof api.badges.getTemplate>;
-
 /**
  * Page for editing and printing the selected Event's Badge Template.
  */
@@ -82,7 +79,6 @@ export function BadgesPage() {
     <BadgesEditor
       eventId={eventId}
       org={org}
-      template={template}
       registrations={registrations.page}
       participantCount={countRegistrations(event)}
       fields={fields}
@@ -93,19 +89,18 @@ export function BadgesPage() {
 function BadgesEditor({
   eventId,
   org,
-  template,
   registrations,
   participantCount,
   fields,
 }: {
   eventId: Id<"events">;
   org: OrgDoc;
-  template: Template;
   registrations: Registration[];
   participantCount: number;
   fields: ParticipantField[];
 }) {
   const saveTemplate = useMutation(api.badges.saveTemplate);
+  const { data: template = null } = useQuery(convexQuery(api.badges.getTemplate, { eventId }));
   const savedConfig = useMemo(() => savedBadgeConfig(template), [template]);
 
   const [opened, setOpened] = useState(savedConfig);

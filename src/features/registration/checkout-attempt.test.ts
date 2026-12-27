@@ -68,6 +68,31 @@ describe("checkout attempt storage", () => {
     expect(currentCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
   });
 
+  it.each(["full", "blocked"])(
+    "keeps the key in memory on a back-forward restore when session storage is %s",
+    async (problem) => {
+      stubSessionStorage();
+
+      const refuse = () => {
+        throw new Error(`Session storage is ${problem}`);
+      };
+
+      vi.spyOn(window.sessionStorage, "setItem").mockImplementation(refuse);
+
+      if (problem === "blocked") {
+        vi.spyOn(window.sessionStorage, "getItem").mockImplementation(refuse);
+      }
+
+      const { currentCheckoutAttempt, saveCheckoutAttempt } = await loadCheckoutAttempt();
+
+      saveCheckoutAttempt("event-a", ATTEMPT_KEY);
+      dispatchPageTransition("pagehide");
+      dispatchPageTransition("pageshow", true);
+
+      expect(currentCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
+    },
+  );
+
   it("forgets the key on a back-forward restore when a later page in the tab cleared it", async () => {
     const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
     const form = await loadCheckoutAttempt();

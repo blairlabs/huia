@@ -97,14 +97,20 @@ function readTabStorage(key: string): string | null {
   }
 }
 
+/** Events whose attempt session storage held when the page hid, so a copy missing later was cleared by another page. */
+let storedOnHide: string[] = [];
+
 function handlePageHide(): void {
   send({ type: "page-hidden" });
+  storedOnHide = [...attempts.keys()].filter(
+    (event) => readTabStorage(storageKey(event)) === checkoutAttemptKey(attempts, event),
+  );
 }
 
 function handlePageShow(pageTransition: PageTransitionEvent): void {
   if (!pageTransition.persisted) return;
 
-  for (const event of attempts.keys()) {
+  for (const event of storedOnHide) {
     send({ type: "stored-attempt-read", event, stored: readTabStorage(storageKey(event)) });
   }
 

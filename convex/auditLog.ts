@@ -14,6 +14,7 @@ import {
 } from "@/convex/lib/auditLog";
 import { memberMutation, memberQuery } from "@/convex/lib/functions";
 import { logSweep } from "@/convex/lib/log";
+import { cutText } from "@/shared/cut-text";
 import { emptyPage, searchableTerm } from "@/convex/lib/tablePages";
 import { auditFilterKind, auditFilterOption } from "@/shared/audit-log";
 import type { QueryCtx } from "@/convex/_generated/server";
@@ -77,7 +78,7 @@ function auditLogByTime(
 
 function auditLogPage(ctx: QueryCtx, orgId: Id<"organizations">, criteria: AuditCriteria) {
   const { actor, action, event, term, from, until, order } = criteria;
-  const search = term ? searchableTerm(term.slice(0, 256)) : null;
+  const search = term ? searchableTerm(cutText(term, 256)) : null;
 
   if (search && from === undefined && until === undefined) {
     return ctx.db.query("auditLog").withSearchIndex("search_text", (q) => {
@@ -176,7 +177,7 @@ export const listPage = memberQuery({
 
     const result = await auditLogPage(ctx, ctx.org._id, criteria).paginate(paginationOpts);
 
-    const search = searchableTerm(criteria.term?.slice(0, 256) ?? "");
+    const search = searchableTerm(cutText(criteria.term ?? "", 256));
 
     if (!search) return result;
 
@@ -257,7 +258,7 @@ export const filterOptions = memberQuery({
   returns: v.array(auditFilterOption),
   handler: async (ctx, { kind, term }) => {
     const orgId = ctx.org._id;
-    const search = searchableTerm(term.slice(0, 128));
+    const search = searchableTerm(cutText(term, 128));
 
     const rows = search
       ? await ctx.db

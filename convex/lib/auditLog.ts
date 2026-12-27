@@ -13,6 +13,7 @@ import { findCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessi
 import { answerHasValue, isSelectAnswer } from "@/shared/participant-answers";
 import { membershipRoleValidator } from "@/shared/permissions";
 import { isPhoneAnswer } from "@/shared/phone";
+import { cutText } from "@/shared/cut-text";
 import { shouldNeverHappen } from "@/shared/defects";
 
 type AuditTarget = Infer<typeof auditTargetValidator>;
@@ -148,6 +149,12 @@ const privateFields = new Set([
 const simpleAuditValue = z.union([z.string(), z.number(), z.boolean()]);
 const stateAuditValue = z.object({ kind: z.string() });
 
+const AUDIT_TEXT_MAX_CHARS = 300;
+
+function auditText(text: string): string {
+  return cutText(text, AUDIT_TEXT_MAX_CHARS);
+}
+
 const checkInSessionsAuditValue = z.array(
   z.object({ id: z.string(), name: z.string(), deletingAt: z.number().optional() }),
 );
@@ -175,7 +182,7 @@ function summarizeSessionSlice(
     .map((session) => session.name)
     .join(", ");
 
-  return (startIndex > 0 ? `… ${joined}` : joined).slice(0, 300);
+  return auditText(startIndex > 0 ? `… ${joined}` : joined);
 }
 
 function diffCheckInSessionsAudit(
@@ -206,7 +213,7 @@ function diffCheckInSessionsAudit(
   const fullBefore = before.map((session) => session.name).join(", ");
   const fullAfter = after.map((session) => session.name).join(", ");
 
-  if (fullBefore.length <= 300 && fullAfter.length <= 300) {
+  if (fullBefore.length <= AUDIT_TEXT_MAX_CHARS && fullAfter.length <= AUDIT_TEXT_MAX_CHARS) {
     return { before: fullBefore, after: fullAfter };
   }
 
@@ -218,7 +225,7 @@ function diffCheckInSessionsAudit(
   if (added.length > 0 && before.length < after.length) {
     return {
       before: `${before.length} sessions`,
-      after: `Added ${added.map((session) => session.name).join(", ")}`.slice(0, 300),
+      after: auditText(`Added ${added.map((session) => session.name).join(", ")}`),
     };
   }
 
@@ -226,7 +233,7 @@ function diffCheckInSessionsAudit(
 
   if (removed.length > 0 && after.length < before.length) {
     return {
-      before: `Removed ${removed.map((session) => session.name).join(", ")}`.slice(0, 300),
+      before: auditText(`Removed ${removed.map((session) => session.name).join(", ")}`),
       after: `${after.length} sessions`,
     };
   }
@@ -240,14 +247,8 @@ function diffCheckInSessionsAudit(
 
   if (renamed.length > 0) {
     return {
-      before: renamed
-        .map((entry) => entry.before)
-        .join(", ")
-        .slice(0, 300),
-      after: renamed
-        .map((entry) => entry.after)
-        .join(", ")
-        .slice(0, 300),
+      before: auditText(renamed.map((entry) => entry.before).join(", ")),
+      after: auditText(renamed.map((entry) => entry.after).join(", ")),
     };
   }
 
@@ -273,9 +274,9 @@ function formatActiveSessionAudit(
   const sessionId = parsedId.data;
   const parsed = checkInSessionsAuditValue.safeParse(sessionsValue);
 
-  if (!parsed.success) return sessionId.slice(0, 300);
+  if (!parsed.success) return auditText(sessionId);
 
-  return (findCheckInSession(parsed.data, sessionId)?.name ?? sessionId).slice(0, 300);
+  return auditText(findCheckInSession(parsed.data, sessionId)?.name ?? sessionId);
 }
 
 type ParticipantAnswers = Doc<"registrations">["fieldValues"];
@@ -350,7 +351,7 @@ function auditValue(
 
   const simple = simpleAuditValue.safeParse(value);
 
-  if (simple.success) return String(simple.data).slice(0, 300);
+  if (simple.success) return auditText(String(simple.data));
 
   if (field === "restriction") {
     return stateAuditValue.safeParse(value).data?.kind ?? "Set";

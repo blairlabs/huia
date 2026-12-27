@@ -17,7 +17,11 @@ import {
   Text,
 } from "react-email";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
+import { cutText } from "@/shared/cut-text";
 import { emailTailwindConfigFor } from "@/convex/communications/emails/emailTheme";
+
+/** React Email cuts longer previews itself, through the middle of an emoji. */
+const PREVIEW_MAX_CHARS = 200;
 
 function BrandHeader({ brand }: { brand: EmailBrand }) {
   if (brand.logoUrl) {
@@ -79,7 +83,7 @@ export function EmailLayout({
     <Html lang="en">
       <Tailwind config={emailTailwindConfigFor(brand.accentColor)}>
         <Head />
-        <Preview>{preview}</Preview>
+        <Preview>{cutText(preview, PREVIEW_MAX_CHARS)}</Preview>
         <Body className="m-0 bg-muted px-4 py-6 font-sans text-foreground">
           <Container className="max-w-email overflow-hidden border border-solid border-border bg-background">
             <Section>

@@ -108,6 +108,7 @@ function events(ids: CheckoutIds): Record<CheckoutEventType, CheckoutEvent> {
     },
     "checkout-expired": { type: "checkout-expired", now: NOW },
     "checkout-superseded": { type: "checkout-superseded", now: NOW },
+    "replacement-started": { type: "replacement-started", now: NOW, until: NOW + 90_000 },
     "checkout-refunded": { type: "checkout-refunded", now: NOW, stripeSessionId: "cs_test" },
     "ticket-handoff-closed": { type: "ticket-handoff-closed", now: NOW },
     "refund-succeeded": { type: "refund-succeeded", now: NOW },
@@ -276,6 +277,7 @@ const EXPECTED_OUTCOMES: Record<
     "stripe-session-attached": "applied",
     "async-payment-started": "applied",
     "checkout-completed": "applied",
+    "replacement-started": "rejected",
     "checkout-superseded": "applied",
     "checkout-expired": "applied",
     "checkout-refunded": "applied",
@@ -287,6 +289,7 @@ const EXPECTED_OUTCOMES: Record<
     "stripe-session-attached": "applied",
     "async-payment-started": "ignored",
     "checkout-completed": "rejected",
+    "replacement-started": "ignored",
     "checkout-superseded": "ignored",
     "checkout-expired": "ignored",
     "checkout-refunded": "rejected",
@@ -298,6 +301,7 @@ const EXPECTED_OUTCOMES: Record<
     "stripe-session-attached": "applied",
     "async-payment-started": "ignored",
     "checkout-completed": "applied",
+    "replacement-started": "ignored",
     "checkout-superseded": "ignored",
     "checkout-expired": "ignored",
     "checkout-refunded": "applied",
@@ -309,6 +313,7 @@ const EXPECTED_OUTCOMES: Record<
     "stripe-session-attached": "applied",
     "async-payment-started": "ignored",
     "checkout-completed": "rejected",
+    "replacement-started": "ignored",
     "checkout-superseded": "ignored",
     "checkout-expired": "ignored",
     "checkout-refunded": "rejected",
@@ -805,4 +810,43 @@ test("applying a transition to an invalid Checkout fails loudly", async () => {
     "Invalid checkout: the checkout detail does not match its status",
   );
   expect(() => assertCheckoutInvariants(completedDoc(ids))).not.toThrow();
+});
+
+test("a Checkout being replaced keeps its holds when its session expires, until the replacement is due", async () => {
+  const ids = await checkoutIds();
+
+  const attached = checkoutDoc(ids, {
+    stripeSessionId: "cs_replaced",
+    detail: { kind: "pending", seatHeld: true, discountReserved: false },
+  });
+
+  const started = allowedTransition(
+    transitionCheckout(deriveCheckoutState(attached, NOW), events(ids)["replacement-started"]),
+  );
+
+  expect(started.effects).toEqual([
+    { type: "scheduleHoldRelease", checkoutId: ids.checkoutId, at: NOW + 90_000 },
+  ]);
+
+  const replacing = { ...attached, ...started.fields, expiresAt: NOW + 600_000 };
+
+  const closed = allowedTransition(
+    transitionCheckout(deriveCheckoutState(replacing, NOW), events(ids)["checkout-expired"]),
+  );
+
+  expect(closed.fields).toEqual({ expiresAt: NOW + 90_000, updatedAt: NOW });
+  expect(closed.effects).toEqual([
+    { type: "scheduleHoldRelease", checkoutId: ids.checkoutId, at: NOW + 90_000 },
+  ]);
+
+  const later = NOW + 90_000;
+
+  const lapsed = allowedTransition(
+    transitionCheckout(deriveCheckoutState({ ...replacing, ...closed.fields }, later), {
+      type: "checkout-expired",
+      now: later,
+    }),
+  );
+
+  expect(lapsed.effects).toEqual([{ type: "releaseSeat", eventId: ids.eventId }]);
 });

@@ -7,11 +7,15 @@ import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 /** Persisted lifecycle status discriminant of a Checkout document. */
 export type CheckoutStateKind = Doc<"checkoutSessions">["status"];
 
-/** Attachment state of a Stripe Checkout session on a pending Checkout. */
+/**
+ * Attachment state of a Stripe Checkout session on a pending Checkout. While `replacing`, the session
+ * is being closed for a newer attempt by the same email, and its expiry does not release the holds.
+ */
 export type StripeSession =
   | { kind: "unattached" }
   | { kind: "attaching"; until: number }
-  | { kind: "attached"; id: string };
+  | { kind: "attached"; id: string }
+  | { kind: "replacing"; id: string; until: number };
 
 type CheckoutStateBase = {
   checkoutId: Id<"checkoutSessions">;
@@ -73,6 +77,7 @@ export type CheckoutEvent =
   | { type: "checkout-completed"; now: number; registrationId: Id<"registrations"> }
   | { type: "checkout-expired"; now: number }
   | { type: "checkout-superseded"; now: number }
+  | { type: "replacement-started"; now: number; until: number }
   | { type: "checkout-refunded"; now: number; stripeSessionId: string }
   | { type: "ticket-handoff-closed"; now: number }
   | { type: "refund-succeeded"; now: number }
@@ -110,9 +115,13 @@ export type CheckoutTransition = TransitionResult<
 function stripeSessionState(
   checkout: Doc<"checkoutSessions">,
   now: number,
-  attachingUntil: number | undefined,
+  { attachingUntil, replacingUntil }: { attachingUntil?: number; replacingUntil?: number },
 ): StripeSession {
-  if (checkout.stripeSessionId) return { kind: "attached", id: checkout.stripeSessionId };
+  if (checkout.stripeSessionId) {
+    return replacingUntil !== undefined && replacingUntil > now
+      ? { kind: "replacing", id: checkout.stripeSessionId, until: replacingUntil }
+      : { kind: "attached", id: checkout.stripeSessionId };
+  }
 
   if (attachingUntil !== undefined && attachingUntil > now) {
     return { kind: "attaching", until: attachingUntil };
@@ -147,7 +156,7 @@ export function deriveCheckoutState(checkout: Doc<"checkoutSessions">, now: numb
         seatHeld: checkout.detail.seatHeld,
         discountCodeId: checkout.discount?.codeId ?? null,
         discountReserved: checkout.detail.discountReserved,
-        stripeSession: stripeSessionState(checkout, now, checkout.detail.attachingUntil),
+        stripeSession: stripeSessionState(checkout, now, checkout.detail),
         expiresAt: checkout.expiresAt,
         lapsed: checkout.expiresAt <= now,
       };
@@ -345,6 +354,45 @@ function expireCheckout(
   );
 }
 
+function holdUntil(state: PendingCheckoutState, expiresAt: number): CheckoutEffect[] {
+  return state.seatHeld
+    ? [{ type: "scheduleHoldRelease", checkoutId: state.checkoutId, at: expiresAt }]
+    : [];
+}
+
+function startReplacement(
+  state: PendingCheckoutState,
+  event: Extract<CheckoutEvent, { type: "replacement-started" }>,
+): CheckoutTransition {
+  const { stripeSession } = state;
+
+  if (stripeSession.kind === "unattached" || stripeSession.kind === "attaching") {
+    return refused(state, event);
+  }
+
+  const expiresAt = Math.max(state.expiresAt, event.until);
+
+  return applied(
+    {
+      ...state,
+      stripeSession: { kind: "replacing", id: stripeSession.id, until: event.until },
+      expiresAt,
+      lapsed: expiresAt <= event.now,
+    },
+    {
+      detail: {
+        kind: "pending",
+        seatHeld: state.seatHeld,
+        discountReserved: state.discountReserved,
+        replacingUntil: event.until,
+      },
+      expiresAt,
+      updatedAt: event.now,
+    },
+    expiresAt === state.expiresAt ? [] : holdUntil(state, expiresAt),
+  );
+}
+
 function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): CheckoutTransition {
   switch (event.type) {
     case "stripe-session-attached":
@@ -355,21 +403,31 @@ function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): C
       return applied(
         { ...state, expiresAt, lapsed: expiresAt <= event.now },
         { expiresAt, updatedAt: event.now },
-        state.seatHeld
-          ? [{ type: "scheduleHoldRelease", checkoutId: state.checkoutId, at: expiresAt }]
-          : [],
+        holdUntil(state, expiresAt),
       );
     }
 
     case "checkout-completed":
       return completeCheckout(state, event);
-    case "checkout-expired":
-      return expireCheckout(state, event.now, []);
+    case "replacement-started":
+      return startReplacement(state, event);
+    case "checkout-expired": {
+      if (state.stripeSession.kind !== "replacing") return expireCheckout(state, event.now, []);
+
+      const expiresAt = state.stripeSession.until;
+
+      return applied(
+        { ...state, expiresAt, lapsed: false },
+        { expiresAt, updatedAt: event.now },
+        holdUntil(state, expiresAt),
+      );
+    }
+
     case "checkout-superseded":
       return expireCheckout(
         state,
         event.now,
-        state.stripeSession.kind === "attached"
+        state.stripeSession.kind === "attached" || state.stripeSession.kind === "replacing"
           ? [{ type: "expireStripeSession", stripeSessionId: state.stripeSession.id }]
           : [],
       );
@@ -410,6 +468,7 @@ function transitionCompleted(
     case "async-payment-started":
     case "checkout-expired":
     case "checkout-superseded":
+    case "replacement-started":
     case "refund-succeeded":
     case "refund-failed":
       return ignored(state);
@@ -432,6 +491,7 @@ function transitionExpired(state: ExpiredCheckoutState, event: CheckoutEvent): C
     case "async-payment-started":
     case "checkout-expired":
     case "checkout-superseded":
+    case "replacement-started":
     case "refund-succeeded":
     case "refund-failed":
       return ignored(state);
@@ -474,6 +534,7 @@ function transitionRefunded(
     case "async-payment-started":
     case "checkout-expired":
     case "checkout-superseded":
+    case "replacement-started":
       return ignored(state);
     case "checkout-completed":
     case "checkout-refunded":

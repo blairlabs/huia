@@ -129,6 +129,8 @@ async function completedAttemptAccessToken(
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 
+const REPLACEMENT_LEASE_MS = 5 * 60 * 1000;
+
 const ASYNC_PAYMENT_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
 
 const STRIPE_SESSION_TTL_MS = 32 * 60 * 1000;
@@ -146,6 +148,8 @@ function isReusableCheckout(
   const state = deriveCheckoutState(checkout, now);
 
   if (state.kind !== "pending" || checkout.eventId !== eventId) return false;
+
+  if (state.stripeSession.kind === "replacing") return false;
 
   if (state.lapsed || checkout.amountCents !== amountCents) return false;
 
@@ -291,12 +295,24 @@ async function loadLiveAttemptsForEmail(
   });
 }
 
-function hasAttachedCheckout(competing: Doc<"checkoutSessions">[], now: number): boolean {
+function isAttachingCheckout(competing: Doc<"checkoutSessions">[], now: number): boolean {
   return competing.some((checkout) => {
     const state = deriveCheckoutState(checkout, now);
 
-    return state.kind === "pending" && state.stripeSession.kind !== "unattached";
+    return state.kind === "pending" && state.stripeSession.kind === "attaching";
   });
+}
+
+/** Competing Checkouts whose Stripe session has not been confirmed closed, so it could still take a payment. */
+function openCompetingSessions(
+  competing: Doc<"checkoutSessions">[],
+  closedSessionIds: readonly string[],
+) {
+  return competing.flatMap(({ _id, stripeSessionId }) =>
+    stripeSessionId && !closedSessionIds.includes(stripeSessionId)
+      ? [{ checkoutId: _id, stripeSessionId }]
+      : [],
+  );
 }
 
 async function loadAllowedAttempts(
@@ -319,7 +335,7 @@ async function loadAllowedAttempts(
 
   const competing = draft.event.allowMultipleRegistrationsPerEmail ? [] : pendingForEmail;
 
-  if (hasAttachedCheckout(competing, now)) return checkoutRefused("CheckoutInProgress");
+  if (isAttachingCheckout(competing, now)) return checkoutRefused("CheckoutInProgress");
 
   if (
     draft.event.allowMultipleRegistrationsPerEmail &&
@@ -438,8 +454,13 @@ async function chooseCheckoutAttempt(
   price: CheckoutPrice,
   fingerprint: string,
   attempts: CheckoutAttempts,
+  closedSessionIds: readonly string[],
   now: number,
-): Promise<{ kind: "full" } | { kind: "chosen"; reusable?: Doc<"checkoutSessions"> }> {
+): Promise<
+  | { kind: "full" }
+  | { kind: "still-open"; open: ReturnType<typeof openCompetingSessions> }
+  | { kind: "chosen"; reusable?: Doc<"checkoutSessions"> }
+> {
   const reusable = findReusableCheckout(
     attempts.pendingForSubmission,
     draft.event._id,
@@ -451,6 +472,10 @@ async function chooseCheckoutAttempt(
   if (!reusable && !(await hasSeatForAttempt(ctx, draft.event, attempts))) {
     return { kind: "full" };
   }
+
+  const open = openCompetingSessions(attempts.competing, closedSessionIds);
+
+  if (open.length > 0) return { kind: "still-open", open };
 
   await expireSupersededAttempts(ctx, supersededAttempts(attempts), reusable?._id, now);
 
@@ -604,7 +629,11 @@ async function findCheckout(
  * limited. A replay of a used Verification code continues only for the same submission key and
  * details, skipping the Allowlist and never spending an attempt on the used code.
  *
- * @returns `checkout-refused` with a reason when the Event is closed or free, another Checkout for the email is in progress or over the cap, or Stripe is not configured; nothing is written in that case.
+ * When the email has open payments from other submissions, it uses the code, keeps their holds for
+ * `REPLACEMENT_LEASE_MS` and returns `checkouts-to-close`. The caller closes those Stripe sessions and
+ * calls again with their IDs in `closedSessionIds`, which moves the holds to the new Checkout at once.
+ *
+ * @returns `checkout-refused` with a reason when the Event is closed or free, another Checkout for the email is still opening or over the cap, or Stripe is not configured; nothing is written in that case.
  * @throws {ConvexError} When the submission key or Participant details are invalid, or when an exhausted Discount Code must roll back writes already made.
  */
 export const prepare = internalMutation({
@@ -618,6 +647,7 @@ export const prepare = internalMutation({
     verificationCode: v.string(),
     verificationRequest: v.string(),
     allowlistRevision: v.union(v.number(), v.null()),
+    closedSessionIds: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     const submissionKey = args.submissionKey.trim();
@@ -741,7 +771,15 @@ export const prepare = internalMutation({
       discountCodeId: price.discount?.codeId,
     });
 
-    const chosen = await chooseCheckoutAttempt(ctx, draft, price, fingerprint, attempts, now);
+    const chosen = await chooseCheckoutAttempt(
+      ctx,
+      draft,
+      price,
+      fingerprint,
+      attempts,
+      args.closedSessionIds ?? [],
+      now,
+    );
 
     if (chosen.kind === "full") return chosen;
 
@@ -751,6 +789,21 @@ export const prepare = internalMutation({
         submissionKey,
         fingerprint,
       });
+    }
+
+    if (chosen.kind === "still-open") {
+      for (const { checkoutId } of chosen.open) {
+        await applyCheckoutEventById(ctx, checkoutId, {
+          type: "replacement-started",
+          now,
+          until: now + REPLACEMENT_LEASE_MS,
+        });
+      }
+
+      return {
+        kind: "checkouts-to-close" as const,
+        stripeSessionIds: chosen.open.map(({ stripeSessionId }) => stripeSessionId),
+      };
     }
 
     if (price.amountCents === 0) {

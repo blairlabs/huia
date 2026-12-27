@@ -17,6 +17,7 @@ import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { writeLog } from "@/convex/lib/log";
 import { getAppUrl } from "@/convex/lib/appUrl";
+import type { AppUrlConfigError } from "@/convex/lib/appUrl";
 import { publicAction, verifiedSubmissionAction } from "@/convex/lib/functions";
 import {
   StripeClient,
@@ -24,7 +25,12 @@ import {
   stripeFailureFields,
   stripeObjectId,
 } from "@/convex/checkouts/stripe";
-import type { IStripeClient, StripeRefund, StripeRequestError } from "@/convex/checkouts/stripe";
+import type {
+  IStripeClient,
+  StripeConfigError,
+  StripeRefund,
+  StripeRequestError,
+} from "@/convex/checkouts/stripe";
 import { participantAnswers } from "@/convex/tables/events";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { runWithAllowlist } from "@/convex/lib/allowlist";
@@ -147,6 +153,26 @@ function checkoutUnavailable(
   });
 }
 
+/** The Participant's Ticket for a complete Stripe session, or the success page while its payment settles or is refunded. */
+const completedSessionResult = Effect.fnUntraced(function* (
+  ctx: ActionCtx,
+  session: Stripe.Checkout.Session,
+  eventSlug: string,
+) {
+  const completed = yield* Effect.promise(() => completePaidSession(ctx, session));
+
+  if (completed?.kind === "registered") {
+    return { kind: "registered" as const, accessToken: completed.accessToken };
+  }
+
+  const appUrl = yield* Effect.fromResult(getAppUrl());
+
+  return {
+    kind: "redirect" as const,
+    url: `${appUrl}/events/${eventSlug}/success?cs=${session.id}`,
+  };
+});
+
 const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
   ctx: ActionCtx,
   prep: PaidCheckout,
@@ -162,13 +188,7 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
       return { kind: "redirect" as const, url: existing.url };
 
     if (existing.status === "complete") {
-      const completed = yield* Effect.promise(() => completePaidSession(ctx, existing));
-
-      if (completed?.kind === "registered") {
-        return { kind: "registered" as const, accessToken: completed.accessToken };
-      }
-
-      return { kind: "redirect" as const, url: `${eventUrl}/success?cs=${existing.id}` };
+      return yield* completedSessionResult(ctx, existing, prep.eventSlug);
     }
 
     return yield* checkoutUnavailable(prep, "SessionClosed", existing.id);
@@ -226,10 +246,46 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
   return { kind: "redirect" as const, url };
 });
 
+function checkoutConfigError(error: StripeConfigError | AppUrlConfigError): ConvexError<string> {
+  return Match.valueTags(error, {
+    StripeConfigError: () => new ConvexError("Stripe is not configured. Contact the organisation."),
+    AppUrlConfigError: () =>
+      new ConvexError("APP_URL is not configured. Contact the organisation."),
+  });
+}
+
+const CLOSE_CHECKOUT_FAILED_MESSAGE =
+  "We could not confirm with Stripe that your earlier checkout is closed. Try again shortly.";
+
+/**
+ * Closes the email's earlier Stripe sessions, stopping at one that was already paid or is settling.
+ *
+ * @returns That payment's Ticket or success page, or `null` once Stripe reports every session expired.
+ */
+const closeEarlierCheckouts = Effect.fn("closeEarlierCheckouts")(function* (
+  ctx: ActionCtx,
+  eventSlug: string,
+  stripeSessionIds: readonly string[],
+) {
+  const stripe = yield* StripeClient;
+
+  for (const stripeSessionId of stripeSessionIds) {
+    const session = yield* expireOpenSession(stripe, stripeSessionId);
+
+    if (session.status === "complete") {
+      return yield* completedSessionResult(ctx, session, eventSlug);
+    }
+
+    if (session.status !== "expired") return new ConvexError(CLOSE_CHECKOUT_FAILED_MESSAGE);
+  }
+
+  return null;
+});
+
 /**
  * Prepares a Checkout after checking the Verification code and Allowlist, returning a Ticket
  * access token immediately for free Registrations, a Stripe Checkout URL for paid ones, or a
- * rejection result.
+ * rejection result. An open payment the same email started elsewhere is closed first and replaced.
  *
  * @throws {ConvexError} When Stripe or `APP_URL` is not configured, Stripe cannot start the checkout, or the Checkout's Stripe session can no longer be used.
  */
@@ -246,17 +302,45 @@ export const createCheckout = verifiedSubmissionAction({
   },
   emailArg: "attendeeEmail",
   handler: async (ctx, args): Promise<CreateCheckoutResult> => {
-    const prep = await runConvexAction(
-      runWithAllowlist(
-        ctx,
-        async (allowlistRevision) =>
-          await ctx.runMutation(internal.checkouts.lifecycle.prepare, {
-            ...args,
-            allowlistRevision,
-          }),
-      ),
-      casesHandled,
-    );
+    const prepare = async (closedSessionIds: string[]) =>
+      await runConvexAction(
+        runWithAllowlist(
+          ctx,
+          async (allowlistRevision) =>
+            await ctx.runMutation(internal.checkouts.lifecycle.prepare, {
+              ...args,
+              allowlistRevision,
+              closedSessionIds,
+            }),
+        ),
+        casesHandled,
+      );
+
+    let prep = await prepare([]);
+
+    if (prep.kind === "checkouts-to-close") {
+      const { stripeSessionIds } = prep;
+
+      const paid = await runConvexAction(
+        closeEarlierCheckouts(ctx, args.eventSlug, stripeSessionIds).pipe(
+          Effect.provide(stripeClientLayer),
+          Effect.catchTag("StripeRequestError", (error) =>
+            Effect.logError(
+              "Could not close an earlier Stripe Checkout, so its replacement was not opened. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
+              stripeFailureFields(error),
+            ).pipe(Effect.as(new ConvexError(CLOSE_CHECKOUT_FAILED_MESSAGE))),
+          ),
+        ),
+        checkoutConfigError,
+      );
+
+      if (paid) return paid;
+
+      prep = await prepare(stripeSessionIds);
+    }
+
+    if (prep.kind === "checkouts-to-close")
+      throw new ConvexError(checkoutRefusalMessage("CheckoutInProgress"));
 
     if (prep.kind === "checkout-refused")
       throw new ConvexError(checkoutRefusalMessage(prep.reason));
@@ -284,12 +368,7 @@ export const createCheckout = verifiedSubmissionAction({
         }),
         annotateLogFields({ checkoutId: prep.checkoutId }),
       ),
-      Match.valueTags({
-        StripeConfigError: () =>
-          new ConvexError("Stripe is not configured. Contact the organisation."),
-        AppUrlConfigError: () =>
-          new ConvexError("APP_URL is not configured. Contact the organisation."),
-      }),
+      checkoutConfigError,
     );
   },
 });

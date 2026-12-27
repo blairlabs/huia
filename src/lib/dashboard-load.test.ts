@@ -1,6 +1,6 @@
 import { convexQuery } from "@convex-dev/react-query";
 import { QueryClient } from "@tanstack/react-query";
-import { Result } from "effect";
+import { Redacted, Result } from "effect";
 import { expect, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import {
@@ -42,7 +42,13 @@ function setup(access: CurrentAccess = ADMIN) {
     },
   });
 
-  const context: RouterContext = { queryClient, pageConvexToken: {}, dashboardLoads: {} };
+  const context: RouterContext = {
+    queryClient,
+    pageConvexToken: {},
+    earlyQueries: [],
+    dashboardLoads: {},
+  };
+
   const controller = new AbortController();
   queryClient.setQueryData(convexQuery(api.memberships.current).queryKey, access);
 
@@ -81,6 +87,48 @@ test("does not read Dashboard data before an authorized session or on restricted
 
   expect(helper.reads).toEqual([]);
   end();
+});
+
+test("the server render lists what a page's loaders ask for at once, and runs none of it", async () => {
+  const { context, controller, reads } = setup();
+  context.pageConvexToken.pending = Promise.resolve(Redacted.make("token"));
+  let steps = 0;
+
+  const args = {
+    context,
+    location: { pathname: `/dashboard/events/${EVENT_ID}/participants` },
+    abortController: controller,
+  };
+
+  await loadDashboardRoute(args, async ({ query }) => {
+    await query(eventByIdQuery(EVENT_ID));
+  });
+
+  await loadDashboardRoute(args, async ({ query }) => {
+    await Promise.all([
+      query(convexQuery(api.analytics.forEvent, { eventId: EVENT_ID })),
+      query(participantsListQuery(EVENT_ID, FIRST_TABLE_PAGE)),
+    ]);
+
+    steps += 1;
+  });
+
+  expect(context.earlyQueries).toEqual([
+    { name: "events/queries:getById", args: { eventId: EVENT_ID } },
+    { name: "analytics:forEvent", args: { eventId: EVENT_ID } },
+    {
+      name: "registrations:listPage",
+      args: {
+        eventId: EVENT_ID,
+        sort: "registered",
+        order: "desc",
+        paginationOpts: FIRST_TABLE_PAGE,
+      },
+    },
+  ]);
+
+  expect(steps).toBe(0);
+  expect(reads).toEqual([]);
 });
 
 test("warms route queries and releases them when the Dashboard session ends", async () => {

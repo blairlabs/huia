@@ -4,6 +4,7 @@ import { api } from "@/convex/_generated/api";
 import { RouteErrorScreen } from "@/components/route-error";
 import { CommunicationsPage } from "@/features/communications/communications-page";
 import { eventByIdQuery } from "@/lib/convex-queries";
+import { orgPageQuery } from "@/features/organization/queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/shared/ids";
 
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/dashboard/events/$event/communications/")
         const eventId = asId<"events">(args.params.event);
 
         await Promise.all([
+          query(orgPageQuery),
           query(eventByIdQuery(eventId)),
           query(convexQuery(api.communications.campaigns.listForEvent, { eventId })),
         ]);

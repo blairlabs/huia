@@ -94,9 +94,12 @@ export function csvFilename(slug: string, suffix: string) {
   return `${safeSlug}-${suffix}.csv`;
 }
 
-/** Normalises a CSV column header for matching by lowercasing and stripping everything except ASCII letters and digits. */
+/** Normalises a CSV column header for matching by lowercasing and stripping everything except letters and digits, in any script. */
 export function normalizeCsvHeader(value: string) {
-  return value.toLowerCase().replaceAll(/[^a-z0-9]+/g, "");
+  return value
+    .normalize("NFC")
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{M}\p{N}]+/gu, "");
 }
 
 /**

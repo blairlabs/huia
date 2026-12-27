@@ -106,12 +106,18 @@ function answerValue(
   }
 }
 
-/** Match a file's columns to the Registration ID, name, email and Participant Fields by header. */
+/** Match a file's columns to the Registration ID, name, email and Participant Fields by header. An export puts its Participant Field columns last, so a field takes the last match: one labelled "Name" does not read the Participant's name. */
 export function autoMappings(headers: string[], fields: ImportField[]) {
   const normalized = headers.map(normalizeCsvHeader);
 
   function findHeader(candidates: string[]) {
     const index = normalized.findIndex((header) => candidates.includes(header));
+
+    return index === -1 ? "" : String(index);
+  }
+
+  function findLastHeader(candidate: string) {
+    const index = candidate === "" ? -1 : normalized.lastIndexOf(candidate);
 
     return index === -1 ? "" : String(index);
   }
@@ -123,10 +129,9 @@ export function autoMappings(headers: string[], fields: ImportField[]) {
   mappings.email = findHeader(["email", "emailaddress", "attendeeemail", "participantemail"]);
 
   for (const field of fields) {
-    mappings[targetForField(field)] = findHeader([
-      normalizeCsvHeader(field.label),
-      normalizeCsvHeader(field.key),
-    ]);
+    mappings[targetForField(field)] =
+      findLastHeader(normalizeCsvHeader(field.label)) ||
+      findLastHeader(normalizeCsvHeader(field.key));
   }
 
   return mappings;

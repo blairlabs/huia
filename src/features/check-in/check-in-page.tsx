@@ -212,11 +212,8 @@ function checkInToastMessage(result: {
 type CheckInResult = FunctionReturnType<typeof api.tickets.checkInByTicketId>;
 
 /** Runs a check-in mutation, says when it is still waiting, and toasts its outcome, or the reason it failed. */
-async function checkInAndToast(
-  call: () => Promise<CheckInResult>,
-  ticket: Parameters<typeof announceWaitingCheckIn>[1],
-) {
-  const outcome = await runClientEffect(announceWaitingCheckIn(clientRequest(call), ticket));
+async function checkInAndToast(call: () => Promise<CheckInResult>, attendeeName?: string) {
+  const outcome = await runClientEffect(announceWaitingCheckIn(clientRequest(call), attendeeName));
 
   Result.match(outcome, {
     onSuccess: (result) => {
@@ -249,19 +246,18 @@ export function CheckInPage() {
 
   const handleScan = useCallback(
     (value: string) =>
-      checkInAndToast(
-        () => checkInWithRollingQr({ eventId, payload: value, expectedSessionId: activeSessionId }),
-        { key: value },
+      checkInAndToast(() =>
+        checkInWithRollingQr({ eventId, payload: value, expectedSessionId: activeSessionId }),
       ),
     [activeSessionId, checkInWithRollingQr, eventId],
   );
 
   const handleManualCheckIn = useCallback(
     (ticketId: Id<"tickets">, attendeeName: string, expectedSessionId?: string) =>
-      checkInAndToast(() => checkInByTicketId({ eventId, ticketId, expectedSessionId }), {
-        key: ticketId,
+      checkInAndToast(
+        () => checkInByTicketId({ eventId, ticketId, expectedSessionId }),
         attendeeName,
-      }),
+      ),
     [checkInByTicketId, eventId],
   );
 

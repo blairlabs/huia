@@ -1,70 +1,53 @@
 import { Effect } from "effect";
 import { toastManager } from "@/components/ui/toast";
 
-/** A check-in to announce: `key` is the same for repeats of one ticket, and `attendeeName` is left out when only a scanned code is known. */
-type WaitingCheckIn = { readonly key: string; readonly attendeeName?: string };
-
 const WAITING_TOAST_ID = "waiting-check-ins";
-const waiting = new Set<WaitingCheckIn>();
+let waiting = 0;
 
 function askBeforeLeaving(event: BeforeUnloadEvent) {
   event.preventDefault();
 }
 
-function showWaiting() {
-  const tickets = [...new Map([...waiting].map((checkIn) => [checkIn.key, checkIn])).values()];
-  const names = tickets.flatMap(({ attendeeName }) => attendeeName ?? []);
-
-  if (tickets.length === 0) {
-    window.removeEventListener("beforeunload", askBeforeLeaving);
-    toastManager.close(WAITING_TOAST_ID);
-
-    return;
-  }
-
+function startWaiting(attendeeName: string | undefined) {
+  waiting += 1;
   window.addEventListener("beforeunload", askBeforeLeaving);
 
-  const including = tickets.length > 1 && names.length > 0 ? `Including ${names.join(", ")}. ` : "";
+  const checkIn = attendeeName ? `${attendeeName}'s check-in` : "This scan";
 
   toastManager.add({
     id: WAITING_TOAST_ID,
     type: "loading",
     title:
-      tickets.length > 1
-        ? `${tickets.length} tickets aren't checked in yet`
-        : `${names[0] ?? "Scanned ticket"} isn't checked in yet`,
-    description: `${including}Waiting for the connection. Keep this page open.`,
+      waiting > 1
+        ? "Some check-ins haven't gone through yet"
+        : `${checkIn} hasn't gone through yet`,
+    description: "Waiting for the connection. Keep Huia open.",
   });
+}
+
+function stopWaiting() {
+  waiting -= 1;
+
+  if (waiting > 0) return;
+
+  window.removeEventListener("beforeunload", askBeforeLeaving);
+  toastManager.close(WAITING_TOAST_ID);
 }
 
 /**
  * Runs a check-in, and if it is still unanswered after a second, says so until it is. All waiting
- * check-ins share one toast, because stacked toasts hide each other, and leaving the page meanwhile
- * asks first: a check-in made with no connection is lost with the page, and Convex's own warning
- * counts only requests it has sent.
+ * check-ins share one toast, because stacked toasts hide each other, and closing or reloading the
+ * page meanwhile asks first: a check-in made with no connection is lost with the page, and Convex's
+ * own warning counts only requests it has sent. Moving around the app loses nothing.
  *
  * @returns The check-in's own success or failure, unchanged.
  */
 export function announceWaitingCheckIn<A, E>(
   checkIn: Effect.Effect<A, E>,
-  details: WaitingCheckIn,
+  attendeeName?: string,
 ): Effect.Effect<A, E> {
-  const announcement = Effect.acquireRelease(
-    Effect.sync(() => {
-      waiting.add(details);
-      showWaiting();
-    }),
-    () =>
-      Effect.sync(() => {
-        waiting.delete(details);
-        showWaiting();
-      }),
-  );
-
-  return announcement.pipe(
-    Effect.delay("1 second"),
-    Effect.forkScoped,
-    Effect.andThen(checkIn),
-    Effect.scoped,
-  );
+  return Effect.acquireRelease(
+    Effect.sync(() => startWaiting(attendeeName)),
+    () => Effect.sync(stopWaiting),
+  ).pipe(Effect.delay("1 second"), Effect.forkScoped, Effect.andThen(checkIn), Effect.scoped);
 }

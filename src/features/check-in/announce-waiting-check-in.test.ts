@@ -20,11 +20,11 @@ afterEach(() => {
 });
 
 /** Starts a check-in the server answers only when told to. */
-const startCheckIn = Effect.fnUntraced(function* (key: string, attendeeName?: string) {
+const startCheckIn = Effect.fnUntraced(function* (attendeeName?: string) {
   const answer = yield* Deferred.make<string, string>();
 
   const fiber = yield* Effect.forkChild(
-    Effect.exit(announceWaitingCheckIn(Deferred.await(answer), { key, attendeeName })),
+    Effect.exit(announceWaitingCheckIn(Deferred.await(answer), attendeeName)),
   );
 
   yield* Effect.yieldNow;
@@ -39,7 +39,7 @@ function asksBeforeLeaving() {
 
 it.effect("a check-in answered within a second shows nothing extra", () =>
   Effect.gen(function* () {
-    const { answer, fiber } = yield* startCheckIn("ana", "Ana Tui");
+    const { answer, fiber } = yield* startCheckIn("Ana Tui");
     yield* TestClock.adjust("999 millis");
     yield* Deferred.succeed(answer, "checked in");
     yield* Fiber.join(fiber);
@@ -52,14 +52,14 @@ it.effect("a check-in answered within a second shows nothing extra", () =>
 
 it.effect("an unanswered check-in names the person and asks before leaving until it fails", () =>
   Effect.gen(function* () {
-    const { answer, fiber } = yield* startCheckIn("ana", "Ana Tui");
+    const { answer, fiber } = yield* startCheckIn("Ana Tui");
     yield* TestClock.adjust("1 second");
 
     expect(add).toHaveBeenCalledExactlyOnceWith({
       id: "waiting-check-ins",
       type: "loading",
-      title: "Ana Tui isn't checked in yet",
-      description: "Waiting for the connection. Keep this page open.",
+      title: "Ana Tui's check-in hasn't gone through yet",
+      description: "Waiting for the connection. Keep Huia open.",
     });
     expect(asksBeforeLeaving()).toBe(true);
 
@@ -75,32 +75,32 @@ it.effect("an unanswered check-in names the person and asks before leaving until
   }),
 );
 
-it.effect("waiting check-ins share one toast, counting a ticket scanned twice once", () =>
-  Effect.gen(function* () {
-    const ana = yield* startCheckIn("ana", "Ana Tui");
-    const scan = yield* startCheckIn("code");
-    const repeat = yield* startCheckIn("code");
-    yield* TestClock.adjust("1 second");
+it.effect(
+  "several waiting check-ins share one message, which names nobody and stays until all are answered",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* startCheckIn("Ana Tui");
+      const scan = yield* startCheckIn();
+      yield* TestClock.adjust("1 second");
 
-    expect(add).toHaveBeenLastCalledWith({
-      id: "waiting-check-ins",
-      type: "loading",
-      title: "2 tickets aren't checked in yet",
-      description: "Including Ana Tui. Waiting for the connection. Keep this page open.",
-    });
+      const together = {
+        id: "waiting-check-ins",
+        type: "loading",
+        title: "Some check-ins haven't gone through yet",
+        description: "Waiting for the connection. Keep Huia open.",
+      };
 
-    yield* Deferred.succeed(ana.answer, "checked in");
-    yield* Fiber.join(ana.fiber);
+      expect(add).toHaveBeenLastCalledWith(together);
 
-    expect(add).toHaveBeenLastCalledWith(
-      expect.objectContaining({ title: "Scanned ticket isn't checked in yet" }),
-    );
+      yield* Deferred.succeed(first.answer, "checked in");
+      yield* Fiber.join(first.fiber);
 
-    for (const { answer, fiber } of [scan, repeat]) {
-      yield* Deferred.succeed(answer, "checked in");
-      yield* Fiber.join(fiber);
-    }
+      expect(add).toHaveBeenLastCalledWith(together);
+      expect(close).not.toHaveBeenCalled();
 
-    expect(close).toHaveBeenCalledExactlyOnceWith("waiting-check-ins");
-  }),
+      yield* Deferred.succeed(scan.answer, "checked in");
+      yield* Fiber.join(scan.fiber);
+
+      expect(close).toHaveBeenCalledExactlyOnceWith("waiting-check-ins");
+    }),
 );

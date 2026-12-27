@@ -224,9 +224,9 @@ test("an Event whose Check-in counts were stored on it before sharding keeps the
   const listedEvent = itemAt(listed.rows, 0);
 
   expect("checkedInCount" in listedEvent).toBe(false);
-  expect("checkedInCount" in itemAt(listedEvent.checkInSessions, 0)).toBe(false);
+  expect("checkInSessions" in listedEvent).toBe(false);
   expect(itemAt(page.page, 0).checkedInCount).toBe(1);
-  expect("checkedInCount" in itemAt(itemAt(page.page, 0).checkInSessions, 0)).toBe(false);
+  expect("checkInSessions" in itemAt(page.page, 0)).toBe(false);
   expect(fetched && "checkedInCount" in fetched).toBe(false);
   expect(fetched && "checkedInCount" in itemAt(fetched.checkInSessions, 0)).toBe(false);
 });

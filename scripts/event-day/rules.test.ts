@@ -65,6 +65,7 @@ function goodDay(): Day {
         copies: FAIR_GOERS.map(({ email }) => ({ to: email, text: "See you" })),
       },
     ],
+    scheduledCampaigns: [{ subject: "Tonight", dueAt: -60_000, to: "ana@example.org" }],
     scans: [
       {
         event: "fair",
@@ -79,7 +80,7 @@ function goodDay(): Day {
 
   const state: Writable<FinalState> = {
     readAt: 0,
-    seatsLeft: { fair: 0, dinner: 1, conference: null, tasting: 8 },
+    seatsLeft: { fair: 0, dinner: 1, conference: null, tasting: 6, workshop: null },
     registrations: TICKETS.map(({ event, email, name, answers, accessToken }) => ({
       id: `registration-${email}`,
       event,
@@ -119,6 +120,7 @@ function goodDay(): Day {
         subject: "Hello",
         html: "See you",
       })),
+      { at: -59_000, to: "ana@example.org", subject: "Tonight", html: "See you tonight" },
     ],
     stripe: [{ sessionId: "cs_1", paidCents: 4_500, refundedCents: 0 }],
     dashboards: {
@@ -126,19 +128,23 @@ function goodDay(): Day {
       dinner: { registrations: 1, checkedIn: 0, revenueCents: 4_500 },
       conference: { registrations: 0, checkedIn: 0, revenueCents: null },
       tasting: { registrations: 0, checkedIn: 0, revenueCents: 0 },
+      workshop: { registrations: 0, checkedIn: 0, revenueCents: 0 },
     },
     exports: {
       fair: [row("ana@example.org", "TRUE"), row("ben@example.org", "FALSE")],
       dinner: [row(DINER.email, "FALSE", "45.00")],
       conference: [],
       tasting: [],
+      workshop: [],
     },
     audit: [
       { actor: "Ada Admin", action: "Created event", recordId: "" },
       { actor: "Ada Admin", action: "Created event", recordId: "" },
       { actor: "Ada Admin", action: "Created event", recordId: "" },
       { actor: "Ada Admin", action: "Created event", recordId: "" },
+      { actor: "Ada Admin", action: "Created event", recordId: "" },
       { actor: "Hana Helper", action: "Checked in ticket", recordId: "id-token-ana" },
+      { actor: "Ada Admin", action: "Created campaign", recordId: "" },
       { actor: "Ada Admin", action: "Created campaign", recordId: "" },
     ],
     failedJobs: [],
@@ -297,15 +303,47 @@ describe("event day rules", () => {
       ({ state }) => state.emails.push(itemAt(state.emails, 3)),
     ],
     [
+      "Each campaign reached every participant once and nobody else",
+      "someone who registered during the sending gets it twice",
+      ({ ledger, state }) => {
+        const campaign = itemAt(ledger.campaigns, 0);
+
+        ledger.campaigns[0] = { ...campaign, late: ["cat@example.org"] };
+        state.emails.push(
+          { at: 0, to: "cat@example.org", subject: campaign.subject, html: "See you" },
+          { at: 1, to: "cat@example.org", subject: campaign.subject, html: "See you" },
+        );
+      },
+    ],
+    [
+      "A scheduled email goes out when it is due",
+      "it goes out an hour late",
+      ({ state }) => {
+        const index = state.emails.findIndex(({ subject }) => subject === "Tonight");
+
+        state.emails.splice(index, 1, { ...itemAt(state.emails, index), at: 3_660_000 });
+      },
+    ],
+    [
+      "A scheduled email goes out when it is due",
+      "it never goes out",
+      ({ state }) => {
+        state.emails.splice(
+          state.emails.findIndex(({ subject }) => subject === "Tonight"),
+          1,
+        );
+      },
+    ],
+    [
       "The audit log lists what staff did",
       "a check-in is missing from the audit log",
-      ({ state }) => state.audit.splice(4, 1),
+      ({ state }) => state.audit.splice(5, 1),
     ],
     [
       "The audit log lists what staff did",
       "a check-in is logged under another helper",
       ({ state }) => {
-        itemAt(state.audit, 4).actor = "Wiremu Helper";
+        itemAt(state.audit, 5).actor = "Wiremu Helper";
       },
     ],
     [

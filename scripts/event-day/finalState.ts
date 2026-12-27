@@ -13,7 +13,7 @@ import { readFailedJobs, readTable, reportProblem, takeMoment } from "./world.ts
 import type { StoryError, World } from "./world.ts";
 
 /** A registration as stored, joined to its event and tickets. */
-export type StoredRegistration = {
+type StoredRegistration = {
   readonly id: string;
   readonly event: EventKey;
   readonly email: string;
@@ -79,7 +79,7 @@ export type StoredState = Pick<
 type StoredAnswer = Doc<"registrations">["fieldValues"][string]["value"];
 
 /** A stored answer as an organiser would read it. */
-function answerText(value: StoredAnswer): string {
+export function answerText(value: StoredAnswer): string {
   if (value === null || value === undefined) return "";
 
   if (value === true) return "TRUE";
@@ -131,7 +131,7 @@ export const readStoredState = Effect.fn("readStoredState")(function* (world: Wo
       return event ? [{ ...row, event }] : [];
     });
 
-  const { fair, dinner, conference, tasting } = world.events;
+  const { fair, dinner, conference, tasting, workshop } = world.events;
 
   const state: StoredState = {
     readAt: yield* Clock.currentTimeMillis,
@@ -140,6 +140,7 @@ export const readStoredState = Effect.fn("readStoredState")(function* (world: Wo
       dinner: readSeatsLeft(world, dinner.slug),
       conference: readSeatsLeft(world, conference.slug),
       tasting: readSeatsLeft(world, tasting.slug),
+      workshop: readSeatsLeft(world, workshop.slug),
     }),
     registrations: known(registrations).map(
       ({ _id, event, attendeeEmail, attendeeName, fieldValues }) => ({
@@ -203,7 +204,7 @@ const stripeState = Schema.Struct({
 const decodeStripeState = Schema.decodeEffect(Schema.fromJsonString(stripeState));
 
 /** Reads what the Stripe emulator took and gave back, from its own records. */
-const readStripe = Effect.fnUntraced(function* (world: World) {
+export const readStripe = Effect.fnUntraced(function* (world: World) {
   const text = yield* Effect.promise(() => readFile(world.services.stripeStateFile, "utf8"));
 
   const { checkoutSessions, refunds } = yield* Effect.orDie(decodeStripeState(text));
@@ -215,6 +216,22 @@ const readStripe = Effect.fnUntraced(function* (world: World) {
       .filter(({ payment_intent }) => payment_intent === session.payment_intent)
       .reduce((total, { amount }) => total + amount, 0),
   }));
+});
+
+/** Leaves out payments for an event that one scene created, because that scene checks them, unless it wrote them down for the day. */
+const readDayPayments = Effect.fnUntraced(function* (world: World) {
+  const mainEvents = new Set<string>(world.eventIds.values());
+  const recorded = new Set(world.ledger.payments.map(({ sessionId }) => sessionId));
+
+  const elsewhere = new Set(
+    (yield* readTable(world.services, "checkoutSessions"))
+      .filter(({ eventId }) => !mainEvents.has(eventId))
+      .map(({ stripeSessionId }) => stripeSessionId),
+  );
+
+  return (yield* readStripe(world)).filter(
+    ({ sessionId }) => recorded.has(sessionId) || !elsewhere.has(sessionId),
+  );
 });
 
 const UNREAD_TOTALS: DashboardTotals = {
@@ -240,12 +257,13 @@ export const readFinalState = Effect.fn("readFinalState")(function* (world: Worl
       }),
     );
 
-  const { fair, dinner, conference, tasting } = yield* Effect.all(
+  const { fair, dinner, conference, tasting, workshop } = yield* Effect.all(
     {
       fair: readEvent("fair"),
       dinner: readEvent("dinner"),
       conference: readEvent("conference"),
       tasting: readEvent("tasting"),
+      workshop: readEvent("workshop"),
     },
     { concurrency: "unbounded" },
   );
@@ -255,18 +273,20 @@ export const readFinalState = Effect.fn("readFinalState")(function* (world: Worl
 
   const state: FinalState = {
     ...(yield* readStoredState(world)),
-    stripe: yield* readStripe(world),
+    stripe: yield* readDayPayments(world),
     dashboards: {
       fair: fair.totals,
       dinner: dinner.totals,
       conference: conference.totals,
       tasting: tasting.totals,
+      workshop: workshop.totals,
     },
     exports: {
       fair: fair.rows,
       dinner: dinner.rows,
       conference: conference.rows,
       tasting: tasting.rows,
+      workshop: workshop.rows,
     },
     audit: audit.map(({ Person: actor = "", Action: action = "", "Record ID": recordId = "" }) => ({
       actor,

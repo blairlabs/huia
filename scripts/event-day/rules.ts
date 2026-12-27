@@ -1,3 +1,4 @@
+import { showText } from "./typedText.ts";
 import { MARKUP_NAME } from "./cast.ts";
 import type { EventKey, EventPlan } from "./cast.ts";
 import { MOMENTS, causeOf, heldTickets, waitingFor } from "./ledger.ts";
@@ -7,7 +8,7 @@ import type { FinalState, StoredState } from "./finalState.ts";
 import { confirmationSubject, spotOpenedSubject, ticketTokenIn } from "./visitor.ts";
 
 /** What a rule compares: the simulation's own account of the day and what the app ended up with. */
-export type Evidence<State> = {
+type Evidence<State> = {
   readonly ledger: Ledger;
   readonly events: Record<EventKey, EventPlan>;
   readonly state: State;
@@ -68,7 +69,9 @@ function differentCells(
   return [...new Set([...Object.keys(expected), ...Object.keys(actual)])].flatMap((key) =>
     (expected[key] ?? "") === (actual[key] ?? "")
       ? []
-      : [`${what}: ${key} is "${actual[key] ?? ""}" instead of "${expected[key] ?? ""}"`],
+      : [
+          `${what}: ${key} is ${showText(actual[key] ?? "")} instead of ${showText(expected[key] ?? "")}`,
+        ],
   );
 }
 
@@ -301,7 +304,9 @@ const describeRow = (email: string, sessions: readonly string[]) =>
 /** Drops the apostrophe an export puts before text that a spreadsheet would run as a formula. */
 const withoutQuote = (cell: string) => cell.replace(/^'(?=[=+\-@])/, "");
 
-const paidCentsIn = (row: CsvRow) => Math.round(Number(row["Amount paid (NZD)"] ?? 0) * 100);
+/** Cents in the money column of the export, or `NaN` when there is no such column. */
+const centsIn = (row: CsvRow) =>
+  Math.round(Number(row["Amount kept (NZD)"] ?? row["Amount paid (NZD)"]) * 100);
 
 const TOO_MANY_AT_ONCE = "too many people registering at once";
 
@@ -326,7 +331,12 @@ const CAUSES_BY_STEP = new Map<string, readonly RefusalCause[]>([
   ],
   [
     "Start a payment",
-    [TOO_MANY_AT_ONCE, "registrations are closed", "payment already in progress"],
+    [
+      TOO_MANY_AT_ONCE,
+      "registrations are closed",
+      "payment already in progress",
+      "Stripe is not answering",
+    ],
   ],
   ["Lower the capacity below the people registered", ["capacity below the people registered"]],
   ["Join the waitlist", [TOO_MANY_AT_ONCE, "a spot opened meanwhile"]],
@@ -395,6 +405,9 @@ function wrongOffers(
     }),
   ];
 }
+
+/** How late a scheduled email may be. */
+const LATEST_SCHEDULED_MS = 30_000;
 
 /** Reads an email as its reader would, without tags and with characters such as `&` as they were typed. */
 const readableText = (html: string) =>
@@ -699,7 +712,7 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
         const held = heldTickets(ledger, key);
         const kept = held.reduce((total, ticket) => total + centsKept(ledger, ticket), 0);
         const shown = state.dashboards[key].revenueCents ?? 0;
-        const paidBy = new Map(state.exports[key].map((row) => [row.Email, paidCentsIn(row)]));
+        const paidBy = new Map(state.exports[key].map((row) => [row.Email, centsIn(row)]));
 
         const miscounted =
           shown === kept
@@ -725,20 +738,53 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
     severity: "major",
     experience: "Someone misses the organiser's message, or gets it twice.",
     check: ({ ledger, state }) =>
-      ledger.campaigns.flatMap(({ subject, copies }) => {
+      ledger.campaigns.flatMap(({ subject, copies, late = [] }) => {
         const textFor = new Map(copies.map(({ to, text }) => [to, text]));
 
         return differences(
           `Copies of "${subject}"`,
           copies.map(({ to }) => `${to} with their own text`),
           state.emails
-            .filter((email) => email.subject === subject)
+            .filter(
+              ({ to, ...email }, index, all) =>
+                email.subject === subject &&
+                (!late.includes(to) ||
+                  all.some(
+                    (other, before) =>
+                      before < index && other.to === to && other.subject === subject,
+                  )),
+            )
             .map(({ to, html }) => {
               const text = textFor.get(to);
               const isRight = text !== undefined && readableText(html).includes(text);
 
               return `${to} ${isRight ? "with" : "without"} their own text`;
             }),
+        );
+      }),
+  },
+  {
+    name: "A scheduled email goes out when it is due",
+    severity: "major",
+    experience: "People are told about tonight's event in the middle of the night, or not at all.",
+    check: ({ ledger, state }) =>
+      ledger.scheduledCampaigns.flatMap(({ subject, dueAt, to }) => {
+        if (state.readAt < dueAt + LATEST_SCHEDULED_MS) {
+          return [`The day ended before "${subject}" was due, so nobody knows whether it went out`];
+        }
+
+        const sent = state.emails.filter((email) => email.subject === subject);
+
+        return differences(
+          `Copies of "${subject}"`,
+          [`${to} on time`],
+          sent.map(({ to: email, at }) => {
+            const lateMs = at - dueAt;
+
+            return lateMs >= 0 && lateMs < LATEST_SCHEDULED_MS
+              ? `${email} on time`
+              : `${email} ${Math.round(lateMs / 1000)} s after it was due`;
+          }),
         );
       }),
   },
@@ -753,7 +799,7 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
         "Removed registration": ledger.removed.length,
         "Undid check-in": ledger.undone.length,
         "Created event": Object.keys(events).length + ledger.passingEvents.length,
-        "Created campaign": ledger.campaigns.length,
+        "Created campaign": ledger.campaigns.length + ledger.scheduledCampaigns.length,
       };
 
       const miscounts = Object.entries(expected).flatMap(([action, count]) =>

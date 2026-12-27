@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { ConvexClient } from "convex/browser";
 import { Effect } from "effect";
 import { api } from "../../convex/_generated/api.js";
@@ -6,23 +5,20 @@ import { LIMITED_CODE, planGuest } from "./cast.ts";
 import type { Person } from "./cast.ts";
 import { attempt } from "./client.ts";
 import { eventIdOf, openHelper } from "./doors.ts";
-import { causeOf, note, workAround } from "./ledger.ts";
-import type { RuleInfo } from "./rules.ts";
+import { causeOf, note } from "./ledger.ts";
 import { carryOn, openSeats } from "./scenes.ts";
 import {
   checkAmount,
   fillInPaidForm,
   letPaymentExpire,
   payForTicket,
-  payOnOldPage,
   paymentIn,
-  phoneAddress,
   fillInFreeForm,
   recordTicket,
   waitInstead,
 } from "./visitor.ts";
 import type { CheckoutAnswer, PaidForm } from "./visitor.ts";
-import { StoryError, reportProblem, waitFor } from "./world.ts";
+import { reportProblem, waitFor } from "./world.ts";
 import type { World } from "./world.ts";
 
 /** Someone with a filled-in form and a code, one press away from the payment page. */
@@ -33,15 +29,9 @@ const getReady = Effect.fnUntraced(function* (
   person: Person,
   submissionKey?: string,
 ) {
-  const form = yield* fillInPaidForm(world, person, submissionKey);
+  const buyer: Buyer = { person, form: yield* fillInPaidForm(world, person, submissionKey) };
 
-  if (form) return { person, form } satisfies Buyer;
-
-  return yield* new StoryError({
-    operation: "Fill in the form for the tasting",
-    reason: "Unexpected",
-    message: `${person.id} never got a verification code.`,
-  });
+  return buyer;
 });
 
 const getAllReady = (world: World, names: readonly string[]) =>
@@ -132,80 +122,6 @@ const rushForLimitedCode = Effect.fnUntraced(function* (world: World, buyers: re
   const [paysInFull] = atPayment(fullPrice, yield* fullPrice.form.checkOut());
 
   if (paysInFull) yield* pay(world, paysInFull, world.events.tasting.priceCents);
-});
-
-/** Someone goes back from the payment page, corrects their name, and pays on both the old page and the new one. */
-const payInTwoTabs = Effect.fnUntraced(function* (world: World) {
-  const price = world.events.tasting.priceCents;
-  const person = planGuest(world.seed, "tasting", "Tui");
-  const corrected = { ...person, name: "Tui Corrected", address: phoneAddress(world, person) };
-  const submissionKey = randomUUID();
-  const before = yield* getReady(world, person, submissionKey);
-
-  const [oldPage] = atPayment(before, yield* before.form.checkOut());
-
-  workAround(
-    world.ledger,
-    "Someone corrected their form from another network. On the same one they would have had to wait a minute for another code",
-  );
-
-  const after = yield* getReady(world, corrected, submissionKey);
-  const [newPage] = atPayment(after, yield* after.form.checkOut());
-
-  if (!oldPage || !newPage) {
-    return yield* reportProblem(world, "Someone who corrected their name could not pay again");
-  }
-
-  yield* pay(world, newPage, price);
-
-  /** The old page should be closed by now, and if it isn't, its money must come back. */
-  if (yield* payOnOldPage(world, oldPage.sessionId)) {
-    world.ledger.payments.push({
-      event: "tasting",
-      email: person.email,
-      sessionId: oldPage.sessionId,
-      cents: price,
-    });
-  }
-
-  world.ledger.reached.add("someone paid in two tabs");
-});
-
-const CLOSED_TAB: RuleInfo = {
-  name: "Someone who closes the payment page by mistake can still pay",
-  severity: "critical",
-  experience:
-    "Someone closes the tab before paying, starts again and is refused because of their own unfinished payment.",
-};
-
-/** Someone closes the payment tab by mistake, opens the event again and tries once more. */
-const reopenAfterClosingTab = Effect.fnUntraced(function* (world: World) {
-  const person = planGuest(world.seed, "tasting", "Kiri");
-  const closed = yield* getReady(world, person);
-  const [firstPage] = atPayment(closed, yield* closed.form.checkOut());
-
-  workAround(
-    world.ledger,
-    "Someone started again from another network. On the same one they would have had to wait a minute for another code",
-  );
-
-  const again = yield* getReady(world, { ...person, address: phoneAddress(world, person) });
-
-  const secondPage = yield* again.form.checkOut().pipe(
-    Effect.map((answer) => atPayment(again, answer)[0]),
-    Effect.catchTag("Refused", ({ message }) => {
-      world.violations.push({
-        rule: CLOSED_TAB,
-        found: `${person.email} started again in a new tab and was told: "${message}"`,
-      });
-
-      return Effect.undefined;
-    }),
-  );
-
-  const page = secondPage ?? firstPage;
-
-  if (page) yield* pay(world, page, world.events.tasting.priceCents);
 });
 
 const changeEvent = (
@@ -302,10 +218,6 @@ export const contestedTasting = Effect.fn("contestedTasting")(function* (world: 
   const codeUsers = yield* getAllReady(world, ["Ada", "Beau", "Cleo", "Duke", "Etta"]);
 
   yield* carryOn(world)(rushForLimitedCode(world, codeUsers));
-  yield* Effect.all(
-    [carryOn(world)(payInTwoTabs(world)), carryOn(world)(reopenAfterClosingTab(world))],
-    { concurrency: "unbounded", discard: true },
-  );
 
   const capacity = tasting.capacity ?? 0;
   const taken = world.ledger.tickets.filter(({ event }) => event === "tasting").length;
@@ -351,15 +263,8 @@ export const questionsChange = Effect.fn("questionsChange")(function* (world: Wo
 
   const register = Effect.fnUntraced(function* (name: string) {
     const person = planGuest(world.seed, "conference", name);
-    const form = yield* fillInFreeForm(world, person);
 
-    if (form) return { person, form };
-
-    return yield* new StoryError({
-      operation: "Fill in the form for the conference",
-      reason: "Unexpected",
-      message: `${person.id} never got a verification code.`,
-    });
+    return { person, form: yield* fillInFreeForm(world, person) };
   });
 
   const early = yield* register("Sela");

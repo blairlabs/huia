@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { shouldNeverHappen } from "../../shared/defects.ts";
 
 /** Seeded choices. Two streams made from the same seed and name give the same choices, whatever else runs at the time. */
-export type Random = {
+type Random = {
   /** Number from 0 up to, but not including, 1. */
   readonly next: () => number;
   /** Whole number from `min` to `max`, both included. */

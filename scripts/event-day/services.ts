@@ -16,11 +16,16 @@ import { acquireProcessGroup } from "../lib/processes.ts";
 import { runCommand } from "../lib/runCommand.ts";
 import { stripeEmulatorService } from "../lib/stripeEmulator.ts";
 import { LOOPBACK_HOST, loopbackUrl } from "../lib/urls.ts";
+import { openStripeLine, openWebhookLine } from "./stripeLine.ts";
+import type { StripeTrouble } from "./stripeLine.ts";
 
 const BINARIES = path.join(homedir(), ".cache/convex/binaries");
 
 /** Kept between runs, so only the first one waits for dependencies to be prepared. */
 const VITE_CACHE_DIR = path.join(ROOT, "node_modules/.vite-event-day");
+
+const STRIPE_LINE = "stripeLine";
+const WEBHOOK_LINE = "webhookLine";
 
 const INSTANCE = "huia-event-day";
 const READY_TIMEOUT = "1 minute";
@@ -48,6 +53,10 @@ export type EventDayServices = {
   readonly siteUrl: string;
   readonly stripeUrl: string;
   readonly stripeStateFile: string;
+  /** Buyers and payments for which Huia finds Stripe slow or out of reach. */
+  readonly stripeTrouble: Map<string, StripeTrouble>;
+  /** Milliseconds to hold back the webhooks about a payment session. */
+  readonly webhookDelays: Map<string, number>;
   readonly adminKey: string;
   readonly admin: { readonly email: string; readonly password: string };
 };
@@ -153,6 +162,8 @@ export const startServices = Effect.fn("startServices")(function* (
       { name: appService.name, preferredPort: 43_410 },
       { name: localAuthService.name, preferredPort: 43_510 },
       { name: stripeEmulatorService.name, preferredPort: 43_610 },
+      { name: STRIPE_LINE, preferredPort: 43_710 },
+      { name: WEBHOOK_LINE, preferredPort: 43_810 },
     ],
     file("ports.json"),
   );
@@ -198,7 +209,12 @@ export const startServices = Effect.fn("startServices")(function* (
     ...appService.convexEnv?.(ports),
     ...localAuthService.convexEnv?.(ports),
     ...stripeEmulatorService.convexEnv?.(ports),
+    STRIPE_API_BASE_URL: loopbackUrl(portOf(ports, STRIPE_LINE)),
   };
+
+  const stripeUrl = loopbackUrl(portOf(ports, stripeEmulatorService.name));
+  const stripeTrouble = yield* openStripeLine(portOf(ports, STRIPE_LINE), stripeUrl);
+  const webhookDelays = yield* openWebhookLine(portOf(ports, WEBHOOK_LINE), siteUrl);
 
   yield* HttpClient.post(`${convexUrl}/api/v1/update_environment_variables`, {
     headers: { Authorization: `Convex ${adminKey}` },
@@ -250,7 +266,7 @@ export const startServices = Effect.fn("startServices")(function* (
       ...isolatedEnv(),
       ...stripeProcess.env,
       [STRIPE_EMULATOR_STATE_FILE_ENV]: stripeStateFile,
-      [STRIPE_EMULATOR_WEBHOOK_PORT_ENV]: String(portOf(ports, "convexSite")),
+      [STRIPE_EMULATOR_WEBHOOK_PORT_ENV]: String(portOf(ports, WEBHOOK_LINE)),
     },
     cwd: ROOT,
   });
@@ -308,8 +324,10 @@ export const startServices = Effect.fn("startServices")(function* (
     appUrl,
     convexUrl,
     siteUrl,
-    stripeUrl: loopbackUrl(portOf(ports, stripeEmulatorService.name)),
+    stripeUrl,
     stripeStateFile,
+    stripeTrouble,
+    webhookDelays,
     adminKey,
     admin,
   };

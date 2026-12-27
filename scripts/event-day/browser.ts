@@ -70,11 +70,12 @@ function watch(world: Pick<World, "ledger">, who: string, context: BrowserContex
   context.on("console", (message) => {
     if (message.type() !== "error") return;
 
-    /** Being told to slow down is a refusal. Whether the page said so is a rule of its own. */
+    /** An action that refuses someone, or tells them to slow down, is logged as an error. Whether the page said so is a rule of its own. */
     const isRefusal =
       message.text().includes("status of 429") ||
       (message.text().includes("status of 400") &&
-        message.location().url.endsWith(VERIFICATION_CODE_PATH));
+        message.location().url.endsWith(VERIFICATION_CODE_PATH)) ||
+      /^\[CONVEX A\(.+ConvexError: /s.test(message.text());
 
     /** While its network is down, a browser logs every request it could not send. What the page says about it is a rule of its own. */
     if (message.text().includes("net::ERR_INTERNET_DISCONNECTED")) return;
@@ -95,7 +96,10 @@ export const openBrowserPage = Effect.fn("openBrowserPage")(function* (
   world: Pick<World, "ledger" | "browser">,
   who: string,
   browser: Browser = world.browser,
-  { isOnPhone = false }: { readonly isOnPhone?: boolean } = {},
+  {
+    isOnPhone = false,
+    isInNewYork = false,
+  }: { readonly isOnPhone?: boolean; readonly isInNewYork?: boolean } = {},
 ) {
   const context = yield* Effect.acquireRelease(
     Effect.promise(() =>
@@ -103,7 +107,9 @@ export const openBrowserPage = Effect.fn("openBrowserPage")(function* (
         viewport: isOnPhone ? { width: 390, height: 844 } : { width: 1300, height: 1000 },
         isMobile: isOnPhone,
         hasTouch: isOnPhone,
-        locale: "en-NZ",
+        ...(isInNewYork
+          ? { locale: "en-US", timezoneId: "America/New_York" }
+          : { locale: "en-NZ" }),
         permissions: ["camera"],
         reducedMotion: "reduce",
       }),

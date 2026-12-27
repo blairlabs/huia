@@ -8,24 +8,21 @@ import { api } from "../../convex/_generated/api.js";
 import type { Id } from "../../convex/_generated/dataModel.d.ts";
 import { encodeQrCode } from "../../src/lib/qr-encoding.ts";
 import { attempt, losableNetwork, openTab, subscribe } from "./client.ts";
-import type { Broken, Refused } from "./client.ts";
+import type { Broken, LosableNetwork, Refused } from "./client.ts";
 import { inBrowser } from "./browser.ts";
 import type { EventKey } from "./cast.ts";
 import { causeOf, note, timed } from "./ledger.ts";
 import type { HeldTicket, Scan, ScanResult } from "./ledger.ts";
 import { openEventPage } from "./organizer.ts";
-import { reportProblem, waitFor } from "./world.ts";
+import { StoryError, reportProblem, waitFor } from "./world.ts";
 import type { RuleInfo } from "./rules.ts";
-import type { StoryError, World } from "./world.ts";
+import type { World } from "./world.ts";
 
 /** A helper at the door with their own signed-in connection. */
 export type Helper = {
   readonly name: string;
   readonly client: ConvexClient;
-  /** Drops this helper's connection as soon as their next request has been sent, before its answer can arrive, and refuses new connections until `restore`. Finishes once the connection is down. */
-  readonly cutDuringNextRequest: Effect.Effect<void>;
-  readonly restore: Effect.Effect<void>;
-};
+} & Pick<LosableNetwork, "loseNextAnswer" | "restore">;
 
 const convexToken = Schema.Struct({ token: Schema.String });
 
@@ -37,7 +34,7 @@ export const openHelper = Effect.fn("openHelper")(function* (
   name: string,
   page: Page,
 ) {
-  const { LosableWebSocket, cutDuringNextRequest, restore } = losableNetwork();
+  const { LosableWebSocket, loseNextAnswer, restore } = losableNetwork();
   const client = yield* openTab(world, { webSocketConstructor: LosableWebSocket });
 
   client.setAuth(async () => {
@@ -53,7 +50,7 @@ export const openHelper = Effect.fn("openHelper")(function* (
     return reply?.ok() ? parseConvexToken(await reply.json()).token : null;
   });
 
-  const helper: Helper = { name, client, cutDuringNextRequest, restore };
+  const helper: Helper = { name, client, loseNextAnswer, restore };
 
   return helper;
 });
@@ -77,14 +74,27 @@ export const openTicket = Effect.fn("openTicket")(function* (world: World, ticke
     yield* reportProblem(world, `The ticket page of ${ticket.email} says the ticket is missing`);
   }
 
-  return {
-    showQr: attempt(world.ledger, "Show the ticket QR code", async () => {
-      const { payload } = await client.action(api.ticketActions.issueRollingQrPayload, {
-        accessToken,
-      });
+  /** The page shows no code once its owner is checked in. */
+  const showQrIfAny = attempt(world.ledger, "Show the ticket QR code", async () => {
+    const { payload } = await client.action(api.ticketActions.issueRollingQrPayload, {
+      accessToken,
+    });
 
-      return payload;
-    }),
+    return payload;
+  });
+
+  return {
+    showQrIfAny,
+    showQr: Effect.filterOrFail(
+      showQrIfAny,
+      (payload) => payload !== null,
+      () =>
+        new StoryError({
+          operation: "Show the ticket QR code",
+          reason: "Unexpected",
+          message: `${ticket.email} has no QR code before being checked in.`,
+        }),
+    ),
     seeRestriction: (kind: "suspended" | "void") =>
       waitFor(`${ticket.email}'s ticket page showing it is ${kind}`, () =>
         latest()?.restriction === kind ? kind : undefined,
@@ -281,10 +291,10 @@ export const admit = Effect.fn("admit")(function* (
   readSession: () => ShownSession,
   ticket: HeldTicket,
 ): Effect.fn.Return<void, Refused | Broken | StoryError, Scope.Scope> {
-  const { showQr, seeCheckedIn } = yield* openTicket(world, ticket);
+  const { showQr, showQrIfAny, seeCheckedIn } = yield* openTicket(world, ticket);
 
   for (const isLastTry of [false, true]) {
-    let payload: string | null = yield* showQr;
+    let payload = yield* showQrIfAny;
 
     /** A page shows no code while its owner is checked in, so between two sessions they stand there until the next one starts. */
     for (
@@ -293,12 +303,10 @@ export const admit = Effect.fn("admit")(function* (
       tries += 1
     ) {
       yield* Effect.sleep("1 second");
-      payload = yield* showQr;
+      payload = yield* showQrIfAny;
     }
 
-    if (payload === null) {
-      return yield* reportProblem(world, `${ticket.email} has no QR code before being checked in`);
-    }
+    payload ??= yield* showQr;
 
     const result: ScanResult = yield* scan(world, helper, {
       event: ticket.event,
@@ -328,7 +336,7 @@ const FRAME = { width: 640, height: 480 } as const;
 const blankFrame = () => Buffer.alloc(FRAME.width * FRAME.height, 235);
 
 /** Draws `text` as a QR code in a one-frame Y4M video, the format Chromium's fake camera plays. */
-export function qrVideo(text: string): Buffer {
+function qrVideo(text: string): Buffer {
   const { modules } = Result.getOrThrow(encodeQrCode(text, "M"));
   const quiet = 4;
   const scale = Math.floor(FRAME.height / (modules.size + quiet * 2));
@@ -371,10 +379,6 @@ export const scanWithCamera = Effect.fn("scanWithCamera")(function* (
   const { showQr, seeCheckedIn } = yield* openTicket(world, ticket);
   const payload = yield* showQr;
 
-  if (payload === null) {
-    return yield* reportProblem(world, `${ticket.email} has no QR code before being checked in`);
-  }
-
   yield* inBrowser(world, "Scan a ticket with a camera", async () => {
     await writeFile(cameraFile, qrVideo(payload));
     await openEventPage(world, page, ticket.event, "/check-in");
@@ -383,14 +387,7 @@ export const scanWithCamera = Effect.fn("scanWithCamera")(function* (
   yield* seeCheckedIn;
 
   world.ledger.reached.add("a real browser scanned a ticket with its camera");
-  world.ledger.scans.push({
-    event: ticket.event,
-    session: null,
-    accessToken: ticket.accessToken,
-    helper,
-    expected: ["checked in"],
-    result: { kind: "checked in" },
-  });
+  recordBrowserScan(world, helper, ticket);
   yield* note(world.ledger, `${ticket.email} was scanned by a real browser's camera`);
 }, Effect.scoped);
 
@@ -450,10 +447,6 @@ const readQr = Effect.fnUntraced(function* (world: World, ticket: HeldTicket) {
   const { showQr, seeCheckedIn } = yield* openTicket(world, ticket);
   const payload = yield* showQr;
 
-  if (payload === null) {
-    yield* reportProblem(world, `${ticket.email} has no QR code before being checked in`);
-  }
-
   const seeIn = seeCheckedIn.pipe(
     Effect.as(true),
     Effect.orElseSucceed(() => false),
@@ -462,7 +455,8 @@ const readQr = Effect.fnUntraced(function* (world: World, ticket: HeldTicket) {
   return { payload, seeIn };
 });
 
-const recordOfflineScan = (world: World, helper: string, ticket: HeldTicket) => {
+/** Writes down that `helper` let someone in on a real check-in page, which the stored check-ins and the audit log must agree with. */
+export const recordBrowserScan = (world: World, helper: string, ticket: HeldTicket) => {
   world.ledger.scans.push({
     event: ticket.event,
     session: null,
@@ -480,8 +474,6 @@ export const scanWithoutNetwork = Effect.fn("scanWithoutNetwork")(function* (
   ticket: HeldTicket,
 ) {
   const { payload, seeIn } = yield* readQr(world, ticket);
-
-  if (payload === null) return;
 
   const told = yield* inBrowser(world, "Scan a ticket while offline", async () => {
     /** The helper is looking at the camera's picture, so a message has to be visible from there. */
@@ -530,7 +522,7 @@ export const scanWithoutNetwork = Effect.fn("scanWithoutNetwork")(function* (
   }
 
   world.ledger.reached.add("a real browser scanned a ticket while it was offline");
-  recordOfflineScan(world, helper, ticket);
+  recordBrowserScan(world, helper, ticket);
 }, Effect.scoped);
 
 const LOST_SCAN: RuleInfo = {
@@ -584,8 +576,6 @@ export const reloadWithoutNetwork = Effect.fn("reloadWithoutNetwork")(function* 
 ) {
   const { payload, seeIn } = yield* readQr(world, ticket);
 
-  if (payload === null) return;
-
   const { isRead, isWarned } = yield* inBrowser(
     world,
     "Reload the check-in page while offline",
@@ -626,7 +616,7 @@ export const reloadWithoutNetwork = Effect.fn("reloadWithoutNetwork")(function* 
 
   world.ledger.reached.add("a helper reloaded the page after a scan made offline");
 
-  if (yield* seeIn) return recordOfflineScan(world, helper, ticket);
+  if (yield* seeIn) return recordBrowserScan(world, helper, ticket);
 
   yield* note(
     world.ledger,

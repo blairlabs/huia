@@ -6,12 +6,13 @@ import type { Download, Page } from "playwright-core";
 import type { DiscountCode, EventKey, EventPlan } from "./cast.ts";
 import { inBrowser } from "./browser.ts";
 import { workAround } from "./ledger.ts";
+import type { HeldTicket } from "./ledger.ts";
 import type { StaffAccount } from "./services.ts";
 import { StoryError, readTable } from "./world.ts";
 import type { World } from "./world.ts";
 
-/** Leaves a settings field, which saves it, and waits for the save to be sent and answered. */
-async function saveField(page: Page): Promise<void> {
+/** Leaves a settings field, which saves it, and gives the page time to do so. */
+export async function saveField(page: Page): Promise<void> {
   await page.keyboard.press("Tab");
   await page.waitForTimeout(700);
 }
@@ -108,7 +109,7 @@ export const grantHelperRole = (world: World, page: Page, account: StaffAccount)
     await page.getByText("Helper access granted").waitFor();
   });
 
-async function addQuestions(page: Page): Promise<void> {
+async function addQuestions(page: Page, key: EventKey): Promise<void> {
   const dialog = page.getByRole("dialog", { name: "Add participant field" });
 
   const add = async (label: string, fill: () => Promise<void>) => {
@@ -118,6 +119,22 @@ async function addQuestions(page: Page): Promise<void> {
     await dialog.getByRole("button", { name: "Add field" }).click();
     await dialog.waitFor({ state: "hidden" });
   };
+
+  if (key === "conference") {
+    /** One of each kind that the fair doesn't ask. */
+    for (const [label, type] of [
+      ["Anything we should know", "Long text"],
+      ["Photos of me are fine", "Checkbox"],
+      ["Mobile", "Phone"],
+    ] as const) {
+      await add(label, async () => {
+        await dialog.getByRole("combobox", { name: "Type" }).click();
+        await page.getByRole("option", { name: type }).click();
+      });
+    }
+
+    return;
+  }
 
   await add("Dietary requirements", () =>
     dialog.getByRole("checkbox", { name: "Required" }).click(),
@@ -203,7 +220,10 @@ export const createEvent = Effect.fn("createEvent")(function* (
       await saveField(page);
     }
 
-    if (plan.key === "fair") await addQuestions(page);
+    if (plan.key === "fair" || plan.key === "conference") {
+      await openEventPage(world, page, plan.key, "/settings/registration");
+      await addQuestions(page, plan.key);
+    }
 
     if (plan.priceCents > 0) {
       await openEventPage(world, page, plan.key, "/settings/pricing");
@@ -245,6 +265,53 @@ export const deleteParticipant = (world: World, page: Page, key: EventKey, email
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("button", { name: "Delete participant" }).click();
     await row.waitFor({ state: "detached" });
+  });
+
+/** Opens the dialog that edits one participant and leaves it open. */
+export const openEditParticipant = (world: World, page: Page, key: EventKey, email: string) =>
+  inBrowser(world, "Open a participant to edit", async () => {
+    await openEventPage(world, page, key, "/participants");
+    await page.getByRole("searchbox", { name: "Search participants" }).fill(email);
+    await page
+      .getByRole("row", { name: email })
+      .getByRole("button", { name: "Actions", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Edit participant" });
+
+    await dialog.getByRole("textbox", { name: "Name" }).waitFor();
+
+    return dialog;
+  });
+
+/** Finds someone on the check-in page and presses the "Check in" button beside their name. */
+export const checkInByHand = (world: World, page: Page, { event, email, name }: HeldTicket) =>
+  inBrowser(world, "Check someone in by hand", async () => {
+    await openEventPage(world, page, event, "/check-in");
+    await page.getByRole("textbox", { name: "Search participants" }).fill(email);
+
+    /** The smallest box with both the name and the button is that person's row. */
+    const inRow = (button: string) =>
+      page
+        .locator("div")
+        .filter({ has: page.getByText(name, { exact: true }) })
+        .filter({ has: page.getByRole("button", { name: button, exact: true }) })
+        .last()
+        .getByRole("button", { name: button, exact: true });
+
+    await inRow("Check in").click();
+    await inRow("Undo").waitFor();
+    await settle(page);
+    await page.waitForTimeout(1_000);
+  });
+
+/** Signs out from the menu in the corner of the dashboard. */
+export const signOut = (world: World, page: Page) =>
+  inBrowser(world, "Sign out", async () => {
+    await page.locator('[data-slot="sidebar-footer"]').getByRole("button").first().click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.waitForURL((url) => url.pathname === "/");
   });
 
 /** Writes and sends an email to every participant of an event. */
@@ -384,19 +451,42 @@ const parseCsv = (file: Buffer): CsvRow[] =>
     skipEmptyLines: true,
   }).data;
 
-/** Exports an event's participants from the Participants page. */
-export const exportParticipants = (world: World, page: Page, key: EventKey) =>
+/** Exports an event's participants from the Participants page, as the file and as its rows. */
+export const downloadParticipants = (world: World, page: Page, key: EventKey) =>
   inBrowser(world, "Export the participants", async () => {
     await openEventPage(world, page, key, "/participants");
 
-    return parseCsv(
-      await readDownload(page, () => page.getByRole("button", { name: "Export" }).click()),
+    const file = await readDownload(page, () =>
+      page.getByRole("button", { name: "Export" }).click(),
     );
+
+    return { file: file.toString("utf8"), rows: parseCsv(file) };
   });
+
+/** Exports an event's participants from the Participants page. */
+export const exportParticipants = (world: World, page: Page, key: EventKey) =>
+  Effect.map(downloadParticipants(world, page, key), ({ rows }) => rows);
 
 /** Puts a table into the CSV form a spreadsheet saves. */
 export const csvOf = (rows: readonly (readonly string[])[]) =>
   rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n");
+
+/** Chooses a file in the import dialog. */
+const chooseImportFile = async (world: World, page: Page, key: EventKey, csv: string) => {
+  await openEventPage(world, page, key, "/participants");
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Import" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Import participants" });
+
+  await dialog.getByLabel("CSV file").setInputFiles({
+    name: "participants.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv),
+  });
+
+  return dialog;
+};
 
 /**
  * Imports a CSV file of participants through the dialog.
@@ -411,24 +501,13 @@ export const importParticipants = (
   { sendsEmail }: { readonly sendsEmail: boolean },
 ) =>
   inBrowser(world, "Import participants", async () => {
-    await openEventPage(world, page, key, "/participants");
-    await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Import" }).click();
-
-    const dialog = page.getByRole("dialog", { name: "Import participants" });
-
-    await dialog.getByLabel("CSV file").setInputFiles({
-      name: "participants.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(csv),
-    });
+    const dialog = await chooseImportFile(world, page, key, csv);
 
     if (sendsEmail) await dialog.getByRole("checkbox", { name: /Send registration/ }).click();
 
     await dialog.getByRole("button", { name: "Import", exact: true }).click();
 
-    const total = csv.split("\r\n").length - 1;
-    const summary = dialog.getByText(new RegExp(`^${total} / ${total} processed`));
+    const summary = dialog.getByText(/^(\d+) \/ \1 processed/);
 
     await summary.waitFor({ timeout: 120_000 });
 
@@ -436,6 +515,57 @@ export const importParticipants = (
       summary: await summary.innerText(),
       refused: await dialog.getByRole("row").filter({ hasNotText: "Reason" }).allInnerTexts(),
     };
+  });
+
+/** Chooses a file that is too long to import, and waits for the page to say how long it may be. */
+export const readImportLimit = (world: World, page: Page, key: EventKey, csv: string) =>
+  inBrowser(world, "Import too long a file", async () => {
+    await chooseImportFile(world, page, key, csv);
+
+    const refusal = page.getByText(/^Cannot update more than \d+ registrations at once/).first();
+
+    await refusal.waitFor();
+
+    return Number(/more than (\d+) registrations/.exec(await refusal.innerText())?.[1]);
+  });
+
+/** Writes an email to every participant and schedules it for `sendAt`, written as `2026-12-31T19:00`. */
+export const scheduleCampaign = (
+  world: World,
+  page: Page,
+  key: EventKey,
+  {
+    subject,
+    text,
+    sendAt,
+  }: { readonly subject: string; readonly text: string; readonly sendAt: string },
+) =>
+  inBrowser(world, "Schedule an email", async () => {
+    const [day = "", time = ""] = sendAt.split("T");
+
+    await openEventPage(world, page, key, "/communications/new");
+    await page.getByRole("textbox", { name: "Subject" }).fill(subject);
+    await page.getByRole("textbox", { name: "Message" }).click();
+    await page.keyboard.type(text);
+    await page.getByRole("switch", { name: "Schedule for later" }).click();
+    await page.getByRole("button", { name: "Send at" }).click();
+    await page.locator(`[data-day="${day}"]`).getByRole("button").first().click();
+    await page.getByPlaceholder("HH:MM").fill(time);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Tab");
+
+    /** Everything the form says before the organiser commits to a time. */
+    const form = await page.locator("main").innerText();
+
+    await page.getByRole("button", { name: "Schedule email", exact: true }).click();
+    await page.waitForURL((url) => !url.pathname.endsWith("/new"));
+    await page.getByRole("link", { name: subject }).click();
+
+    const said = page.getByText(/^Scheduled for/).first();
+
+    await said.waitFor();
+
+    return { form, said: await said.innerText() };
   });
 
 /** Exports the organisation's audit log. */

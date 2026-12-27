@@ -1,7 +1,9 @@
+import { Effect } from "effect";
 import { randomFor } from "./random.ts";
+import { planTypedText } from "./typedText.ts";
 
 /** Which of the day's events something belongs to. */
-export type EventKey = "fair" | "dinner" | "conference" | "tasting";
+export type EventKey = "fair" | "dinner" | "conference" | "tasting" | "workshop";
 
 /** A code the organiser gives out, with how often it may be used or `null` for no limit. */
 export type DiscountCode = {
@@ -25,18 +27,17 @@ export type EventPlan = {
 };
 
 /** What one person does differently from someone who fills in the form once and leaves. */
-export type Habit =
+type Habit =
   | "none"
   | "abandons"
   | "double-clicks"
   | "retries"
   | "loses-connection"
-  | "reloads"
   | "mistypes-code"
   | "registers-twice";
 
 /** What a person at the dinner does once Stripe asks for money. */
-export type PaymentPlan =
+type PaymentPlan =
   | "pays"
   | "cancels"
   | "expires"
@@ -50,6 +51,8 @@ export type PaymentPlan =
 export type Person = {
   readonly id: string;
   readonly name: string;
+  /** Made-up text they answer written questions with, if any. */
+  readonly writes?: string | undefined;
   /** Their address in the form the app stores it. */
   readonly email: string;
   /** Their address as they type it, perhaps in capitals or with a space around it. */
@@ -80,6 +83,8 @@ export type Sizes = {
   /** How many people the organiser adds to the conference from a spreadsheet during the rush. */
   readonly importedPeople: number;
   readonly helpers: number;
+  /** People who register at the door and are scanned straight away. */
+  readonly walkUps: number;
   readonly cancellations: number;
   /** How long the first registrations take to pour in. */
   readonly swarmMs: number;
@@ -99,6 +104,7 @@ export const PROFILES = {
     conferencePeople: 12,
     importedPeople: 40,
     helpers: 3,
+    walkUps: 5,
     cancellations: 3,
     swarmMs: 8_000,
     doorsMs: 6_000,
@@ -112,6 +118,7 @@ export const PROFILES = {
     conferencePeople: 60,
     importedPeople: 600,
     helpers: 6,
+    walkUps: 40,
     cancellations: 10,
     swarmMs: 90_000,
     doorsMs: 60_000,
@@ -120,7 +127,7 @@ export const PROFILES = {
 } as const satisfies Record<string, Sizes>;
 
 /** Price of a dinner ticket before any discount. */
-export const DINNER_PRICE_CENTS = 4_500;
+const DINNER_PRICE_CENTS = 4_500;
 
 /** Discount codes the organiser creates for the dinner. */
 export const DISCOUNT_CODES = {
@@ -161,6 +168,8 @@ export const UNUSUAL_NAMES = [
 
 const ODD_NAME = 0.3;
 
+const ODD_ANSWER = 0.5;
+
 /** Habits dealt out in turn, so that every one appears even in a small crowd. */
 const HABITS: readonly Habit[] = [
   "none",
@@ -172,7 +181,7 @@ const HABITS: readonly Habit[] = [
   "retries",
   "registers-twice",
   "none",
-  "reloads",
+  "none",
   "loses-connection",
 ];
 
@@ -232,9 +241,18 @@ export function planEvents(sizes: Sizes): Record<EventKey, EventPlan> {
       key: "tasting",
       name: "Cheese tasting",
       slug: "cheese-tasting",
-      capacity: 8,
+      capacity: 6,
       priceCents: 2_000,
       discountCodes: [LIMITED_CODE],
+      sessions: [],
+    },
+    workshop: {
+      key: "workshop",
+      name: "Soap workshop",
+      slug: "soap-workshop",
+      capacity: null,
+      priceCents: 2_500,
+      discountCodes: [],
       sessions: [],
     },
   };
@@ -249,14 +267,24 @@ function burstOffset(random: ReturnType<typeof randomFor>, windowMs: number): nu
 }
 
 /** Plans everyone who tries to register. The same seed and sizes always give the same people and choices. */
-export function planPeople(seed: string, sizes: Sizes): Person[] {
+export const planPeople = Effect.fn("planPeople")(function* (seed: string, sizes: Sizes) {
   const crowd: readonly (readonly [EventKey, number])[] = [
     ["fair", sizes.fairPeople],
     ["dinner", sizes.dinnerPeople],
     ["conference", sizes.conferencePeople],
   ];
 
-  return crowd.flatMap(([event, count]) => {
+  const typed = yield* planTypedText(
+    seed,
+    crowd.reduce((total, [, count]) => total + count, 0),
+  );
+
+  /** One each for the first people at the conference who finish the form, where there is a seat for everyone. */
+  const unusualNames = UNUSUAL_NAMES.values();
+
+  return crowd.flatMap(([event, count], crowdIndex) => {
+    const before = crowd.slice(0, crowdIndex).reduce((total, [, size]) => total + size, 0);
+
     const order = randomFor(seed, event).shuffle(
       Array.from({ length: count }, (_, index) => index),
     );
@@ -265,19 +293,27 @@ export function planPeople(seed: string, sizes: Sizes): Person[] {
       const id = `${event}-${index + 1}`;
       const random = randomFor(seed, id);
       const plainName = `${random.pick(FIRST_NAMES)} ${random.pick(LAST_NAMES)}`;
-      const name = random.chance(ODD_NAME) ? random.pick(UNUSUAL_NAMES) : plainName;
-      const email = `${id}${random.chance(0.15) ? "+tickets" : ""}@example.org`;
+      const habit = HABITS[turn % HABITS.length] ?? "none";
+      const madeUp = typed[before + index];
+      const madeUpName = random.chance(ODD_NAME) ? madeUp?.name : undefined;
+
+      const unusualName =
+        event === "conference" && habit !== "abandons" ? unusualNames.next().value : undefined;
+
+      const suffix = random.pick(["", "", "", "+tickets", `.${madeUp?.mailbox ?? ""}`]);
+      const email = `${id}${suffix}@example.org`;
 
       /** Someone at the dinner already has a payment to get right, so their form is filled in once. The first buyer loses their connection just as they press the button. */
       const dinerHabit: Habit = turn === 0 ? "loses-connection" : "none";
 
       return {
         id,
-        name,
+        name: unusualName ?? madeUpName ?? plainName,
+        writes: random.chance(ODD_ANSWER) ? madeUp?.answer : undefined,
         email,
         typesEmailAs: random.chance(0.15) ? ` ${email.toUpperCase()} ` : email,
         event,
-        habit: event === "dinner" ? dinerHabit : (HABITS[turn % HABITS.length] ?? "none"),
+        habit: event === "dinner" ? dinerHabit : habit,
         payment: PAYMENTS[turn % PAYMENTS.length] ?? "pays",
         address: random.chance(ON_VENUE_WIFI)
           ? VENUE_WIFI
@@ -296,7 +332,7 @@ export function planPeople(seed: string, sizes: Sizes): Person[] {
       };
     });
   });
-}
+});
 
 /** Plans one more person, for a scene that decides for itself what they do. */
 export function planGuest(seed: string, event: EventKey, name: string): Person {

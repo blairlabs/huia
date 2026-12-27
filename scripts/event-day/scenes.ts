@@ -3,7 +3,8 @@ import type { EventKey, Person } from "./cast.ts";
 import type { Broken, Refused } from "./client.ts";
 import { readStoredState } from "./finalState.ts";
 import type { StoredState } from "./finalState.ts";
-import { note, waitingFor } from "./ledger.ts";
+import { heldTickets, note, waitingFor } from "./ledger.ts";
+import type { HeldTicket } from "./ledger.ts";
 import { randomFor } from "./random.ts";
 import { brokenRules } from "./rules.ts";
 import type { Rule } from "./rules.ts";
@@ -86,3 +87,12 @@ export const openSeats = Effect.fn("openSeats")(function* <R>(
     discard: true,
   });
 });
+
+/** People who hold a ticket and are not one of the browser visitors, in an order the seed decides. */
+export function shuffledHolders(world: World, event: EventKey, purpose: string): HeldTicket[] {
+  const holders = heldTickets(world.ledger, event)
+    .filter(({ email }) => !email.includes(".browser@"))
+    .toSorted((a, b) => a.email.localeCompare(b.email));
+
+  return randomFor(world.seed, purpose).shuffle(holders);
+}

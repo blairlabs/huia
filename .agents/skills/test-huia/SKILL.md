@@ -52,8 +52,10 @@ Run `pnpm db:reset` to empty the database, file storage and Stripe emulator stat
 
 ## A whole event day
 
-`pnpm e2e:event-day` plays a full day against its own temporary copy of Huia: three events, a rush of registrations, payments, cancellations, a campaign, and scanning at the doors. It then compares the database, dashboard and exports with its own record of what each person did. It needs no `pnpm dev`, picks free ports and cleans up after itself.
+`pnpm e2e:event-day` plays a full day against its own temporary copy of Huia: five main events, a rush of registrations, payments, imports, cancellations, campaigns and scanning at the doors. It then compares the database, dashboard and exports with its own record of what each person did. It needs no `pnpm dev`, picks free ports and cleans up after itself. A red run is a finding, not a broken script: it names what a person would have experienced.
 
-- `--profile large` runs a bigger crowd. `--people`, `--seats` and `--helpers` change the sizes.
-- `--seed <seed>` repeats the people and their choices. Timing still varies, so who gets the last seat can too.
-- To add a scenario, write a `Scene` in `scripts/event-day/story.ts` and add it to `STORY`. If it needs a new check, add a rule to `scripts/event-day/rules.ts` and a case to `rules.test.ts`.
+- The small day takes about 5 minutes. `--profile large` runs a bigger crowd. `--people`, `--seats` and `--helpers` change the sizes.
+- `--seed <seed>` repeats the people, what they type and their choices. Timing still varies, so who gets the last seat can too.
+- To add a scenario, write it in the file in `scripts/event-day/` that fits its topic, and call it from a `Scene` in `story.ts` or `doorScenes.ts`. If it needs a new check, add a rule: to `rules.ts` with a case in `rules.test.ts` when it compares the day's record with the final state, or beside the scene when only the scene can tell.
+- Expect what a person would reasonably expect, never what the app does now. Prove a new check by breaking the app in a scratch worktree and watching it fail.
+- Past bugs cluster around answers that never arrived, pages that were open too long, an event filling up or closing meanwhile, and text that looks like code. Start there.

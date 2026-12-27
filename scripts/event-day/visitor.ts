@@ -20,13 +20,14 @@ import {
   requestCode,
   subscribe,
   unexpectedReply,
+  whileCutOff,
 } from "./client.ts";
 import type { Broken, LosableNetwork, Refused } from "./client.ts";
 import { causeOf, heldTickets, note, timed, workAround } from "./ledger.ts";
 import type { Outcome } from "./ledger.ts";
 import { randomFor } from "./random.ts";
-import { reportProblem, waitFor } from "./world.ts";
-import type { Lingering, StoryError, Verification, World } from "./world.ts";
+import { StoryError, reportProblem, waitFor } from "./world.ts";
+import type { Lingering, Verification, World } from "./world.ts";
 
 type PublicEvent = NonNullable<FunctionReturnType<typeof api.events.queries.getPublic>>;
 
@@ -88,6 +89,22 @@ function answersOf(page: PublicEvent, person: Person): Answer[] {
       const given = { optionId: option.id, label: option.label };
 
       return { fieldId, label, given, read: option.label };
+    }
+
+    if (type === "phone") {
+      return {
+        fieldId,
+        label,
+        given: { country: "NZ", text: "021 123 4567" },
+        read: "+64211234567",
+      };
+    }
+
+    if (person.writes !== undefined) {
+      /** Only a long answer has room for a new line. */
+      const text = type === "textarea" ? person.writes : person.writes.replaceAll("\n", " ").trim();
+
+      return { fieldId, label, given: text, read: text };
     }
 
     const text = `Answer ${index + 1}: no nuts, "please" (${person.name})`;
@@ -237,10 +254,17 @@ const submitFreeForm = (
     }),
   );
 
+const gaveUp = ({ id }: Person) =>
+  new StoryError({
+    operation: "Ask for a verification code",
+    reason: "GaveUp",
+    message: `${id} gave up after being told to wait.`,
+  });
+
 /**
  * Opens the form for a free event and gets a code, unless they `saved` one, for a scene that decides when to send it and as the page looked when.
  *
- * @returns The form, or `undefined` when they give up after being told to wait.
+ * @returns The form, or fails with `StoryError` when they give up after being told to wait.
  */
 export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (
   world: World,
@@ -250,7 +274,7 @@ export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (
   const { client, page, readPage, network } = yield* openEventPage(world, person);
   const verification = saved ?? (yield* verifyEmail(world, person));
 
-  if (!verification) return undefined;
+  if (!verification) return yield* gaveUp(person);
 
   return {
     client,
@@ -264,19 +288,14 @@ export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (
 
 /** The connection drops while the form is on its way and comes back a few seconds later. The page can't know whether it arrived. */
 export const loseConnection = Effect.fn("loseConnection")(function* (
-  { cutDuringNextRequest, restore }: LosableNetwork,
+  network: LosableNetwork,
   submit: Effect.Effect<unknown, Refused | Broken>,
 ) {
-  const cut = cutDuringNextRequest.pipe(
-    Effect.andThen(Effect.sleep("3 seconds")),
-    Effect.andThen(restore),
-  );
-
   const unanswered = Effect.catchTag(submit, "Broken", (failure: Broken) =>
     failure.message.includes("Connection lost") ? Effect.void : Effect.fail(failure),
   );
 
-  yield* Effect.all([cut, unanswered], { concurrency: "unbounded", discard: true });
+  yield* whileCutOff(network, unanswered);
 });
 
 const registerFree = Effect.fnUntraced(function* (
@@ -437,6 +456,10 @@ const readStripeSession = (world: World, sessionId: string) =>
     return { session, cents, isPaid: payment_status === "paid" };
   });
 
+/** Whether Stripe took the money for a payment. */
+export const isPaid = (world: World, sessionId: string) =>
+  Effect.map(readStripeSession(world, sessionId), (session) => session.isPaid);
+
 /** Sends Stripe's "payment finished" webhook the way Stripe does, `times` times at once with one event ID. */
 export const sendPaymentWebhook = Effect.fn("sendPaymentWebhook")(function* (
   world: World,
@@ -551,7 +574,7 @@ const DISCOUNTS: Partial<Record<Person["payment"], string>> = {
 /**
  * Opens the form for a paid event and gets a code, ready to press "Continue to payment". Two forms with one `submissionKey` are the same browser tab.
  *
- * @returns The form, or `undefined` when they give up after being told to wait.
+ * @returns The form, or fails with `StoryError` when they give up after being told to wait.
  */
 export const fillInPaidForm = Effect.fn("fillInPaidForm")(function* (
   world: World,
@@ -564,7 +587,7 @@ export const fillInPaidForm = Effect.fn("fillInPaidForm")(function* (
 
   const verification = yield* verifyEmail(world, person);
 
-  if (!verification) return undefined;
+  if (!verification) return yield* gaveUp(person);
 
   return {
     client,
@@ -588,7 +611,7 @@ export const fillInPaidForm = Effect.fn("fillInPaidForm")(function* (
 });
 
 /** A form that `fillInPaidForm` filled in. */
-export type PaidForm = NonNullable<Effect.Success<ReturnType<typeof fillInPaidForm>>>;
+export type PaidForm = Effect.Success<ReturnType<typeof fillInPaidForm>>;
 
 /** Answer to pressing "Continue to payment". */
 export type CheckoutAnswer = Effect.Success<ReturnType<PaidForm["checkOut"]>>;
@@ -604,7 +627,7 @@ export const paymentIn = (url: string) => new URL(url).pathname.split("/").at(-1
 export const payOnOldPage = Effect.fn("payOnOldPage")(function* (world: World, sessionId: string) {
   yield* pressOnStripe(world, sessionId, "pay");
 
-  return (yield* readStripeSession(world, sessionId)).isPaid;
+  return yield* isPaid(world, sessionId);
 });
 
 /** Compares the amount on the payment page with what the organiser's prices say. */
@@ -645,7 +668,11 @@ const visitPaidEvent = Effect.fnUntraced(function* (
   world: World,
   person: Person,
 ): Effect.fn.Return<Outcome, Refused | Broken | StoryError, Scope.Scope> {
-  const form = yield* fillInPaidForm(world, person);
+  const form = yield* fillInPaidForm(world, person).pipe(
+    Effect.catchTag("StoryError", (failure) =>
+      failure.reason === "GaveUp" ? Effect.undefined : Effect.fail(failure),
+    ),
+  );
 
   if (!form) return "gave up after being told to wait";
 
@@ -746,12 +773,15 @@ function visitOnce(world: World, person: Person) {
     : visitFreeEvent(world, person);
 }
 
-const ON_ANOTHER_NETWORK =
-  "Someone came back on another network. On the same one they would have had to wait a minute for another code";
+/** Someone goes on with their phone, which is on another network than the computer they first registered with. */
+export const onPhone = (world: World, person: Person): Person => {
+  workAround(
+    world.ledger,
+    "Someone came back on another network. On the same one they would have had to wait a minute for another code",
+  );
 
-/** Address of someone's phone, which is on another network than the computer they first registered with. */
-export const phoneAddress = (world: World, person: Person) =>
-  `127.78.0.${2 + randomFor(world.seed, person.id).int(0, 249)}`;
+  return { ...person, address: `127.78.0.${2 + randomFor(world.seed, person.id).int(0, 249)}` };
+};
 
 /** Runs one person's whole visit and records how it ended. A failure stops them, not the crowd. */
 export const visit = Effect.fn("visit")(function* (world: World, person: Person) {
@@ -764,9 +794,6 @@ export const visit = Effect.fn("visit")(function* (world: World, person: Person)
       return "abandoned the form" as const;
     }
 
-    /** Reloading before asking for a code loses the form, so they start again. */
-    if (person.habit === "reloads") yield* Effect.scoped(openEventPage(world, person));
-
     const outcome = yield* visitOnce(world, person).pipe(
       /** Someone just gave a seat back, and the page tells them to register after all. */
       Effect.catchTag("Refused", (refusal) =>
@@ -778,10 +805,8 @@ export const visit = Effect.fn("visit")(function* (world: World, person: Person)
 
     /** They forget they have registered and try again on their phone. */
     if (person.habit === "registers-twice" && outcome === "registered") {
-      workAround(world.ledger, ON_ANOTHER_NETWORK);
       yield* visitOnce(world, {
-        ...person,
-        address: phoneAddress(world, person),
+        ...onPhone(world, person),
         typesEmailAs: person.email.toUpperCase(),
       });
     }
@@ -805,13 +830,10 @@ export const visit = Effect.fn("visit")(function* (world: World, person: Person)
 
 /** Runs the visit of someone from the waitlist who opens the "a spot has opened" email on their phone. */
 export const comeBack = Effect.fn("comeBack")(function* (world: World, person: Person) {
-  workAround(world.ledger, ON_ANOTHER_NETWORK);
-
   yield* visit(world, {
-    ...person,
+    ...onPhone(world, person),
     habit: "none",
     payment: "pays",
-    address: phoneAddress(world, person),
     arrivesAfterMs: person.comesBackAfterMs,
   });
 

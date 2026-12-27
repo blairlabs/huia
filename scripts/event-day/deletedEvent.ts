@@ -1,9 +1,9 @@
 import { Effect } from "effect";
 import { api } from "../../convex/_generated/api.js";
 import { planGuest } from "./cast.ts";
-import type { EventPlan } from "./cast.ts";
 import { attempt, openTab, subscribe } from "./client.ts";
 import { openHelper } from "./doors.ts";
+import { openPassingEvent } from "./passingEvent.ts";
 import type { RuleInfo } from "./rules.ts";
 import {
   fillInPaidForm,
@@ -22,15 +22,9 @@ const REFUNDED: RuleInfo = {
     "Someone pays for an event that no longer exists and hears nothing about their money.",
 };
 
-const PLAN: EventPlan = {
-  key: "tasting",
-  name: "Pottery workshop",
-  slug: "pottery-workshop",
-  capacity: 5,
-  priceCents: 3_000,
-  discountCodes: [],
-  sessions: [],
-};
+const PLAN = { name: "Pottery workshop", slug: "pottery-workshop" };
+
+const PRICE_CENTS = 3_000;
 
 /** Someone at the payment page of an event, on the "payment successful" page or about to be. */
 type Buyer = { readonly name: string; readonly sessionId: string; readonly email: string };
@@ -41,39 +35,17 @@ export const deleteEventDuringPayment = Effect.fn("deleteEventDuringPayment")(fu
 ) {
   const { client: organizer } = yield* openHelper(world, "the organiser", world.dashboard);
 
-  const eventId = yield* attempt(world.ledger, "Create an event", async () => {
-    const id = await organizer.mutation(api.events.edit.create, { name: PLAN.name });
-
-    await organizer.mutation(api.events.edit.update, {
-      eventId: id,
-      slug: PLAN.slug,
-      capacity: PLAN.capacity ?? 0,
-      ticketPriceCents: PLAN.priceCents,
-    });
-    await organizer.mutation(api.events.lifecycle.setStatus, {
-      eventId: id,
-      from: "draft",
-      status: "open",
-    });
-
-    return id;
+  const { eventId, here } = yield* openPassingEvent(world, organizer, PLAN, {
+    capacity: 5,
+    ticketPriceCents: PRICE_CENTS,
   });
-
-  world.ledger.passingEvents.push(PLAN.name);
-
-  /** The same day as everyone else sees, except that this event stands in for the tasting. */
-  const here: World = {
-    ...world,
-    events: { ...world.events, tasting: PLAN },
-    eventIds: new Map([...world.eventIds, ["tasting", eventId]]),
-  };
 
   const reachPayment = Effect.fnUntraced(function* (name: string) {
     const person = planGuest(world.seed, "tasting", name);
     const form = yield* fillInPaidForm(here, person);
-    const answer = yield* form?.checkOut() ?? Effect.undefined;
+    const answer = yield* form.checkOut();
 
-    if (answer?.kind !== "redirect") {
+    if (answer.kind !== "redirect") {
       yield* reportProblem(world, `${person.id} never reached the payment page for ${PLAN.name}`);
 
       return [];
@@ -89,7 +61,7 @@ export const deleteEventDuringPayment = Effect.fn("deleteEventDuringPayment")(fu
   if (!atPayment || !paid) return;
 
   const recordPayment = ({ email, sessionId }: Buyer) => {
-    world.ledger.payments.push({ event: "tasting", email, sessionId, cents: PLAN.priceCents });
+    world.ledger.payments.push({ event: "tasting", email, sessionId, cents: PRICE_CENTS });
   };
 
   yield* pressOnStripe(world, paid.sessionId, "pay-delayed");

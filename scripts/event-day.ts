@@ -142,7 +142,7 @@ const simulate = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const directory = yield* Effect.orDie(fs.makeTempDirectoryScoped({ prefix: "huia-event-day-" }));
   /** One more helper than work the doors, whose access is taken away during the day. */
-  const staff = planStaff(sizes.helpers + 1);
+  const staff = planStaff(sizes.helpers + 3);
   const serviceLog: string[] = [];
 
   yield* Console.log("Starting a private copy of Huia…");
@@ -160,7 +160,7 @@ const simulate = Effect.fnUntraced(function* (
 
   yield* watchStrayRejections(ledger);
 
-  const people = planPeople(seed, sizes);
+  const people = yield* planPeople(seed, sizes);
 
   const spamChecks = yield* solveSpamChecksAhead(services, ledger, people.length);
 
@@ -241,7 +241,7 @@ const eventDay = Command.make(
   "event-day",
   {
     profile: Flag.Literals("profile", ["small", "large"]).pipe(
-      Flag.withDescription("Size of the day: small takes about 2 minutes, large about 6."),
+      Flag.withDescription("Size of the day: small takes about 5 minutes, large about 20."),
       Flag.withDefault("small"),
     ),
     seed: Flag.String("seed").pipe(

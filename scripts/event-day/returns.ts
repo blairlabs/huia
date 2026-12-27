@@ -2,16 +2,19 @@ import { Clock, Effect } from "effect";
 import { api } from "../../convex/_generated/api.js";
 import { planGuest } from "./cast.ts";
 import type { Person } from "./cast.ts";
-import { attempt } from "./client.ts";
+import { attempt, openTab, requestCode, unexpectedReply } from "./client.ts";
 import { eventIdOf, openHelper } from "./doors.ts";
-import { causeOf, note, workAround } from "./ledger.ts";
+import { causeOf, note } from "./ledger.ts";
+import type { RuleInfo } from "./rules.ts";
 import {
   askForTicketAgain,
+  confirmationSubject,
   fillInFreeForm,
   joinWaitlist,
   loseConnection,
-  phoneAddress,
+  onPhone,
   recordTicket,
+  ticketFromEmail,
   verifyEmail,
   visit,
 } from "./visitor.ts";
@@ -21,15 +24,6 @@ import type { Verification, World } from "./world.ts";
 /** Fills in the form for the conference and sends it, which must give them a ticket. */
 const registerForConference = Effect.fnUntraced(function* (world: World, person: Person) {
   const form = yield* fillInFreeForm(world, person);
-
-  if (!form) {
-    return yield* new StoryError({
-      operation: "Fill in the form for the conference",
-      reason: "Unexpected",
-      message: `${person.id} never got a verification code.`,
-    });
-  }
-
   const answer = yield* form.submit(form.page);
 
   if (answer.kind !== "registered") {
@@ -84,11 +78,7 @@ export const deleteAndReturn = Effect.fn("deleteAndReturn")(function* (world: Wo
 
   if (deleted) world.ledger.removed.push(deleted);
 
-  workAround(
-    world.ledger,
-    "Someone came back on another network. On the same one they would have had to wait a minute for another code",
-  );
-  yield* registerForConference(world, { ...person, address: phoneAddress(world, person) });
+  yield* registerForConference(world, onPhone(world, person));
   world.ledger.reached.add("someone whose registration was deleted registered again");
 }, Effect.scoped);
 
@@ -113,9 +103,9 @@ export const useSavedCodes = Effect.fn("useSavedCodes")(function* (world: World)
     yield* Effect.sleep(Math.max(0, CODE_LIFETIME_MS - age));
 
     const form = yield* fillInFreeForm(world, person, verification);
-    const answer = yield* form?.submit(form.page) ?? Effect.undefined;
+    const answer = yield* form.submit(form.page);
 
-    if (answer?.kind === "code-rejected") {
+    if (answer.kind === "code-rejected") {
       const { message } = answer;
 
       world.ledger.refusals.push({
@@ -126,7 +116,7 @@ export const useSavedCodes = Effect.fn("useSavedCodes")(function* (world: World)
     } else {
       yield* reportProblem(
         world,
-        `${person.id} used a code after it expired and got: ${answer?.kind ?? "no form"}`,
+        `${person.id} used a code after it expired and got: ${answer.kind}`,
       );
     }
 
@@ -139,9 +129,6 @@ export const useSavedCodes = Effect.fn("useSavedCodes")(function* (world: World)
 export const loseWaitlistAnswer = Effect.fn("loseWaitlistAnswer")(function* (world: World) {
   const person = planGuest(world.seed, "fair", "Kahu");
   const form = yield* fillInFreeForm(world, person);
-
-  if (!form) return yield* reportProblem(world, `${person.id} never got a verification code`);
-
   const answer = yield* form.submit(form.page);
 
   if (answer.kind !== "full") {
@@ -164,17 +151,75 @@ export const loseResendAnswer = Effect.fn("loseResendAnswer")(function* (world: 
 
   yield* registerForConference(world, person);
 
-  const onPhone = { ...person, address: phoneAddress(world, person) };
-  const form = yield* fillInFreeForm(world, onPhone);
-
-  if (!form) return yield* reportProblem(world, `${person.id} never got a verification code`);
-
+  const again = onPhone(world, person);
+  const form = yield* fillInFreeForm(world, again);
   const answer = yield* form.submit(form.page);
 
   if (answer.kind !== "already-registered") {
     return yield* reportProblem(world, `${person.id} registered twice and got: ${answer.kind}`);
   }
 
-  yield* askForTicketAgain(world, form.client, onPhone, form.verification, form.network);
+  yield* askForTicketAgain(world, form.client, again, form.verification, form.network);
   world.ledger.reached.add("someone lost their connection while asking for their ticket again");
+}, Effect.scoped);
+
+const TOLD_OF_BOUNCE: RuleInfo = {
+  name: "Someone whose address takes no more mail is told so",
+  severity: "major",
+  experience:
+    "One email to someone bounced or was marked as spam months ago. Every form now tells them to check their email for a code that is never sent, and nothing says to use another address.",
+};
+
+/** How long someone looks at their empty inbox. Codes arrive within a second or two. */
+const LOOKS_FOR_CODE_MS = 8_000;
+
+/** Someone's ticket email comes back as undeliverable, and they then ask for a code for another event with the same address. Nobody presses the bounce: the dev mailbox plays the part of Resend's webhook. */
+export const registerAfterBounce = Effect.fn("registerAfterBounce")(function* (world: World) {
+  const person = planGuest(world.seed, "conference", "Rewi");
+
+  yield* registerForConference(world, person);
+  yield* ticketFromEmail(world, person);
+
+  const client = yield* openTab(world);
+
+  yield* attempt(world.ledger, "Bounce an email", async () => {
+    const sent = await client.query(api.dev.outbox.list, {});
+
+    const ticketEmail = sent?.find(
+      ({ to, subject }) =>
+        to === person.email && subject === confirmationSubject(world.events.conference.name),
+    );
+
+    if (!ticketEmail) throw unexpectedReply("Bounce an email", 0, `no ticket for ${person.email}`);
+
+    await client.mutation(api.dev.outbox.simulateProblem, {
+      outboxId: ticketEmail._id,
+      type: "email.bounced",
+    });
+  });
+  world.ledger.bounced.add(person.email);
+
+  const alreadyRead = world.inbox.length;
+
+  const told = yield* requestCode(world, {
+    eventSlug: world.events.fair.slug,
+    email: person.email,
+    address: onPhone(world, person).address,
+  }).pipe(
+    Effect.as(null),
+    Effect.catchTag("Refused", ({ message }) => Effect.succeed(message)),
+  );
+
+  yield* Effect.sleep(LOOKS_FOR_CODE_MS);
+
+  const isSent = world.inbox.slice(alreadyRead).some(({ to }) => to === person.email);
+
+  if (told === null && !isSent) {
+    world.violations.push({
+      rule: TOLD_OF_BOUNCE,
+      found: `${person.email} bounced once. The form for another event said a code was on its way, and none was sent`,
+    });
+  }
+
+  world.ledger.reached.add("someone whose ticket email bounced registered for another event");
 }, Effect.scoped);

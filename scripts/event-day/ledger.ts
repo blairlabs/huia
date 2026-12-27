@@ -29,6 +29,7 @@ export type RefusalCause =
   | "registrations are closed"
   | "a question needs an answer"
   | "payment already in progress"
+  | "Stripe is not answering"
   | "capacity below the people registered"
   | "ticket for another event"
   | "ticket QR code expired"
@@ -46,7 +47,7 @@ export const MOMENTS = [
   "several people paid for the last seats at once",
   "the price rose while someone was paying",
   "registrations closed while someone was paying",
-  "someone paid in two tabs",
+  "people corrected their details with the payment page open",
   "a phone reloaded the page while waiting for the code",
   "someone lost their connection while sending the form",
   "someone lost their connection on the way to the payment page",
@@ -58,7 +59,7 @@ export const MOMENTS = [
   "a question was added while someone filled in the form",
   "one person signed up for two events in a row",
   "someone whose registration was deleted registered again",
-  "someone went back from the payment page",
+  "people left the payment page and came back",
   "a real browser registered while the crowd was registering",
   "a real browser paid for a ticket",
   "someone took a freed spot at the fair",
@@ -80,6 +81,13 @@ export const MOMENTS = [
   "a helper reloaded the page after a scan made offline",
   "a disputed ticket was refused as suspended, then void",
   "a deleted, an expired and another event's ticket were refused",
+  "someone whose ticket email bounced registered for another event",
+  "the last seat went while someone was filling in the form",
+  "two organisers edited the same person",
+  "two helpers used one tablet in turn",
+  "people registered at the door while an email went out",
+  "the organiser imported their own export",
+  "someone in New York read about an event that is on today",
 ] as const;
 
 /** One of `MOMENTS`. */
@@ -124,7 +132,7 @@ export type Opening = {
 };
 
 /** Someone who did what a refusal said, waited that long and was refused again. */
-export type WaitInVain = {
+type WaitInVain = {
   readonly event: EventKey;
   readonly who: string;
   readonly message: string;
@@ -133,7 +141,7 @@ export type WaitInVain = {
 };
 
 /** Someone who was told to wait before they could get a verification code. */
-export type ToldToWait = {
+type ToldToWait = {
   readonly event: EventKey;
   readonly email: string;
   readonly message: string;
@@ -166,6 +174,8 @@ export type Ledger = {
   readonly workarounds: Map<string, number>;
   /** Events created and deleted again inside one scene, which no other rule looks at. */
   readonly passingEvents: string[];
+  /** Addresses that no longer take mail, which Huia rightly stops writing to. */
+  readonly bounced: Set<string>;
   /** Registrations the organiser deleted. */
   readonly removed: HeldTicket[];
   readonly campaigns: {
@@ -173,6 +183,14 @@ export type Ledger = {
     readonly subject: string;
     /** Who should get it, and what their own copy should say. */
     readonly copies: readonly { readonly to: string; readonly text: string }[];
+    /** People who registered while it was being sent, who may get it once or not at all. */
+    readonly late?: readonly string[];
+  }[];
+  /** Emails an organiser scheduled for one person, and when each was due. */
+  readonly scheduledCampaigns: {
+    readonly subject: string;
+    readonly dueAt: number;
+    readonly to: string;
   }[];
   readonly scans: Scan[];
   /** Check-ins a helper took back. */
@@ -208,8 +226,10 @@ export function newLedger(startedAt: number): Ledger {
     lostPayments: new Set(),
     workarounds: new Map(),
     passingEvents: [],
+    bounced: new Set(),
     removed: [],
     campaigns: [],
+    scheduledCampaigns: [],
     scans: [],
     undone: [],
     reached: new Set(),
@@ -243,6 +263,8 @@ const CAUSES: readonly (readonly [RegExp, RefusalCause])[] = [
   [/^This discount code is invalid or can't be used$/, "discount code not recognised"],
   [/^Registration is closed for this event\b/, "registrations are closed"],
   [/^.+ is required$/, "a question needs an answer"],
+  [/^Stripe could not open this checkout\. Try again, .+$/, "Stripe is not answering"],
+  [/^We could not confirm with Stripe .+ Try again shortly\.$/, "Stripe is not answering"],
   [/^A checkout for this email is already in progress\. .+$/, "payment already in progress"],
   [
     /^Capacity can't be lower than the \d+ people already registered or checking out\. .+$/,

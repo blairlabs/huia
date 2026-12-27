@@ -95,36 +95,42 @@ const NOWHERE = "ws://127.0.0.1:9";
 /** A connection to give a Convex client, and the switches that break and mend it. */
 export type LosableNetwork = {
   readonly LosableWebSocket: typeof WebSocket;
-  readonly cutDuringNextRequest: Effect.Effect<void>;
+  /** Drops the connection when the answer to the next request arrives, before the app sees it, and refuses new ones until `restore`. Finishes once the connection is down. */
+  readonly loseNextAnswer: Effect.Effect<void>;
   readonly restore: Effect.Effect<void>;
 };
 
-/** Makes a connection that can be cut the moment the next mutation or action has been sent, before its answer can arrive. */
+/** Makes a connection that can lose the answer to a mutation or action. Cutting it any sooner may stop the server before it has done anything, which would prove nothing about a second try. */
 export function losableNetwork(): LosableNetwork {
   const live = new Set<WebSocket>();
   let down = false;
-  let onRequestSent: (() => void) | undefined;
+  let onAnswer: (() => void) | undefined;
 
   class LosableWebSocket extends WebSocket {
     constructor(url: string | URL, protocols?: string | string[]) {
       super(down ? NOWHERE : url, protocols);
       live.add(this);
       this.addEventListener("close", () => live.delete(this));
-    }
+      /** Added before Convex's own listener, so it can keep the answer from it. */
+      this.addEventListener("message", (event) => {
+        const data: unknown = event.data;
 
-    override send(data: Parameters<WebSocket["send"]>[0]) {
-      super.send(data);
+        // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A socket gets text or bytes, and Convex's messages are the text ones.
+        if (!onAnswer || typeof data !== "string") return;
 
-      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A socket sends text or bytes, and Convex's messages are the text ones.
-      if (typeof data === "string" && /"type":"(?:Mutation|Action)"/.test(data)) onRequestSent?.();
+        if (!/"type":"(?:Mutation|Action)Response"/.test(data)) return;
+
+        event.stopImmediatePropagation();
+        onAnswer();
+      });
     }
   }
 
   return {
     LosableWebSocket,
-    cutDuringNextRequest: Effect.callback<void>((resume) => {
-      onRequestSent = () => {
-        onRequestSent = undefined;
+    loseNextAnswer: Effect.callback<void>((resume) => {
+      onAnswer = () => {
+        onAnswer = undefined;
         down = true;
 
         for (const socket of live) socket.close();
@@ -137,6 +143,20 @@ export function losableNetwork(): LosableNetwork {
     }),
   };
 }
+
+/** Does `work`, and cuts the connection for three seconds from the moment its first answer is on the way. */
+export const whileCutOff = <A, E, R>(
+  { loseNextAnswer, restore }: Pick<LosableNetwork, "loseNextAnswer" | "restore">,
+  work: Effect.Effect<A, E, R>,
+): Effect.Effect<void, E, R> =>
+  Effect.all(
+    [
+      /** First in the list, so that it is ready before the request is sent. */
+      loseNextAnswer.pipe(Effect.andThen(Effect.sleep("3 seconds")), Effect.andThen(restore)),
+      work,
+    ],
+    { concurrency: "unbounded", discard: true },
+  );
 
 /** Keeps a query live, as `useQuery` does, and returns a function that reads its latest result. */
 export function subscribe<Query extends FunctionReference<"query">>(

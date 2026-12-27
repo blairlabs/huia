@@ -14,7 +14,7 @@ import type { EventDayServices, StaffAccount } from "./services.ts";
 /** Failure returned when the story itself cannot go on, such as a page that never shows an expected button. */
 export class StoryError extends Data.TaggedError("StoryError")<{
   readonly operation: string;
-  readonly reason: "TimedOut" | "Unexpected";
+  readonly reason: "TimedOut" | "Unexpected" | "GaveUp";
   readonly message: string;
   readonly cause?: unknown;
 }> {}
@@ -67,7 +67,7 @@ export type Lingering = {
 };
 
 /** A verification code someone was sent and has not used yet. */
-export type SavedCode = {
+type SavedCode = {
   readonly person: Person;
   readonly verification: Verification;
   readonly askedAt: number;
@@ -80,7 +80,7 @@ export type Verification = {
 };
 
 /** A QR code someone saved as a screenshot. */
-export type SavedQr = {
+type SavedQr = {
   readonly ticket: HeldTicket;
   readonly payload: string;
   readonly savedAt: number;
@@ -199,7 +199,7 @@ const capturedEmails = Schema.Array(
 const decodeCapturedEmails = Schema.decodeUnknownEffect(capturedEmails);
 
 /** Reads the address from `Name <address>`, or returns a bare address unchanged. */
-const addressIn = (to: string) => /<([^>]+)>$/.exec(to)?.[1] ?? to;
+const addressIn = (to: string) => /<([^<>]+)>$/.exec(to)?.[1] ?? to;
 
 /** Keeps `world.inbox` up to date until the scope closes, by reading new rows of the table where the app captures email. */
 export const followInbox = Effect.fn("followInbox")(function* (world: World) {

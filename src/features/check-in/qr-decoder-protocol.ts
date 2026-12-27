@@ -2,13 +2,14 @@ import { Data, Result } from "effect";
 import type { WorkerErrorDetails } from "@/lib/worker-error";
 import { casesHandled } from "@/shared/defects";
 
-/** Which decoder in the scanner's worker, main-thread, native cascade produced a failure. */
+/** Name of the decoder that produced a failure. */
 export type QrDecoderName = "worker" | "main-thread" | "native";
 
 /** Expected failure of the camera QR decoder cascade, classified by `reason` and carrying the underlying `cause`. */
 export class QrDecoderError extends Data.TaggedError("QrDecoderError")<{
   readonly operation: "createDetector" | "initializeDecoder" | "captureFrame" | "decodeFrame";
   readonly decoder: QrDecoderName;
+  /** Classification that determines whether to retry capture, change decoders, or keep scanning. */
   readonly reason:
     | "InitializationFailed"
     | "DecodeFailed"
@@ -16,18 +17,18 @@ export class QrDecoderError extends Data.TaggedError("QrDecoderError")<{
     | "WorkerStartFailed"
     | "WorkerCrashed"
     | "WorkerRejectedFrame"
+    | "WorkerUnreadableFrame"
+    | "WorkerSilent"
     | "DetectorUnsupported";
   readonly message: string;
   readonly cause?: unknown;
 }> {}
 
-/** Frame sent to the QR decoder worker with its scan id, pixel dimensions, and RGBA pixel buffer. */
-export type QrDecodeRequest = {
-  id: number;
-  width: number;
-  height: number;
-  buffer: ArrayBuffer;
-};
+/** Frame sent to the QR decoder worker, which owns the transferred frame or pixel buffer. */
+export type QrDecodeRequest = { id: number } & (
+  | { frame: VideoFrame }
+  | { width: number; height: number; buffer: ArrayBuffer }
+);
 
 /**
  * Message the QR decoder worker posts back. Every request id gets exactly one `decode-result` or
@@ -36,7 +37,12 @@ export type QrDecodeRequest = {
  */
 export type QrWorkerResponse =
   | { type: "decode-result"; id: number; value: string | null }
-  | { type: "decode-failed"; id: number; error: WorkerErrorDetails }
+  | {
+      type: "decode-failed";
+      id: number;
+      error: WorkerErrorDetails;
+      reason?: "WorkerUnreadableFrame";
+    }
   | {
       type: "decoder-error";
       reason: "InitializationFailed" | "DecodeFailed";
@@ -50,15 +56,18 @@ export type QrDetectOutcome = Result.Result<string | null, QrDecoderError>;
 export type PendingQrScan = { resolve: (outcome: QrDetectOutcome) => void };
 
 function workerFailure(
-  operation: "initializeDecoder" | "decodeFrame",
-  reason: "InitializationFailed" | "DecodeFailed",
+  operation: "initializeDecoder" | "captureFrame" | "decodeFrame",
+  reason: "InitializationFailed" | "DecodeFailed" | "WorkerUnreadableFrame",
   error: WorkerErrorDetails,
 ) {
   return new QrDecoderError({
     operation,
     decoder: "worker",
     reason,
-    message: `The QR decoder worker reported ${error.name}. Reopen the scanner to try again.`,
+    message:
+      reason === "WorkerUnreadableFrame"
+        ? "The QR decoder worker could not read the camera frame. Scanning continues with pixels."
+        : `The QR decoder worker reported ${error.name}. Reopen the scanner to try again.`,
     cause: error,
   });
 }
@@ -89,7 +98,13 @@ export function applyWorkerResponse(
       scan.resolve(
         response.type === "decode-result"
           ? Result.succeed(response.value)
-          : Result.fail(workerFailure("decodeFrame", "DecodeFailed", response.error)),
+          : Result.fail(
+              workerFailure(
+                response.reason === "WorkerUnreadableFrame" ? "captureFrame" : "decodeFrame",
+                response.reason ?? "DecodeFailed",
+                response.error,
+              ),
+            ),
       );
 
       return null;

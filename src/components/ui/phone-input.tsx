@@ -103,6 +103,7 @@ export function PhoneCountryPicker({
 /** Telephone input with a country picker that defaults to `value.country` or the Organisation's Country and preserves digit-relative caret position during formatting. */
 export function PhoneInput({
   id,
+  name,
   value,
   onChange,
   onBlur,
@@ -110,6 +111,7 @@ export function PhoneInput({
   disabled,
 }: {
   id: string;
+  name: string;
   value: PhoneAnswerInput | null;
   onChange: (value: PhoneAnswerInput) => void;
   onBlur?: () => void;
@@ -162,6 +164,7 @@ export function PhoneInput({
       <InputGroupInput
         ref={inputRef}
         id={id}
+        name={name}
         type="tel"
         inputMode="tel"
         autoComplete="tel-national"

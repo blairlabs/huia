@@ -38,6 +38,7 @@ function PhoneField({ label, description, required, id, ...props }: PhoneFieldPr
     >
       <PhoneInput
         id={fieldId}
+        name={field.name}
         value={field.state.value}
         invalid={isInvalid}
         onChange={(next) => field.handleChange(next)}

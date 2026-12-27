@@ -29,6 +29,9 @@ import {
   currentCheckoutAttempt,
   saveCheckoutAttempt,
 } from "@/features/registration/checkout-attempt";
+import { useEarlyInput } from "@/features/registration/use-early-input";
+import { useOrgCountry } from "@/hooks/use-org-country";
+import { replacePhoneInput } from "@/shared/phone";
 import { setDiscountCodeRefusal } from "@/features/registration/discount-code-refusal";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { WaitlistJoined } from "@/features/public-event/waitlist-joined";
@@ -397,6 +400,19 @@ export function RegistrationForm({
     },
   });
 
+  const orgCountry = useOrgCountry();
+
+  const formRef = useEarlyInput((name, value) => {
+    const isPhone = fields.some(({ _id, type }) => type === "phone" && name === `answers.${_id}`);
+
+    form.setFieldValue(
+      // SAFETY: The name comes from an input of this form, which is named after its field's path.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an element's name is only typed as a string
+      name as `answers.${string}`,
+      isPhone ? replacePhoneInput({ country: orgCountry, text: "" }, String(value)) : value,
+    );
+  });
+
   function showOutcome(
     outcome: VerifiedOutcome,
     person: { name: string; email: string },
@@ -534,6 +550,7 @@ export function RegistrationForm({
         </Row>
 
         <form
+          ref={formRef}
           id={formId}
           noValidate
           aria-labelledby={headingId}

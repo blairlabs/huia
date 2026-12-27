@@ -142,6 +142,22 @@ function retrieveSession(id: string): Reply {
   });
 }
 
+const expireSession = Effect.fnUntraced(function* (id: string) {
+  const stored = state.checkoutSessions[id];
+
+  if (!stored) return retrieveSession(id);
+
+  if (stored.session.status !== "open") {
+    return invalid(
+      `Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of ${stored.session.status}.`,
+    );
+  }
+
+  yield* expire(stored);
+
+  return json(stored.session);
+});
+
 /** The succeeded PaymentIntent `id` that pays `session`, with a new charge whose receipt is served from `origin`. */
 function succeededPaymentIntent(
   id: string,
@@ -371,6 +387,7 @@ export const checkoutRoutes = [
   route("POST", "/v1/checkout/sessions", (req) =>
     Effect.sync(() => withIdempotency(req.headers["idempotency-key"], () => createSession(req))),
   ),
+  route("POST", "/v1/checkout/sessions/:id(.+)/expire", (_req, { id = "" }) => expireSession(id)),
   route("GET", "/v1/checkout/sessions/:id(.+)", (_req, { id = "" }) =>
     Effect.sync(() => retrieveSession(id)),
   ),

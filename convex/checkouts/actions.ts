@@ -1,7 +1,7 @@
 "use node";
 
 import { v, ConvexError } from "convex/values";
-import type { ObjectType } from "convex/values";
+import type { Infer, ObjectType } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { api, internal } from "@/convex/_generated/api";
 import type { Stripe } from "stripe";
@@ -35,6 +35,7 @@ import { annotateLogFields } from "@/shared/effect-line-logger";
 import type { LogFields } from "@/shared/log-line";
 import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
 import { MAX_PENDING_CHECKOUTS_PER_EMAIL } from "@/convex/lib/capacity";
+import { checkoutCancellation } from "@/convex/checkouts/lifecycle";
 import type { CheckoutRefusalReason } from "@/convex/checkouts/lifecycle";
 
 /**
@@ -193,7 +194,7 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
       custom_text: checkoutCustomText(prep.refundPolicyUrl),
       expires_at: prep.stripeExpiresAt,
       success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${eventUrl}/register`,
+      cancel_url: `${eventUrl}/register?checkout=cancelled`,
     },
     prep.checkoutId,
   );
@@ -317,7 +318,7 @@ const expireOpenSession = Effect.fnUntraced(function* (
     .pipe(
       Effect.catchTag("StripeRequestError", (error) =>
         Effect.logWarning(
-          "Could not expire superseded Stripe session",
+          "Could not expire an open Stripe session",
           stripeFailureFields(error),
         ).pipe(Effect.andThen(() => stripe.retrieveCheckoutSession(stripeSessionId))),
       ),
@@ -415,6 +416,81 @@ export const expireSupersededSession = internalAction({
         ),
       ),
       (failure) => casesHandled(failure, "Unhandled Stripe action failure"),
+    ),
+});
+
+type CheckoutCancellation = Infer<typeof checkoutCancellation>;
+
+const closeCancelledSession = Effect.fnUntraced(function* (
+  ctx: ActionCtx,
+  stripeSessionId: string,
+): Effect.fn.Return<CheckoutCancellation, StripeRequestError, StripeClient> {
+  const session = yield* expireOpenSession(yield* StripeClient, stripeSessionId);
+
+  if (session.status === "complete") {
+    yield* Effect.promise(() => completePaidSession(ctx, session));
+
+    return { kind: "payment-submitted", stripeSessionId };
+  }
+
+  if (session.status !== "expired") return { kind: "still-held" };
+
+  yield* Effect.promise(() =>
+    ctx.runMutation(internal.checkouts.lifecycle.release, { stripeSessionId, reason: "cancelled" }),
+  );
+
+  return { kind: "released" };
+});
+
+/**
+ * Cancels the newest Checkout opened with a submission key: expires its Stripe session, then
+ * releases its Seat hold only once Stripe reports the session expired. A session that was already
+ * paid, or whose payment is still settling, keeps its seat.
+ *
+ * @returns `still-held` when Stripe is unavailable or keeps the session open, or the attempt is throttled; the hold then runs out at its usual expiry.
+ */
+export const runCheckoutCancellation: (
+  ctx: ActionCtx,
+  args: { submissionKey: string },
+) => Effect.Effect<CheckoutCancellation, never, StripeClient> = Effect.fn(
+  "runCheckoutCancellation",
+)(function* (ctx: ActionCtx, args: { submissionKey: string }) {
+  const target = yield* Effect.promise(() =>
+    ctx.runQuery(internal.checkouts.lifecycle.cancellationTarget, args),
+  );
+
+  if (target.kind !== "pending") return target;
+
+  const { stripeSessionId } = target;
+
+  const allowed = yield* Effect.promise(() =>
+    ctx.runMutation(internal.checkouts.reconciliation.reserveReconciliation, { stripeSessionId }),
+  );
+
+  if (!allowed) return { kind: "still-held" as const };
+
+  return yield* closeCancelledSession(ctx, stripeSessionId).pipe(
+    Effect.catchTag("StripeRequestError", (error) =>
+      Effect.logWarning(
+        "Could not cancel a Stripe Checkout, so its seat stays held until the checkout runs out",
+        stripeFailureFields(error),
+      ).pipe(Effect.as({ kind: "still-held" as const })),
+    ),
+    annotateLogFields({ stripeSessionId }),
+  );
+});
+
+/**
+ * Public action that runs `runCheckoutCancellation` for the browser tab that opened the Checkout.
+ * The submission key is the only proof of ownership, so it must never appear in a URL.
+ */
+export const cancelCheckout = publicAction({
+  args: { submissionKey: v.string() },
+  returns: checkoutCancellation,
+  handler: async (ctx, args): Promise<CheckoutCancellation> =>
+    await runConvexAction(
+      runCheckoutCancellation(ctx, args).pipe(Effect.provide(stripeClientLayer)),
+      Match.valueTags({ StripeConfigError: () => ({ kind: "still-held" as const }) }),
     ),
 });
 

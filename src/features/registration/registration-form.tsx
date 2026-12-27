@@ -28,7 +28,9 @@ import {
   clearCheckoutAttempt,
   currentCheckoutAttempt,
   saveCheckoutAttempt,
+  saveRegistrationDraft,
 } from "@/features/registration/checkout-attempt";
+import { useRegistrationDraft } from "@/features/registration/use-registration-draft";
 import { setDiscountCodeRefusal } from "@/features/registration/discount-code-refusal";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { WaitlistJoined } from "@/features/public-event/waitlist-joined";
@@ -348,6 +350,8 @@ export function RegistrationForm({
   const navigate = useNavigate();
   const [attemptAnswers, setAttemptAnswers] = useState<Record<string, AnswerValue>>({});
   const isPaid = event.ticketPriceCents > 0;
+  const draft = useRegistrationDraft(event.slug);
+  const keptAnswers = { ...draft?.answers, ...attemptAnswers };
 
   const registrationSchema = z
     .object({
@@ -357,21 +361,21 @@ export function RegistrationForm({
       discountCode: z.string(),
     })
     .superRefine((value, ctx) => {
-      validateParticipantAnswers(value.answers, fields, ctx, { keptAnswers: attemptAnswers });
+      validateParticipantAnswers(value.answers, fields, ctx, { keptAnswers });
     });
 
   const defaultAnswers = fields.reduce<Record<string, AnswerValue>>((answers, field) => {
-    answers[field._id] = field.type === "checkbox" ? false : null;
+    answers[field._id] = draft?.answers[field._id] ?? (field.type === "checkbox" ? false : null);
 
     return answers;
   }, {});
 
   const form = useAppForm({
     defaultValues: {
-      attendeeName: "",
-      attendeeEmail: "",
+      attendeeName: draft?.attendeeName ?? "",
+      attendeeEmail: draft?.attendeeEmail ?? "",
       answers: defaultAnswers,
-      discountCode: "",
+      discountCode: draft?.discountCode ?? "",
     } satisfies RegistrationFormValues,
     validators: { onSubmit: registrationSchema },
     listeners: revalidateAfterFailedSubmit,
@@ -463,6 +467,7 @@ export function RegistrationForm({
     if (isPaid) {
       const submissionKey = currentCheckoutAttempt(event.slug) ?? crypto.randomUUID();
       saveCheckoutAttempt(event.slug, submissionKey);
+      saveRegistrationDraft(event.slug, parsed);
       setAttemptAnswers(payload.answers);
 
       const result = await createCheckout({
@@ -554,7 +559,7 @@ export function RegistrationForm({
                 )}
               </form.AppField>
 
-              <ParticipantAnswerFields form={form} fields={fields} keptAnswers={attemptAnswers} />
+              <ParticipantAnswerFields form={form} fields={fields} keptAnswers={keptAnswers} />
             </Stack>
           </Fieldset>
           {isPaid ? (

@@ -9,10 +9,28 @@ import type {
   CheckoutAttempts,
 } from "@/features/registration/checkout-attempt-machine";
 import { casesHandled } from "@/shared/defects";
+import { parseJson } from "@/shared/json";
+import { participantAnswersSchema } from "@/shared/participant-answers";
+import { Result } from "effect";
+import { z } from "zod";
 
 function storageKey(event: string): string {
   return `huia:checkout-attempt:${event}`;
 }
+
+function draftStorageKey(event: string): string {
+  return `huia:registration-draft:${event}`;
+}
+
+const registrationDraftSchema = z.object({
+  attendeeName: z.string(),
+  attendeeEmail: z.string(),
+  answers: participantAnswersSchema,
+  discountCode: z.string(),
+});
+
+/** Registration form details kept in this tab while its visitor is on Stripe's payment page. */
+export type RegistrationDraft = z.infer<typeof registrationDraftSchema>;
 
 function tabStorage(): Storage | null {
   try {
@@ -69,9 +87,9 @@ function send(event: CheckoutAttemptEvent): CheckoutAttempts {
   return attempts;
 }
 
-function readStoredAttempt(event: string): string | null {
+function readTabStorage(key: string): string | null {
   try {
-    return tabStorage()?.getItem(storageKey(event)) ?? null;
+    return tabStorage()?.getItem(key) ?? null;
   } catch {
     return null;
   }
@@ -103,7 +121,7 @@ export function currentCheckoutAttempt(event: string): string | null {
   bindPageLifecycle();
 
   return checkoutAttemptKey(
-    send({ type: "stored-attempt-read", event, stored: readStoredAttempt(event) }),
+    send({ type: "stored-attempt-read", event, stored: readTabStorage(storageKey(event)) }),
     event,
   );
 }
@@ -115,8 +133,26 @@ export function saveCheckoutAttempt(event: string, key: string): void {
   notifyCheckoutAttempt();
 }
 
-/** Forget the Event's submission key, remove its stored copy and notify subscribers. */
+/** Keep the Event's Registration details in session storage until the attempt is cleared or the tab closes. */
+export function saveRegistrationDraft(event: string, draft: RegistrationDraft): void {
+  writeTabStorage((storage) => storage.setItem(draftStorageKey(event), JSON.stringify(draft)));
+}
+
+/** Return the Event's stored Registration details as JSON, a stable snapshot for React, or null when there are none. */
+export function storedRegistrationDraft(event: string): string | null {
+  return readTabStorage(draftStorageKey(event));
+}
+
+/** Parse stored Registration details, treating malformed ones as absent. */
+export function parseRegistrationDraft(stored: string | null): RegistrationDraft | null {
+  if (stored === null) return null;
+
+  return registrationDraftSchema.safeParse(Result.getOrNull(parseJson(stored))).data ?? null;
+}
+
+/** Forget the Event's submission key and Registration details, remove their stored copies and notify subscribers. */
 export function clearCheckoutAttempt(event: string): void {
+  writeTabStorage((storage) => storage.removeItem(draftStorageKey(event)));
   send({ type: "attempt-cleared", event });
   notifyCheckoutAttempt();
 }

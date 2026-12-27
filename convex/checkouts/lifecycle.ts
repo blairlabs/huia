@@ -59,6 +59,7 @@ import { verificationCodeSchema } from "@/shared/verification-code";
 import { orgCountry } from "@/shared/phone";
 import { allowlistGate } from "@/convex/lib/allowlist";
 import { logSweep, writeLog } from "@/convex/lib/log";
+import { casesHandled } from "@/shared/defects";
 
 /** Compares Checkout details with answers sorted by field ID, because Convex stores object keys sorted while a submission lists them in display order. */
 function checkoutFingerprint(input: {
@@ -962,6 +963,56 @@ export const release = internalMutation({
     if (!checkout) return;
 
     await applyCheckoutEvent(ctx, checkout, { type: "checkout-expired", now: Date.now() });
+  },
+});
+
+const submittedPayment = v.object({
+  kind: v.literal("payment-submitted"),
+  stripeSessionId: v.string(),
+});
+
+const nothingToCancel = v.object({ kind: v.literal("nothing-to-cancel") });
+
+/** Result of cancelling a Checkout: its Seat hold was released, its payment was already submitted, it is still held because Stripe did not close it, or there was nothing to cancel. */
+export const checkoutCancellation = v.union(
+  v.object({ kind: v.literal("released") }),
+  submittedPayment,
+  v.object({ kind: v.literal("still-held") }),
+  nothingToCancel,
+);
+
+/** Finds what the submission key's newest Checkout has left to cancel: an open Stripe session, a payment already submitted, or nothing. */
+export const cancellationTarget = internalQuery({
+  args: { submissionKey: v.string() },
+  returns: v.union(
+    v.object({ kind: v.literal("pending"), stripeSessionId: v.string() }),
+    submittedPayment,
+    nothingToCancel,
+  ),
+  handler: async (ctx, { submissionKey }) => {
+    const checkout = isCheckoutAttemptKey(submissionKey)
+      ? await ctx.db
+          .query("checkoutSessions")
+          .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
+          .order("desc")
+          .first()
+      : null;
+
+    if (!checkout?.stripeSessionId) return { kind: "nothing-to-cancel" as const };
+
+    const { status, stripeSessionId } = checkout;
+
+    switch (status) {
+      case "pending":
+        return { kind: "pending" as const, stripeSessionId };
+      case "completed":
+      case "refunded":
+        return { kind: "payment-submitted" as const, stripeSessionId };
+      case "expired":
+        return { kind: "nothing-to-cancel" as const };
+      default:
+        return casesHandled(status);
+    }
   },
 });
 

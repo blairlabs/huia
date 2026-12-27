@@ -132,6 +132,38 @@ describe("checkout attempt storage", () => {
     expect(nextPage.currentCheckoutAttempt("event-a")).toBeNull();
   });
 
+  it("keeps the entered details for the page Stripe returns to, until the attempt is cleared", async () => {
+    const items = stubSessionStorage();
+
+    const draft = {
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      answers: { diet: { optionId: "vegan", label: "Vegan" }, updates: true, note: null },
+      discountCode: "EARLYBIRD",
+    };
+
+    (await loadCheckoutAttempt()).saveRegistrationDraft("event-a", draft);
+
+    const { clearCheckoutAttempt, parseRegistrationDraft, storedRegistrationDraft } =
+      await loadCheckoutAttempt();
+
+    expect(parseRegistrationDraft(storedRegistrationDraft("event-a"))).toEqual(draft);
+    expect(storedRegistrationDraft("event-b")).toBeNull();
+
+    clearCheckoutAttempt("event-a");
+    expect(items.size).toBe(0);
+  });
+
+  it.each([null, "not json", '{"attendeeName":"Ana Ngata"}'])(
+    "treats stored details of %s as absent",
+    async (stored) => {
+      stubSessionStorage();
+      const { parseRegistrationDraft } = await loadCheckoutAttempt();
+
+      expect(parseRegistrationDraft(stored)).toBeNull();
+    },
+  );
+
   it("notifies subscribers when an attempt is saved and cleared", async () => {
     stubSessionStorage();
 

@@ -12,7 +12,7 @@ import {
 import type { ReactNode, RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { useTable } from "@tanstack/react-table";
-import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
+import type { ColumnDef, RowSelectionState, SortingState } from "@tanstack/react-table";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { Button } from "@/components/ui/button";
 import { DataTable, dataTableFeatures } from "@/components/ui/data-table";
@@ -37,24 +37,28 @@ type HarnessProps = {
   rows?: readonly Person[];
   rowSelection?: RowSelectionState;
   enableRowSelection?: boolean;
+  sorting?: SortingState;
   /** Changes nothing a row reads, so `DataTable` skips every row. */
   tick?: number;
 };
 
 const NO_SELECTION: RowSelectionState = {};
+const NO_SORTING: SortingState = [];
 
 function Harness({
   columns,
   rows = PEOPLE,
   rowSelection = NO_SELECTION,
   enableRowSelection = true,
+  sorting = NO_SORTING,
   tick = 0,
 }: HarnessProps) {
   const table = useTable({
     features: dataTableFeatures,
     data: rows,
     columns,
-    state: { rowSelection },
+    state: { rowSelection, sorting },
+    manualSorting: true,
     enableRowSelection,
     getRowId: (row) => row.id,
   });
@@ -163,6 +167,20 @@ test("the stale row check fails a cell that reads table options", () => {
   expect(rowText(0)).toBe("true");
   expect(() =>
     table.render(<Harness columns={optionsColumns} enableRowSelection={false} />),
+  ).toThrow(STALE_ROW);
+  table.unmount();
+});
+
+const stateColumns: ColumnDef<DataTableFeatures, Person>[] = [
+  { id: "sorted", cell: ({ table }) => String(table.store.state.sorting.length > 0) },
+];
+
+test("the stale row check fails a cell that reads table state", () => {
+  const table = mount(<Harness columns={stateColumns} />);
+
+  expect(rowText(0)).toBe("false");
+  expect(() =>
+    table.render(<Harness columns={stateColumns} sorting={[{ id: "sorted", desc: true }]} />),
   ).toThrow(STALE_ROW);
   table.unmount();
 });

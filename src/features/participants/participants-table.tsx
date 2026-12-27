@@ -398,29 +398,18 @@ function sortForColumn(columnId: string): ParticipantSort | undefined {
   return participantSortSchema.options.find((sort) => SORT_COLUMN_IDS[sort] === columnId);
 }
 
-function buildSortableColumns(
-  timeZone: string,
-  searching: boolean,
-  hasCheckInFilter: boolean,
-): ColumnDef<DataTableFeatures, Registration>[] {
-  const searchReason = searching ? SEARCH_SORT_REASON : undefined;
-  const textReason = searchReason ?? (hasCheckInFilter ? CHECK_IN_SORT_REASON : undefined);
-
+function buildSortableColumns(timeZone: string): ColumnDef<DataTableFeatures, Registration>[] {
   return [
     {
       accessorKey: "attendeeName",
       meta: { label: "Name", loadingClassName: "w-32" },
-      header: ({ column }) => (
-        <SortableHeader label="Name" column={column} disabledReason={textReason} />
-      ),
+      header: ({ column }) => <SortableHeader label="Name" column={column} />,
       cell: ({ row }) => <span className="font-medium">{row.original.attendeeName}</span>,
     },
     {
       accessorKey: "attendeeEmail",
       meta: { label: "Email", loadingClassName: "w-52" },
-      header: ({ column }) => (
-        <SortableHeader label="Email" column={column} disabledReason={textReason} />
-      ),
+      header: ({ column }) => <SortableHeader label="Email" column={column} />,
       cell: ({ row }) => (
         <CopyTextButton masked subject="email address" value={row.original.attendeeEmail} />
       ),
@@ -429,9 +418,7 @@ function buildSortableColumns(
       id: "registered",
       meta: { label: "Registered", loadingClassName: "w-36" },
       accessorFn: (row) => row._creationTime,
-      header: ({ column }) => (
-        <SortableHeader label="Registered" column={column} disabledReason={searchReason} />
-      ),
+      header: ({ column }) => <SortableHeader label="Registered" column={column} />,
       cell: ({ row }) => <DateTimeCell value={row.original._creationTime} timeZone={timeZone} />,
     },
   ];
@@ -625,13 +612,13 @@ export function ParticipantsDataTable({
   const columns = useMemo(
     () => [
       selectionColumn<Registration>(),
-      ...buildSortableColumns(timeZone, searching, queryState.hasCheckInFilter),
+      ...buildSortableColumns(timeZone),
       ...buildFieldColumns(columnFields),
       ticketValidityColumn,
       ...buildCheckInColumns(event.checkInSessions),
       actionsColumn,
     ],
-    [timeZone, searching, queryState.hasCheckInFilter, columnFields, event.checkInSessions],
+    [timeZone, columnFields, event.checkInSessions],
   );
 
   const actionsContext = useMemo<ParticipantActionsContextValue>(
@@ -652,6 +639,14 @@ export function ParticipantsDataTable({
     ? []
     : [{ id: SORT_COLUMN_IDS[queryState.listSort], desc: queryState.order === "desc" }];
 
+  function sortDisabledReason(columnId: string) {
+    if (searching) return SEARCH_SORT_REASON;
+
+    return queryState.hasCheckInFilter && columnId !== SORT_COLUMN_IDS.registered
+      ? CHECK_IN_SORT_REASON
+      : undefined;
+  }
+
   function changeSorting(updater: Updater<SortingState>) {
     const [next] = functionalUpdate(updater, sorting);
 
@@ -665,6 +660,7 @@ export function ParticipantsDataTable({
     features: dataTableFeatures,
     data: fieldsLoading ? EMPTY_TABLE_ROWS : (pages.rows ?? EMPTY_TABLE_ROWS),
     columns,
+    meta: { sortDisabledReason },
     state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
     manualSorting: true,
     manualFiltering: true,

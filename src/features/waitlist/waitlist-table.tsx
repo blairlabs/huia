@@ -92,28 +92,21 @@ function ActionsCell({
 
 function buildColumns(
   timeZone: string,
-  searching: boolean,
   onEdit: (entry: WaitlistEntry) => void,
   onDeleted: (entryId: Id<"waitlistEntries">) => void,
 ): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
-  const disabledReason = searching ? SEARCH_SORT_REASON : undefined;
-
   return [
     selectionColumn<WaitlistEntry>(),
     {
       accessorKey: "name",
       meta: { label: "Name", loadingClassName: "w-32" },
-      header: ({ column }) => (
-        <SortableHeader label="Name" column={column} disabledReason={disabledReason} />
-      ),
+      header: ({ column }) => <SortableHeader label="Name" column={column} />,
       cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
     },
     {
       accessorKey: "email",
       meta: { label: "Email", loadingClassName: "w-44" },
-      header: ({ column }) => (
-        <SortableHeader label="Email" column={column} disabledReason={disabledReason} />
-      ),
+      header: ({ column }) => <SortableHeader label="Email" column={column} />,
       cell: ({ row }) => (
         <CopyTextButton masked subject="email address" value={row.original.email} />
       ),
@@ -122,9 +115,7 @@ function buildColumns(
       id: "joinedAt",
       meta: { label: "Joined", loadingClassName: "w-32" },
       accessorFn: (row) => row._creationTime,
-      header: ({ column }) => (
-        <SortableHeader label="Joined" column={column} disabledReason={disabledReason} />
-      ),
+      header: ({ column }) => <SortableHeader label="Joined" column={column} />,
       cell: ({ row }) => <DateTimeCell value={row.original._creationTime} timeZone={timeZone} />,
     },
     {
@@ -190,8 +181,8 @@ export function WaitlistDataTable({
   });
 
   const columns = useMemo(
-    () => buildColumns(timeZone, searching, setEditing, selection.deselect),
-    [timeZone, searching, selection.deselect],
+    () => buildColumns(timeZone, setEditing, selection.deselect),
+    [timeZone, selection.deselect],
   );
 
   const sorting: SortingState = term ? [] : [{ id: SORT_COLUMN_IDS[sort], desc: order === "desc" }];
@@ -209,6 +200,7 @@ export function WaitlistDataTable({
     features: dataTableFeatures,
     data: pages.rows ?? EMPTY_TABLE_ROWS,
     columns,
+    meta: { sortDisabledReason: () => (searching ? SEARCH_SORT_REASON : undefined) },
     state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
     manualSorting: true,
     manualFiltering: true,

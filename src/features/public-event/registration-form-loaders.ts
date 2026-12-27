@@ -1,4 +1,4 @@
-import { Data } from "effect";
+import { Data, Result } from "effect";
 import type { ComponentType } from "react";
 
 type FormName = "registration" | "waitlist";
@@ -17,11 +17,11 @@ export type FormLoader<P> = {
   /** The form, once a download has finished. */
   readonly loaded: () => ComponentType<P> | undefined;
   /**
-   * Downloads the form. A later call after a failure tries again.
+   * Downloads the form unless it already has. A later call after a failure tries again.
    *
-   * @throws {FormDownloadError} When the download fails, because `React.lazy` needs a rejection.
+   * @returns The form, or `FormDownloadError` when the download fails.
    */
-  readonly load: () => Promise<ComponentType<P>>;
+  readonly load: () => Promise<Result.Result<ComponentType<P>, FormDownloadError>>;
   /** Hands over the form from a chunk that imports it statically, so it renders without a download. */
   readonly provide: (component: ComponentType<P>) => void;
 };
@@ -32,19 +32,23 @@ function formLoader<P>(form: FormName, download: () => Promise<ComponentType<P>>
   return {
     loaded: () => loaded,
     load: async () => {
+      if (loaded) return Result.succeed(loaded);
+
       try {
         loaded = await download();
-      } catch (cause) {
-        throw new FormDownloadError({
-          operation: "downloadForm",
-          reason: "ImportFailed",
-          form,
-          message: `Could not download the ${form} form`,
-          cause,
-        });
-      }
 
-      return loaded;
+        return Result.succeed(loaded);
+      } catch (cause) {
+        return Result.fail(
+          new FormDownloadError({
+            operation: "downloadForm",
+            reason: "ImportFailed",
+            form,
+            message: `Could not download the ${form} form`,
+            cause,
+          }),
+        );
+      }
     },
     provide: (component) => {
       loaded = component;
@@ -69,5 +73,5 @@ export const waitlistFormLoader = formLoader(
  * A failure is ignored here: rendering the form downloads it again and reports the error.
  */
 export function preloadRegistrationForm(): void {
-  registrationFormLoader.load().catch(() => undefined);
+  void registrationFormLoader.load();
 }

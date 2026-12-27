@@ -1,17 +1,8 @@
-import {
-  Suspense,
-  createContext,
-  lazy,
-  use,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useMemo,
-  useState,
-} from "react";
-import type { ComponentProps, ComponentType, MouseEventHandler, ReactNode } from "react";
-import { CatchBoundary, ClientOnly } from "@tanstack/react-router";
+import { createContext, use, useEffect, useEffectEvent, useId, useMemo, useState } from "react";
+import type { ComponentProps, MouseEventHandler, ReactNode } from "react";
+import { CatchBoundary } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
+import { Result } from "effect";
 import { ArrowLeftIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -169,33 +160,57 @@ function OnShown({ onShown }: { onShown: () => void }) {
   return null;
 }
 
-/** Creates a new lazy component per attempt, because React.lazy keeps a failed download for good. */
-function lazyComponent<P extends object>(loader: FormLoader<P>) {
-  return lazy(async () => ({ default: await loader.load() }));
-}
-
-/**
- * Renders the loader's form, with its outline while it downloads and an error with a retry button
- * if the download fails. A form that has already downloaded renders without suspending.
- */
-function LazyForm<P extends object>({
-  loader,
-  formProps,
-  outline,
-  onShown,
-  onBack,
-}: {
+type DownloadedFormProps<P extends object> = {
   loader: FormLoader<P>;
   formProps: P;
   /** Shown while the form downloads. */
   outline: ReactNode;
   onShown?: () => void;
-  onBack?: MouseEventHandler<HTMLButtonElement>;
-}) {
-  const [Component, setComponent] = useState<ComponentType<P>>(
-    () => loader.loaded() ?? lazyComponent(loader),
-  );
+};
 
+/**
+ * Renders the outline, then the form as soon as it has downloaded. It doesn't use `React.lazy`, because
+ * React keeps a Suspense fallback on screen for at least 300 ms, even when the form arrives sooner.
+ *
+ * @throws {FormDownloadError} When the download fails, for the error boundary in `LazyForm`.
+ */
+function DownloadedForm<P extends object>({
+  loader,
+  formProps,
+  outline,
+  onShown,
+}: DownloadedFormProps<P>) {
+  const [Form, setForm] = useState(loader.loaded);
+  const [error, setError] = useState<FormDownloadError>();
+
+  useEffect(() => {
+    void loader.load().then(
+      Result.match({
+        onSuccess: (form) => setForm(() => form),
+        onFailure: setError,
+      }),
+    );
+  }, [loader]);
+
+  if (error) throw error;
+
+  return (
+    <>
+      {Form ? <Form {...formProps} /> : outline}
+      {onShown ? <OnShown key={Form ? "form" : "outline"} onShown={onShown} /> : null}
+    </>
+  );
+}
+
+/**
+ * Renders the loader's form, with its outline while it downloads and an error with a retry button
+ * if the download fails. A form that has already downloaded renders at once.
+ */
+function LazyForm<P extends object>({
+  onBack,
+  ...props
+}: DownloadedFormProps<P> & { onBack?: MouseEventHandler<HTMLButtonElement> }) {
+  const { onShown } = props;
   const [failedDownloads, setFailedDownloads] = useState(0);
 
   const downloadState = useMemo(
@@ -208,24 +223,11 @@ function LazyForm<P extends object>({
       <CatchBoundary
         getResetKey={() => 0}
         onCatch={(error) => {
-          if (!(error instanceof FormDownloadError)) return;
-
-          setFailedDownloads((count) => count + 1);
-          setComponent(() => lazyComponent(loader));
+          if (error instanceof FormDownloadError) setFailedDownloads((count) => count + 1);
         }}
         errorComponent={FormDownloadFailed}
       >
-        <Suspense
-          fallback={
-            <>
-              {outline}
-              {onShown ? <OnShown onShown={onShown} /> : null}
-            </>
-          }
-        >
-          <Component {...formProps} />
-          {onShown ? <OnShown onShown={onShown} /> : null}
-        </Suspense>
+        <DownloadedForm {...props} />
       </CatchBoundary>
     </FormDownloadContext>
   );
@@ -255,11 +257,11 @@ export function LazyRegistrationForm({
  * code has downloaded.
  */
 export function LazyWaitlistForm(props: ComponentProps<typeof LoadedWaitlistForm>) {
-  const outline = <FormOutline heading="Join the waitlist" />;
-
   return (
-    <ClientOnly fallback={outline}>
-      <LazyForm loader={waitlistFormLoader} formProps={props} outline={outline} />
-    </ClientOnly>
+    <LazyForm
+      loader={waitlistFormLoader}
+      formProps={props}
+      outline={<FormOutline heading="Join the waitlist" />}
+    />
   );
 }

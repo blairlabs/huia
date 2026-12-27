@@ -21,29 +21,40 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            site/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm -C site install --frozen-lockfile
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/install
       - run: pnpm lint
       - run: pnpm format --check
       - run: pnpm typecheck:anti-slop
-      - run: pnpm check:worker
       - run: pnpm fallow
       - run: pnpm check:licenses
       - run: pnpm check:licenses site
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/install
+      - run: pnpm check:worker
       - run: pnpm -C site build
       - name: Check Convex generated code is up to date
         env:
           CONVEX_AGENT_MODE: anonymous
           GENERATED: ":(glob)convex/**/_generated/**"
+        # The backend's data goes in memory: on the runner's disk this step takes anywhere from 9 to 70 seconds.
         run: |
+          mkdir /dev/shm/convex
+          ln -s /dev/shm/convex .convex
           pnpm exec convex dev --once --typecheck disable
           if [ -n "$(git status --porcelain -- "$GENERATED")" ]; then
             git status --short -- "$GENERATED"
@@ -52,7 +63,7 @@ jobs:
             exit 1
           fi
 
-  # The suite is most of CI's time, so it runs in parallel shards beside the other checks.
+  # The suite is split so that no shard takes longer than the check and build jobs beside it.
   test:
     name: test (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
@@ -65,17 +76,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            site/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      # site/src/landing-page.test.ts imports the site's renderers.
-      - run: pnpm -C site install --frozen-lockfile
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/install
       - run: pnpm test --shard=${{ matrix.shard }}/4
 
   security-and-config:

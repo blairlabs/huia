@@ -1,0 +1,22 @@
+name: Install dependencies
+description: Set up pnpm and Node, then install the app's and the landing page's dependencies
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+    # No pnpm cache: the store is over 800 MB, and restoring it takes longer than downloading the packages.
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version: 26
+        package-manager-cache: false
+    # The landing page's tests import its renderers, so the test jobs need its dependencies too.
+    - name: Install both lockfiles
+      shell: bash
+      run: |
+        pnpm install --frozen-lockfile &
+        app=$!
+        pnpm -C site install --frozen-lockfile &
+        site=$!
+        wait "$app"
+        wait "$site"

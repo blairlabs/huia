@@ -9,7 +9,6 @@ import {
   ProtectedFetch,
   makeProtectedFetch,
   protectedFetchLayer,
-  protectedFetchTestLayer,
 } from "@/convex/lib/protectedFetch";
 import type { ProtectedFetchRequest } from "@/convex/lib/protectedFetch";
 import { fetchProtectedImage } from "@/convex/lib/protectedImageFetch";
@@ -518,6 +517,19 @@ test("an oversized client metadata response is an error with the too-large code"
   }
 });
 
+test("a client metadata response keeps its status, headers and body", async () => {
+  const found = new Response('{"client_id":"x"}', {
+    headers: { "content-type": "application/json" },
+  });
+
+  expect(await fetchMetadata(() => found)).toEqual({
+    kind: "response",
+    status: 200,
+    headers: [{ name: "content-type", value: "application/json" }],
+    body: new TextEncoder().encode('{"client_id":"x"}').buffer,
+  });
+});
+
 test("a not-modified client metadata response keeps its headers and has no body", async () => {
   const notModified = new Response(null, { status: 304, headers: { etag: '"v1"' } });
 
@@ -584,23 +596,5 @@ it.live("the transport gets the URL unchanged and only the caller's headers", ()
     );
 
     expect(seen).toEqual([{ url, headers: [["accept", "application/json"]] }]);
-  }),
-);
-
-it.live("the test layer serves its client metadata document without the network", () =>
-  Effect.gen(function* () {
-    const result = yield* fetchClientMetadata({
-      url: "https://client.example/oauth/client.json",
-      method: "GET",
-      headers: [],
-    }).pipe(Effect.provide(protectedFetchTestLayer));
-
-    expect(result).toEqual({
-      kind: "response",
-      status: 200,
-      headers: [{ name: "content-type", value: "application/json" }],
-      body: new TextEncoder().encode('{"client_id":"https://client.example/oauth/client.json"}')
-        .buffer,
-    });
   }),
 );

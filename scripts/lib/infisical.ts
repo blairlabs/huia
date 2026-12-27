@@ -174,12 +174,6 @@ export const infisicalLayer = infisicalLayerWithoutDependencies.pipe(
   Layer.provide(NodeServices.layer),
 );
 
-/** `Infisical` Layer for a linked checkout whose folders hold no secrets. */
-export const infisicalTestLayer = Layer.succeed(Infisical, {
-  assertReady: Effect.void,
-  readFolder: () => Effect.succeed({}),
-});
-
 /** Build the `infisical run` command and argument list to execute `command` with secrets from `folder` in `dev`. */
 export function infisicalRunCommand(folder: string, command: readonly string[]) {
   return {

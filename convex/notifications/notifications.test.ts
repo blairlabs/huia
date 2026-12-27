@@ -1067,7 +1067,10 @@ test("multiple Notifications receive only their enabled kinds", async () => {
 
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(2);
+  expect(requests.map((request) => request.url).toSorted()).toEqual(
+    [DISCORD_URL, PUSHOVER_ENDPOINT].toSorted(),
+  );
+
   const discordRequests = requests.filter((request) => request.url === DISCORD_URL);
   const pushoverRequests = requests.filter((request) => request.url === PUSHOVER_ENDPOINT);
   const discord: DiscordWebhookPayload = JSON.parse(itemAt(discordRequests, 0).body);

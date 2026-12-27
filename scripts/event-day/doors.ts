@@ -415,57 +415,54 @@ const OFFLINE: RuleInfo = {
 /** How long the outage lasts. The QR code scanned during it still works afterwards. */
 const OUTAGE_MS = 12_000;
 
-/** Takes the network away from a helper's open check-in page, scans one ticket, and gives it back. */
-export const scanWithoutNetwork = Effect.fn("scanWithoutNetwork")(function* (
-  world: World,
-  page: Page,
-  helper: string,
-  cameraFile: string,
-  setNetworkDown: (goDown: boolean) => Promise<void>,
-  ticket: HeldTicket,
-) {
+/** Reads the first words about the connection that a helper can really see: on screen and not still fading in. */
+const readConnectionNote = (page: Page) =>
+  page.evaluate(() => {
+    const about = /offline|connection|connecting|network|check-in failed/i;
+
+    const saying = [...document.querySelectorAll("body *:not(script, style)")].find((element) => {
+      const { top, bottom, left, right } = element.getBoundingClientRect();
+
+      return (
+        [...element.childNodes].some(
+          (node) => node.nodeType === Node.TEXT_NODE && about.test(node.textContent ?? ""),
+        ) &&
+        bottom > 0 &&
+        top < window.innerHeight &&
+        right > 0 &&
+        left < window.innerWidth &&
+        element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      );
+    });
+
+    return saying?.textContent ?? null;
+  });
+
+/** What one scene needs to take a real check-in page offline. */
+type RealDoor = {
+  readonly page: Page;
+  readonly helper: string;
+  readonly cameraFile: string;
+  readonly setNetworkDown: (goDown: boolean) => Promise<void>;
+};
+
+const readQr = Effect.fnUntraced(function* (world: World, ticket: HeldTicket) {
   const { showQr, seeCheckedIn } = yield* openTicket(world, ticket);
   const payload = yield* showQr;
 
   if (payload === null) {
-    return yield* reportProblem(world, `${ticket.email} has no QR code before being checked in`);
+    yield* reportProblem(world, `${ticket.email} has no QR code before being checked in`);
   }
 
-  const isTold = yield* inBrowser(world, "Scan a ticket while offline", async () => {
-    await setNetworkDown(true);
-    await pointCameraAt(cameraFile, qrVideo(payload));
-    await page.waitForTimeout(OUTAGE_MS);
-
-    const shown = await page.locator("body").innerText();
-
-    /** The ticket is out of sight before the network returns, so a check-in after that came from the scan made offline. */
-    await pointCameraAt(cameraFile, videoOf(blankFrame()));
-    await page.waitForTimeout(1_000);
-    await setNetworkDown(false);
-
-    return /offline|connection|connecting|network|check-in failed/i.test(shown);
-  });
-
-  if (!isTold) {
-    world.violations.push({
-      rule: OFFLINE,
-      found: `${helper}'s check-in page had no network for ${OUTAGE_MS / 1000} seconds and said nothing about it, with a ticket in front of the camera`,
-    });
-  }
-
-  const isIn = yield* seeCheckedIn.pipe(
+  const seeIn = seeCheckedIn.pipe(
     Effect.as(true),
     Effect.orElseSucceed(() => false),
   );
 
-  if (!isIn) {
-    return yield* reportProblem(
-      world,
-      `${ticket.email} was scanned while ${helper} was offline and was still not checked in 10 seconds after the network came back`,
-    );
-  }
+  return { payload, seeIn };
+});
 
-  world.ledger.reached.add("a real browser scanned a ticket while it was offline");
+const recordOfflineScan = (world: World, helper: string, ticket: HeldTicket) => {
   world.ledger.scans.push({
     event: ticket.event,
     session: null,
@@ -474,4 +471,118 @@ export const scanWithoutNetwork = Effect.fn("scanWithoutNetwork")(function* (
     expected: ["checked in"],
     result: { kind: "checked in" },
   });
+};
+
+/** Takes the network away from a helper's open check-in page, scans one ticket, and gives it back. */
+export const scanWithoutNetwork = Effect.fn("scanWithoutNetwork")(function* (
+  world: World,
+  { page, helper, cameraFile, setNetworkDown }: RealDoor,
+  ticket: HeldTicket,
+) {
+  const { payload, seeIn } = yield* readQr(world, ticket);
+
+  if (payload === null) return;
+
+  const told = yield* inBrowser(world, "Scan a ticket while offline", async () => {
+    /** The helper is looking at the camera's picture, so a message has to be visible from there. */
+    await page.locator("video").scrollIntoViewIfNeeded();
+    await setNetworkDown(true);
+
+    const cutAt = Date.now();
+
+    await pointCameraAt(cameraFile, qrVideo(payload));
+
+    let seen: { readonly note: string; readonly afterMs: number } | null = null;
+
+    while (Date.now() - cutAt < OUTAGE_MS) {
+      const connectionNote = await readConnectionNote(page);
+
+      if (connectionNote !== null) seen ??= { note: connectionNote, afterMs: Date.now() - cutAt };
+
+      await page.waitForTimeout(200);
+    }
+
+    /** The ticket is out of sight before the network returns, so a check-in after that came from the scan made offline. */
+    await pointCameraAt(cameraFile, videoOf(blankFrame()));
+    await page.waitForTimeout(1_000);
+    await setNetworkDown(false);
+
+    return seen;
+  });
+
+  if (told === null) {
+    world.violations.push({
+      rule: OFFLINE,
+      found: `${helper}'s check-in page had no network for ${OUTAGE_MS / 1000} seconds and said nothing about it, with a ticket in front of the camera`,
+    });
+  } else {
+    yield* note(
+      world.ledger,
+      `${helper} saw "${told.note}" ${(told.afterMs / 1000).toFixed(1)} s after losing the network`,
+    );
+  }
+
+  if (!(yield* seeIn)) {
+    return yield* reportProblem(
+      world,
+      `${ticket.email} was scanned while ${helper} was offline and was still not checked in 10 seconds after the network came back`,
+    );
+  }
+
+  world.ledger.reached.add("a real browser scanned a ticket while it was offline");
+  recordOfflineScan(world, helper, ticket);
+}, Effect.scoped);
+
+const LOST_SCAN: RuleInfo = {
+  name: "A scan made offline is kept, or the helper is told it is lost",
+  severity: "major",
+  experience:
+    "A helper scans someone in without a network, reloads the page because nothing happens, and never learns that the person was not checked in.",
+};
+
+/** Scans a ticket without a network, reloads the page as a helper would when nothing happens, and opens it again once the network is back. */
+export const reloadWithoutNetwork = Effect.fn("reloadWithoutNetwork")(function* (
+  world: World,
+  { page, helper, cameraFile, setNetworkDown }: RealDoor,
+  ticket: HeldTicket,
+) {
+  const { payload, seeIn } = yield* readQr(world, ticket);
+
+  if (payload === null) return;
+
+  const isWarned = yield* inBrowser(world, "Reload the check-in page while offline", async () => {
+    const warnings: string[] = [];
+
+    /** A browser only asks before leaving a page that someone has touched. */
+    await page.getByRole("textbox", { name: "Search participants" }).click();
+    page.once("dialog", (dialog) => {
+      warnings.push(dialog.type());
+      void dialog.accept();
+    });
+    await setNetworkDown(true);
+    await pointCameraAt(cameraFile, qrVideo(payload));
+    await page.waitForTimeout(5_000);
+    await page.reload().catch(() => null);
+    await pointCameraAt(cameraFile, videoOf(blankFrame()));
+    await setNetworkDown(false);
+    await openEventPage(world, page, ticket.event, "/check-in");
+
+    return warnings.length > 0;
+  });
+
+  world.ledger.reached.add("a helper reloaded the page after a scan made offline");
+
+  if (yield* seeIn) return recordOfflineScan(world, helper, ticket);
+
+  yield* note(
+    world.ledger,
+    `A scan made offline was lost when ${helper} reloaded, ${isWarned ? "after" : "without"} a warning from the browser`,
+  );
+
+  if (!isWarned) {
+    world.violations.push({
+      rule: LOST_SCAN,
+      found: `${helper} scanned ${ticket.email} offline and reloaded the page: the scan was lost, and nothing said so`,
+    });
+  }
 }, Effect.scoped);

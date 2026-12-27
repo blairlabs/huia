@@ -71,6 +71,7 @@ export const MOMENTS = [
   "a helper lost the network with a scan on its way",
   "a real browser scanned a ticket with its camera",
   "a real browser scanned a ticket while it was offline",
+  "a helper reloaded the page after a scan made offline",
   "a disputed ticket was refused as suspended, then void",
   "a deleted, an expired and another event's ticket were refused",
 ] as const;

@@ -22,6 +22,7 @@ import {
   openTicket,
   scan,
   scanWithCamera,
+  reloadWithoutNetwork,
   scanWithoutNetwork,
   undoCheckIn,
   watchSession,
@@ -321,8 +322,14 @@ const registerInBrowser = Effect.fnUntraced(function* (
   let isFull = yield* enterCode(code.subject.slice(0, 6));
 
   if (event === "dinner" && !isFull) {
+    const firstPayment = lastSegment(page.url());
+
     yield* goBackAtPayment(world, page, name, fillIn(Effect.void), submit);
     isFull = yield* enterCode((yield* newestCode).subject.slice(0, 6));
+    yield* note(
+      world.ledger,
+      `After going back, ${email} reached ${lastSegment(page.url()) === firstPayment ? "the same" : "another"} payment`,
+    );
   }
 
   if (isFull) {
@@ -1028,7 +1035,7 @@ const openHelpers = Effect.fnUntraced(function* (world: World) {
 const scanInRealBrowser = Effect.fnUntraced(function* (
   world: World,
   ticket: HeldTicket,
-  whileOffline: HeldTicket | undefined,
+  [whileOffline, beforeReload]: readonly HeldTicket[],
 ) {
   const cameraFile = path.join(world.directory, "camera.y4m");
   const [account] = world.staff;
@@ -1041,17 +1048,20 @@ const scanInRealBrowser = Effect.fnUntraced(function* (
     `--use-file-for-fake-video-capture=${cameraFile}`,
   ]).pipe(Effect.orDie);
 
-  const page = yield* openBrowserPage(world, "Helper with a camera", browser);
+  const page = yield* openBrowserPage(world, "Helper with a camera", browser, {
+    isOnPhone: true,
+  });
+
   const setNetworkDown = yield* Effect.promise(() => controlNetwork(page));
 
   yield* signInAsHelper(world, page, account);
   yield* carryOn(world)(scanWithCamera(world, page, account.givenName, cameraFile, ticket));
 
-  if (whileOffline) {
-    yield* carryOn(world)(
-      scanWithoutNetwork(world, page, account.givenName, cameraFile, setNetworkDown, whileOffline),
-    );
-  }
+  const door = { page, helper: account.givenName, cameraFile, setNetworkDown };
+
+  if (whileOffline) yield* carryOn(world)(scanWithoutNetwork(world, door, whileOffline));
+
+  if (beforeReload) yield* carryOn(world)(reloadWithoutNetwork(world, door, beforeReload));
 }, Effect.scoped);
 
 const doorsOpen: Scene = {
@@ -1069,9 +1079,9 @@ const doorsOpen: Scene = {
 
     const expired = world.savedQrs.get("expired")?.ticket.accessToken;
 
-    const [onCamera, noNetwork, offline, mistaken, turnedAway, ...fair] = arriving("fair").filter(
-      ({ accessToken }) => accessToken !== expired,
-    );
+    const [onCamera, noNetwork, beforeReload, offline, mistaken, turnedAway, ...fair] = arriving(
+      "fair",
+    ).filter(({ accessToken }) => accessToken !== expired);
 
     const disputed = shuffledHolders(world, "dinner", "doors dinner").find(
       ({ paidCents }) => paidCents !== null,
@@ -1098,7 +1108,13 @@ const doorsOpen: Scene = {
         disputed ? carryOn(world)(scanDisputedTicket(world, problemDoor, disputed)) : Effect.void,
         turnedAway ? carryOn(world)(scanWrongCodes(world, problemDoor, turnedAway)) : Effect.void,
         carryOn(world)(useSavedCodes(world)),
-        onCamera ? scanInRealBrowser(world, onCamera, noNetwork) : Effect.void,
+        onCamera
+          ? scanInRealBrowser(
+              world,
+              onCamera,
+              [noNetwork, beforeReload].filter((ticket) => ticket !== undefined),
+            )
+          : Effect.void,
       ],
       { concurrency: "unbounded", discard: true },
     );

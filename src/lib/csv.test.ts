@@ -2,7 +2,6 @@ import { Result } from "effect";
 import Papa from "papaparse";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
-  buildCsv,
   buildCsvTable,
   csvBlob,
   CsvHeaderMissing,
@@ -104,17 +103,6 @@ describe("parseCsvFile", () => {
         rows: [["Ada", "ada@example.com"]],
       }),
     );
-  });
-
-  it("reads back the cells buildCsv wrote", async () => {
-    const rows = [
-      ["=1+1", "+1 guest", "-", "@ada", "\tcmd", "\rcmd"],
-      ["- milk\n- eggs", " -1", "'quoted'", "a=b", "'", ""],
-    ];
-
-    const result = await parseCsvFile(csvFile(buildCsv([["A", "B", "C", "D", "E", "F"], ...rows])));
-
-    expect(result).toMatchObject(Result.succeed({ rows }));
   });
 
   it("returns a one-column file whose delimiter PapaParse cannot detect", async () => {

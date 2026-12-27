@@ -678,7 +678,9 @@ const config = defineConfig({
             "error",
             {
               additionalTestBlockFunctions: [
+                "it.prop",
                 "it.effect",
+                "it.effect.prop",
                 "it.effect.each",
                 "it.effect.skipIf",
                 "it.effect.runIf",
@@ -842,7 +844,11 @@ const config = defineConfig({
         },
       },
       {
-        files: ["src/features/mcp/mcp-test-helper.ts", "src/features/mcp/**/*.test.ts"],
+        files: [
+          "src/features/mcp/mcp-test-helper.ts",
+          "src/features/mcp/**/*.test.ts",
+          "src/**/*.property.test.ts",
+        ],
         rules: {
           "no-restricted-imports": [
             "error",

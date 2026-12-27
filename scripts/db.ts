@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { tmpdir } from "node:os";
+import { homedir } from "node:os";
 import path from "node:path";
 import { Console, Data, Effect, Layer, Result } from "effect";
 import { Command } from "effect/cli";
@@ -19,7 +19,8 @@ class LocalDatabaseError extends Data.TaggedError("LocalDatabaseError")<{
   readonly cause?: unknown;
 }> {}
 
-const LOCK = path.join(tmpdir(), "huia-local-database.lock");
+/** In the home directory because some agents get a temporary directory of their own, where other checkouts would not see the lock. */
+const LOCK = path.join(homedir(), ".huia-local-database.lock");
 
 const PUSH_ARGS = ["--push", "--typecheck", "disable"];
 

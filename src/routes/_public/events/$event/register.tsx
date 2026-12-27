@@ -17,21 +17,25 @@ export const Route = createFileRoute("/_public/events/$event/register")({
 
     if (data === null) throw notFound();
 
-    return publicEventHead(
-      env.VITE_APP_URL,
-      data,
-      `Register · ${data.event.name} · ${data.org.name}`,
-    );
+    return {
+      loaded: data,
+      head: publicEventHead(
+        env.VITE_APP_URL,
+        data,
+        `Register · ${data.event.name} · ${data.org.name}`,
+      ),
+    };
   },
-  head: ({ loaderData }) => loaderData ?? {},
+  head: ({ loaderData }) => loaderData?.head ?? {},
   component: RegisterRoute,
 });
 
 /** Imports the form statically, so this route's chunk preloads it alongside the page. */
 function RegisterRoute() {
   const { event } = Route.useParams();
+  const { loaded } = Route.useLoaderData();
 
   registrationFormLoader.provide(RegistrationForm);
 
-  return <PublicEventPage event={event} startRegistering />;
+  return <PublicEventPage event={event} loaded={loaded} startRegistering />;
 }

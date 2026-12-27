@@ -24,17 +24,20 @@ import type { PublicEventAvailability } from "@/features/public-event/public-eve
 import { PublicEventBanner } from "@/features/public-event/public-event-banner";
 
 /**
- * Renders the Public Event page at `/events/$event`; `startRegistering` seeds the registration
- * form's initial open state, and the form is shown when availability permits registration.
+ * Renders the Public Event page at `/events/$event`. `loaded` is the Event from the route's loader.
+ * `startRegistering` seeds the registration form's initial open state, and the form is shown when
+ * availability permits registration.
  */
 export function PublicEventPage({
   event,
+  loaded,
   startRegistering = false,
 }: {
   event: string;
+  loaded: PublicEvent;
   startRegistering?: boolean;
 }) {
-  const view = usePublicEvent(event);
+  const view = usePublicEvent(event, loaded);
 
   if (view === null) throw notFound();
 
@@ -48,9 +51,17 @@ export function PublicEventPage({
   );
 }
 
-/** Renders a Draft Event's preview page, keeping its Registration disabled. */
-export function PublicEventPreviewPage({ event, token }: { event: string; token: string }) {
-  const view = usePreviewEvent(event, token);
+/** Renders a Draft Event's preview page, keeping its Registration disabled. `loaded` is the preview from the route's loader. */
+export function PublicEventPreviewPage({
+  event,
+  token,
+  loaded,
+}: {
+  event: string;
+  token: string;
+  loaded: PublicEvent;
+}) {
+  const view = usePreviewEvent(event, token, loaded);
 
   if (view === null) throw notFound();
 

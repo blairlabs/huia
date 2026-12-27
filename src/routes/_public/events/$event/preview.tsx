@@ -22,6 +22,8 @@ export const Route = createFileRoute("/_public/events/$event/preview")({
     });
 
     if (data === null) throw notFound();
+
+    return data;
   },
   head: () => ({
     meta: [NOINDEX_META, { title: "Preview · Huia" }],
@@ -32,8 +34,9 @@ export const Route = createFileRoute("/_public/events/$event/preview")({
 function PreviewRoute() {
   const { event } = Route.useParams();
   const { token } = Route.useSearch();
+  const loaded = Route.useLoaderData();
 
   if (!token) throw notFound();
 
-  return <PublicEventPreviewPage event={event} token={token} />;
+  return <PublicEventPreviewPage event={event} token={token} loaded={loaded} />;
 }

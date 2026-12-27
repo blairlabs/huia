@@ -21,6 +21,7 @@ import { formatEventDates } from "@/lib/format";
 import { formatTicketPrice } from "@/shared/money";
 import { orgPageQuery, publicEventsQuery } from "@/features/organization/queries";
 import { todayInTimeZone, zonedWallClockToInstant } from "@/shared/time-zone";
+import { useLiveAfterHydration } from "@/hooks/use-live-after-hydration";
 import { useToday } from "@/features/organization/use-today";
 import { coverHeights } from "@/components/public/public-cover-styles";
 import { cn } from "@/lib/utils";
@@ -31,7 +32,18 @@ import {
   eventCoverPattern,
 } from "@/features/organization/event-cover-pattern";
 
-type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
+type PublicEventsPage = FunctionReturnType<typeof api.organizations.listPublicEvents>;
+
+type PublicEvent = PublicEventsPage["page"][number];
+
+type OrgPage = NonNullable<FunctionReturnType<typeof api.organizations.getPublicPage>>;
+
+/** Data from the page's loader. `eventsNow` is the instant it passed to `publicEventsQuery`. */
+type LoadedOrganizationPage = {
+  readonly eventsNow: number;
+  readonly page: OrgPage;
+  readonly events: PublicEventsPage;
+};
 
 const EVENT_CARD_IMAGE_SIZES =
   "(min-width: 64rem) calc(58rem / 3), (min-width: 48rem) calc((100vw - 4.5rem) / 2), calc(100vw - 3rem)";
@@ -158,8 +170,6 @@ function EventCardsSkeleton() {
   );
 }
 
-type PublicEventsPage = FunctionReturnType<typeof api.organizations.listPublicEvents>;
-
 function publicEventsStatus(lastPage: PublicEventsPage | undefined, loadingMore: boolean) {
   if (!lastPage) return "LoadingFirstPage" as const;
 
@@ -183,8 +193,9 @@ function usePublicEventsNow(timeZone: string, eventsNow: number) {
     : zonedWallClockToInstant(today + NOON_MS, timeZone);
 }
 
-function usePublicEventPages(now: number) {
-  const { data: firstPage } = useQuery(publicEventsQuery(now, null));
+function usePublicEventPages(now: number, loaded: PublicEventsPage) {
+  const { data } = useQuery(publicEventsQuery(now, null));
+  const firstPage = useLiveAfterHydration(data, loaded);
 
   const [more, setMore] = useState<{ now: number; cursors: string[] }>({
     now,
@@ -266,25 +277,21 @@ function UpcomingEvents({
 
 /**
  * Public Organisation page showing the Organisation's branding and links with its paginated upcoming
- * public Events, throwing `notFound()` when no Organisation exists. `eventsNow` is the instant the
- * loader passed to `publicEventsQuery`.
+ * public Events, throwing `notFound()` when no Organisation exists. `loaded` is the data from the
+ * route's loader.
  */
-export function OrganizationPage({ eventsNow }: { eventsNow: number }) {
-  const { data: page } = useSuspenseQuery(orgPageQuery);
+export function OrganizationPage({ loaded }: { loaded: LoadedOrganizationPage }) {
+  const { data } = useSuspenseQuery(orgPageQuery);
+  const page = useLiveAfterHydration(data, loaded.page);
 
   if (page === null) throw notFound();
 
-  return <OrgPageContent page={page} eventsNow={eventsNow} />;
+  return <OrgPageContent page={page} loaded={loaded} />;
 }
 
-function OrgPageContent({
-  page,
-  eventsNow,
-}: {
-  page: NonNullable<FunctionReturnType<typeof api.organizations.getPublicPage>>;
-  eventsNow: number;
-}) {
-  const events = usePublicEventPages(usePublicEventsNow(page.org.timeZone, eventsNow));
+function OrgPageContent({ page, loaded }: { page: OrgPage; loaded: LoadedOrganizationPage }) {
+  const now = usePublicEventsNow(page.org.timeZone, loaded.eventsNow);
+  const events = usePublicEventPages(now, loaded.events);
 
   return (
     <>

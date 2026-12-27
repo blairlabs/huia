@@ -201,7 +201,7 @@ const setEventStatusTool = defineMcpTool({
   }),
   outputSchema: eventDetailOutputSchema.extend(
     emailsQueuedOutputSchemaDescribed(
-      "Un-emailed Waitlist Entries; an estimate for very large Waitlists.",
+      "Waitlist Entries being emailed now, leaving out those emailed in the last hour; an estimate for very large Waitlists.",
     ).shape,
   ),
   fallbackError:

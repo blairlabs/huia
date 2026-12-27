@@ -14,7 +14,11 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
-import { countWaitlistEmailsToQueue, queueWaitlistEmails } from "@/convex/lib/waitlistEmails";
+import {
+  countWaitlistEmailsToQueue,
+  readWaitlistOpening,
+  tellWaitlistOfOpening,
+} from "@/convex/lib/waitlistEmails";
 import { cancelEmail } from "@/convex/lib/resend";
 import { writeLog } from "@/convex/lib/log";
 import { errorLogFields } from "@/shared/error-log-fields";
@@ -72,8 +76,8 @@ export const setStatus = memberMutation({
     let emailsQueued = 0;
 
     if (transition.to === "open") {
-      emailsQueued = await countWaitlistEmailsToQueue(ctx, updated);
-      await queueWaitlistEmails(ctx, updated, "registration-opened");
+      emailsQueued = await countWaitlistEmailsToQueue(ctx, updated, now);
+      await tellWaitlistOfOpening(ctx, updated, "registration-opened");
       await scheduleEventNotification(ctx, {
         orgId: updated.orgId,
         kind: "event.registration_opened",
@@ -321,6 +325,9 @@ export const cascadeDelete = internalMutation({
     await deleteEventRevenue(ctx, eventId);
     await deleteCheckInCounts(ctx, eventId);
     await deleteRegistrationCounts(ctx, eventId);
+    const waitlistOpening = await readWaitlistOpening(ctx, eventId);
+
+    if (waitlistOpening) await ctx.db.delete("waitlistOpenings", waitlistOpening._id);
     await ctx.db.delete("events", eventId);
 
     await deleteUnusedEventImage(ctx, event);

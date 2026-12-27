@@ -68,9 +68,7 @@ export const waitlistOpenBatchData = internalQuery({
     const recipients = [];
 
     for (const entry of entries) {
-      if (!entry || entry.notifiedAt !== undefined) continue;
-
-      if (entry.notificationQueuedAt !== notificationQueuedAt) continue;
+      if (!entry || entry.notificationQueuedAt !== notificationQueuedAt) continue;
 
       recipients.push({ entryId: entry._id, name: entry.name, email: entry.email });
     }

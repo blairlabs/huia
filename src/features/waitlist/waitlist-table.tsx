@@ -42,9 +42,10 @@ import { ImportWaitlistDialog } from "@/features/waitlist/import-waitlist-dialog
 import { waitlistListQuery } from "@/features/events/event-table-queries";
 import { buildWaitlistCsv, waitlistCsvFilename } from "@/features/waitlist/waitlist-csv";
 import type { WaitlistCsvEntry } from "@/features/waitlist/waitlist-csv";
+import { casesHandled } from "@/shared/defects";
 import { TABLE_PAGE_SIZE, waitlistSortSchema } from "@/shared/table-page";
 import type { WaitlistSort } from "@/shared/table-page";
-import { waitlistNotificationFailure } from "@/shared/waitlist-notification-failure";
+import { waitlistNotificationStatus } from "@/shared/waitlist-notification-failure";
 
 const SEARCH_SORT_REASON = "Search results are in order of relevance";
 
@@ -126,13 +127,20 @@ function buildColumns(
       header: "Notified",
       enableSorting: false,
       cell: ({ row }) => {
-        if (row.original.notifiedAt) return <Badge variant="success">Notified</Badge>;
+        const status = waitlistNotificationStatus(row.original);
 
-        if (waitlistNotificationFailure(row.original)) return <Badge variant="error">Failed</Badge>;
-
-        if (row.original.notificationQueuedAt) return <Badge variant="info">Queued</Badge>;
-
-        return <Text variant="muted">Not sent</Text>;
+        switch (status) {
+          case "notified":
+            return <Badge variant="success">Notified</Badge>;
+          case "failed":
+            return <Badge variant="error">Failed</Badge>;
+          case "queued":
+            return <Badge variant="info">Queued</Badge>;
+          case "idle":
+            return <Text variant="muted">Not sent</Text>;
+          default:
+            return casesHandled(status);
+        }
       },
     },
     {

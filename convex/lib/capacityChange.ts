@@ -1,6 +1,6 @@
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { queueWaitlistEmails } from "@/convex/lib/waitlistEmails";
+import { tellWaitlistOfOpening } from "@/convex/lib/waitlistEmails";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -9,7 +9,7 @@ import { readIsEventFull } from "@/convex/lib/registrationCounts";
 
 /**
  * Schedules a Full or space-available Notification when an Event's Full status, read from its stored counts, changes from `wasFull`,
- * and queues Waitlist emails when seats open up on an Open Event; ignores Events being deleted.
+ * and tells the Waitlist when seats open up on an Open Event; ignores Events being deleted.
  */
 export async function notifyCapacityChange(
   ctx: MutationCtx,
@@ -28,5 +28,5 @@ export async function notifyCapacityChange(
     url: eventDashboardUrl(event._id, "participants"),
   });
 
-  if (!isFull) await queueWaitlistEmails(ctx, event, "spot-opened");
+  if (!isFull) await tellWaitlistOfOpening(ctx, event, "spot-opened");
 }

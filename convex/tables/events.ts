@@ -140,7 +140,9 @@ export const eventTables = {
     email: v.string(),
     nameSortKey: v.string(),
     searchText: v.string(),
+    /** Set only while an opening email is being sent. */
     notificationQueuedAt: v.optional(v.number()),
+    /** When the person was last sent an opening email. */
     notifiedAt: v.optional(v.number()),
     notificationFailure: v.optional(waitlistNotificationFailureValidator),
     /** Legacy failure text, no longer written; drop once live documents are cleared. */
@@ -154,6 +156,14 @@ export const eventTables = {
     .index("by_event_and_pending_notification", ["eventId", "notificationQueuedAt", "notifiedAt"])
     .index("by_event_and_notified_at", ["eventId", "notifiedAt"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
+
+  /** The last time each Event opened to its Waitlist, kept off the Event so Registrations don't conflict with it. */
+  waitlistOpenings: defineTable({
+    eventId: v.id("events"),
+    openedAt: v.number(),
+    /** When the Event's latest follow-up runs, to tell people who had been told less than an hour before the opening. */
+    followUpAt: v.optional(v.number()),
+  }).index("by_event", ["eventId"]),
 
   registrations: defineTable({
     eventId: v.id("events"),

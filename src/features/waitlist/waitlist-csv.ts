@@ -12,7 +12,7 @@ import type { CsvParseError } from "@/lib/csv";
 import { waitlistNotificationError } from "@/shared/waitlist-notification-failure";
 import type { WaitlistNotificationFailureSource } from "@/shared/waitlist-notification-failure";
 
-/** Waitlist Entry fields needed for CSV export: name, email, join time, notification time and notification error. */
+/** Waitlist Entry fields needed for CSV export: name, email, join time, when they were last notified and notification error. */
 export type WaitlistCsvEntry = Pick<
   Doc<"waitlistEntries">,
   "name" | "email" | "_creationTime" | "notifiedAt"

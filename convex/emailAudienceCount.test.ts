@@ -15,6 +15,7 @@ import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const COUNT_LIMIT = 2;
+const NOW = Date.UTC(2026, 9, 28);
 
 async function waitlistEmailCount(
   t: TestConvexApp,
@@ -32,7 +33,7 @@ async function waitlistEmailCount(
         name: email,
         email,
         ...personIndexFields(email, email),
-        notifiedAt: index < notified ? 1_000 : undefined,
+        notifiedAt: index < notified ? NOW : undefined,
         updatedAt: 1_000,
       });
     }
@@ -42,7 +43,7 @@ async function waitlistEmailCount(
 
     if (!updated) throw new Error("Event missing");
 
-    return await countWaitlistEmailsToQueue(ctx, updated, COUNT_LIMIT);
+    return await countWaitlistEmailsToQueue(ctx, updated, NOW, COUNT_LIMIT);
   });
 }
 

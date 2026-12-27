@@ -20,9 +20,8 @@ import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { spotsRemaining } from "@/shared/seats";
 import {
   waitlistNotificationError,
-  waitlistNotificationFailure,
+  waitlistNotificationStatus,
 } from "@/shared/waitlist-notification-failure";
-import type { WaitlistNotificationFailureSource } from "@/shared/waitlist-notification-failure";
 
 /** Zod schema for the complete stored Event status enum, including Draft. */
 export const eventStatusSchema = z.enum(EVENT_STATUSES);
@@ -130,7 +129,7 @@ export const registrationOutputSchema = z.object({
   ticket: safeTicketOutputSchema.nullable(),
 });
 
-/** Zod output schema for a Waitlist Entry with its notification state, queued/sent times, and error. */
+/** Zod output schema for a Waitlist Entry with its notification state, queued and last-sent times, and error. */
 export const waitlistEntryOutputSchema = z.object({
   id: z.string(),
   eventId: z.string(),
@@ -334,20 +333,7 @@ export function registrationFromRow(
   };
 }
 
-function waitlistNotificationStatus(
-  entry: Pick<Doc<"waitlistEntries">, "notificationQueuedAt" | "notifiedAt"> &
-    WaitlistNotificationFailureSource,
-): z.output<typeof waitlistNotificationStatusSchema> {
-  if (entry.notifiedAt !== undefined) return "notified";
-
-  if (entry.notificationQueuedAt !== undefined) return "queued";
-
-  if (waitlistNotificationFailure(entry) !== null) return "failed";
-
-  return "idle";
-}
-
-/** Maps a Waitlist Entry document to the MCP output shape, deriving notification status with precedence notified, queued, failed, then idle. */
+/** Maps a Waitlist Entry document to the MCP output shape, deriving notification status with precedence queued, failed, notified, then idle. */
 export function waitlistEntryFromDoc(entry: Doc<"waitlistEntries">) {
   return {
     id: entry._id,

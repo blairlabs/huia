@@ -99,7 +99,7 @@ An Event with no free places, including Seat holds. Deleting a Registration, rel
 _Avoid_: Sold out, at capacity, closed
 
 **Waitlist Entry**:
-A person's name and email on an Event's Waitlist. People join while the Event has Waitlist status, or while it is Open but Full. An entry is emailed once when the Event is Open and not Full: when it becomes Open, or when a seat frees on a Full Event. Joining again after that email re-queues it for the next freed seat. Emails are unique per Event. An entry is deleted when its email gets a Ticket for the Event; an unpaid Checkout keeps it. A Waitlist Entry is not a Registration.
+A person's name and email on an Event's Waitlist. People join while the Event has Waitlist status, or while it is Open but Full. Every entry is emailed each time the Event opens to it: when it becomes Open and is not Full, or when a seat frees on a Full Open Event. An entry is emailed at most once an hour; one still inside its hour is emailed when the hour ends, if a seat is still free. Emails are unique per Event. An entry is deleted when its email gets a Ticket for the Event; an unpaid Checkout keeps it. A Waitlist Entry is not a Registration.
 _Avoid_: Signup, lead, subscriber
 
 **Participant**:

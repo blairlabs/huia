@@ -22,6 +22,18 @@ export function waitlistNotificationFailure(
   return entry.notificationError === undefined ? null : { reason: "email-not-queued" };
 }
 
+/** Derive a Waitlist Entry's notification status. An email being sent now, or a failure since the person was last told, takes precedence over that they were told. */
+export function waitlistNotificationStatus(
+  entry: Pick<Doc<"waitlistEntries">, "notificationQueuedAt" | "notifiedAt"> &
+    WaitlistNotificationFailureSource,
+): "idle" | "queued" | "notified" | "failed" {
+  if (entry.notificationQueuedAt !== undefined) return "queued";
+
+  if (waitlistNotificationFailure(entry) !== null) return "failed";
+
+  return entry.notifiedAt === undefined ? "idle" : "notified";
+}
+
 /** Explain a Waitlist Entry's recorded failure for the CSV export and MCP, or `null` when it has none. */
 export function waitlistNotificationError(entry: WaitlistNotificationFailureSource): string | null {
   const failure = waitlistNotificationFailure(entry);

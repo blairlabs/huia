@@ -25,7 +25,10 @@ import {
   notificationBatch,
   notificationBatchSend,
   queueWaitlistEmails,
+  readWaitlistOpening,
+  WAITLIST_EMAIL_INTERVAL_MS,
   waitlistEmailReason,
+  waitlistEntriesToldBy,
 } from "@/convex/lib/waitlistEmails";
 import type { NotificationBatch, WaitlistEmailReason } from "@/convex/lib/waitlistEmails";
 import {
@@ -87,17 +90,20 @@ const STALLED_NOTIFICATION_BATCH_MS = 2 * 60 * 1000;
 /** How often a notification batch is tried before the entries it never emailed are marked failed. */
 const NOTIFICATION_BATCH_ATTEMPTS = 3;
 
+/** Shortest wait before a follow-up, so people told seconds apart share one instead of getting a job each. */
+const MIN_FOLLOW_UP_DELAY_MS = 60 * 1000;
+
 type WaitlistNotificationEntry = Pick<
   Doc<"waitlistEntries">,
   "notificationQueuedAt" | "notifiedAt" | "notificationFailure" | "notificationError"
 >;
 
-/** Derived notification lifecycle state for a Waitlist Entry (`idle`, `queued`, `notified`, or `failed`). */
+/** Derived notification lifecycle state for a Waitlist Entry (`idle`, `queued`, `notified`, or `failed`). `notifiedAt` is when the person was last told, which a later email being queued or failing does not change. */
 export type WaitlistNotificationState =
   | { kind: "idle" }
-  | { kind: "queued"; queuedAt: number }
-  | { kind: "notified"; queuedAt: number | null; notifiedAt: number }
-  | { kind: "failed"; failure: WaitlistNotificationFailure };
+  | { kind: "queued"; queuedAt: number; notifiedAt: number | null }
+  | { kind: "notified"; notifiedAt: number }
+  | { kind: "failed"; failure: WaitlistNotificationFailure; notifiedAt: number | null };
 
 /** State-machine event representing a Waitlist Entry notification lifecycle change. */
 export type WaitlistNotificationEvent =
@@ -105,8 +111,7 @@ export type WaitlistNotificationEvent =
   | { type: "email-handed-off"; at: number; queuedAt: number }
   | { type: "send-failed"; at: number; queuedAt: number; failure: WaitlistNotificationFailure }
   | { type: "queue-released"; at: number; queuedAt: number }
-  | { type: "email-changed"; at: number }
-  | { type: "rejoined"; at: number };
+  | { type: "email-changed"; at: number };
 
 type WaitlistNotificationFields = {
   [
@@ -123,25 +128,25 @@ export type WaitlistNotificationTransition = TransitionResult<
   WaitlistNotificationFields
 >;
 
-/** Derive the `WaitlistNotificationState` from a Waitlist Entry document using `notifiedAt`, `notificationQueuedAt`, then recorded failure precedence. */
+/** Derive the `WaitlistNotificationState` from a Waitlist Entry document using `notificationQueuedAt`, recorded failure, then `notifiedAt` precedence. */
 export function deriveWaitlistNotificationState(
   entry: WaitlistNotificationEntry,
 ): WaitlistNotificationState {
-  if (entry.notifiedAt !== undefined) {
-    return {
-      kind: "notified",
-      queuedAt: entry.notificationQueuedAt ?? null,
-      notifiedAt: entry.notifiedAt,
-    };
-  }
+  const notifiedAt = entry.notifiedAt ?? null;
 
   if (entry.notificationQueuedAt !== undefined) {
-    return { kind: "queued", queuedAt: entry.notificationQueuedAt };
+    return { kind: "queued", queuedAt: entry.notificationQueuedAt, notifiedAt };
   }
 
   const failure = waitlistNotificationFailure(entry);
 
-  return failure === null ? { kind: "idle" } : { kind: "failed", failure };
+  if (failure !== null) return { kind: "failed", failure, notifiedAt };
+
+  return toldState(notifiedAt);
+}
+
+function toldState(notifiedAt: number | null): WaitlistNotificationState {
+  return notifiedAt === null ? { kind: "idle" } : { kind: "notified", notifiedAt };
 }
 
 /** Map a `WaitlistNotificationState` and timestamp to `waitlistEntries` patch fields, clearing fields for inactive states. */
@@ -150,11 +155,8 @@ export function waitlistNotificationFields(
   at: number,
 ): WaitlistNotificationFields {
   return {
-    notificationQueuedAt:
-      state.kind === "queued" || state.kind === "notified"
-        ? (state.queuedAt ?? undefined)
-        : undefined,
-    notifiedAt: state.kind === "notified" ? state.notifiedAt : undefined,
+    notificationQueuedAt: state.kind === "queued" ? state.queuedAt : undefined,
+    notifiedAt: state.kind === "idle" ? undefined : (state.notifiedAt ?? undefined),
     notificationFailure: state.kind === "failed" ? state.failure : undefined,
     notificationError: undefined,
     updatedAt: at,
@@ -179,25 +181,30 @@ export function transitionWaitlistNotification(
 ): WaitlistNotificationTransition {
   switch (event.type) {
     case "notification-queued":
-      return state.kind === "queued" || state.kind === "notified"
+      return state.kind === "queued"
         ? ignored(state)
-        : moveTo({ kind: "queued", queuedAt: event.at }, event.at);
+        : moveTo(
+            {
+              kind: "queued",
+              queuedAt: event.at,
+              notifiedAt: state.kind === "idle" ? null : state.notifiedAt,
+            },
+            event.at,
+          );
     case "email-handed-off":
       return isQueuedWith(state, event.queuedAt)
-        ? moveTo({ kind: "notified", queuedAt: state.queuedAt, notifiedAt: event.at }, event.at)
+        ? moveTo({ kind: "notified", notifiedAt: event.at }, event.at)
         : ignored(state);
     case "send-failed":
       return isQueuedWith(state, event.queuedAt)
-        ? moveTo({ kind: "failed", failure: event.failure }, event.at)
+        ? moveTo({ kind: "failed", failure: event.failure, notifiedAt: state.notifiedAt }, event.at)
         : ignored(state);
     case "queue-released":
       return isQueuedWith(state, event.queuedAt)
-        ? moveTo({ kind: "idle" }, event.at)
+        ? moveTo(toldState(state.notifiedAt), event.at)
         : ignored(state);
     case "email-changed":
       return moveTo({ kind: "idle" }, event.at);
-    case "rejoined":
-      return state.kind === "notified" ? moveTo({ kind: "idle" }, event.at) : ignored(state);
     default:
       return casesHandled(event);
   }
@@ -373,7 +380,7 @@ async function ensureEmailAvailable(
   }
 }
 
-/** Complete a verified public Waitlist Entry join, checking the Allowlist for new entries only, then inserting a new entry or re-queuing a notified duplicate. */
+/** Complete a verified public Waitlist Entry join, checking the Allowlist for new entries only, then inserting a new entry or keeping the one already there. */
 export const completeJoin = zInternalMutation({
   args: z.object({
     eventSlug: z.string(),
@@ -430,7 +437,6 @@ export const completeJoin = zInternalMutation({
     if (gate) return gate;
 
     if (existing) {
-      await applyWaitlistNotificationEvent(ctx, existing, { type: "rejoined", at: now });
       await consumeVerificationCode(ctx, check.verificationCodeId, {
         flow: "waitlist-join",
         entryId: existing._id,
@@ -820,9 +826,47 @@ export const removeMany = bulkMemberMutation({
 });
 
 /**
- * Queue the next batch of pending Waitlist Entries for opening emails when the Event is Open and not Full, in the order they joined.
+ * Schedule one follow-up for the Waitlist Entries an opening has not reached because they were told less than `WAITLIST_EMAIL_INTERVAL_MS` ago, due when the first of them can be told again.
  *
- * Batches run one after another: `sendWaitlistOpenBatch` starts the next one from `cursor` when it finishes, so a long Waitlist holds one scheduled job at a time and verification codes and ticket emails are not stuck behind it. One sweep visits each entry at most once: an entry whose email fails is pending again, but waits for the next sweep.
+ * Does nothing while an earlier follow-up is due: it runs no later than this one would, and schedules the next itself.
+ */
+async function scheduleFollowUp(
+  ctx: MutationCtx,
+  opening: Doc<"waitlistOpenings">,
+  reason: WaitlistEmailReason,
+  now: number,
+) {
+  if (opening.followUpAt !== undefined && opening.followUpAt > now) return;
+
+  const next = await ctx.db
+    .query("waitlistEntries")
+    .withIndex("by_event_and_pending_notification", (q) =>
+      q
+        .eq("eventId", opening.eventId)
+        .eq("notificationQueuedAt", undefined)
+        .gt("notifiedAt", now - WAITLIST_EMAIL_INTERVAL_MS)
+        .lt("notifiedAt", opening.openedAt),
+    )
+    .first();
+
+  if (next?.notifiedAt === undefined) return;
+
+  const followUpAt = Math.max(
+    next.notifiedAt + WAITLIST_EMAIL_INTERVAL_MS,
+    now + MIN_FOLLOW_UP_DELAY_MS,
+  );
+
+  await ctx.scheduler.runAt(followUpAt, internal.waitlist.queueNotificationBatch, {
+    eventId: opening.eventId,
+    reason,
+  });
+  await ctx.db.patch("waitlistOpenings", opening._id, { followUpAt });
+}
+
+/**
+ * Queue the next batch of Waitlist Entries for opening emails when the Event is Open and not Full: those not told since it last opened, nor within `WAITLIST_EMAIL_INTERVAL_MS`.
+ *
+ * Batches run one after another: `sendWaitlistOpenBatch` starts the next one from `cursor` when it finishes, so a long Waitlist holds one scheduled job at a time and verification codes and ticket emails are not stuck behind it. One sweep visits each entry at most once, and schedules a follow-up for people still inside their hour once it reaches the end. An entry whose email fails is pending again, but waits for the next sweep.
  */
 export const queueNotificationBatch = internalMutation({
   args: {
@@ -836,13 +880,13 @@ export const queueNotificationBatch = internalMutation({
     if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) return;
 
     const now = Date.now();
+    const opening = await readWaitlistOpening(ctx, eventId);
 
-    const pending = await ctx.db
-      .query("waitlistEntries")
-      .withIndex("by_event_and_pending_notification", (q) =>
-        q.eq("eventId", eventId).eq("notificationQueuedAt", undefined).eq("notifiedAt", undefined),
-      )
-      .paginate({ numItems: NOTIFICATION_BATCH_LIMIT, cursor: cursor ?? null });
+    const pending = await waitlistEntriesToldBy(
+      ctx,
+      eventId,
+      Math.min(now - WAITLIST_EMAIL_INTERVAL_MS, opening ? opening.openedAt - 1 : now),
+    ).paginate({ numItems: NOTIFICATION_BATCH_LIMIT, cursor: cursor ?? null });
 
     const batch: NotificationBatch = {
       eventId,
@@ -860,6 +904,10 @@ export const queueNotificationBatch = internalMutation({
       });
 
       if (transition.outcome === "applied") batch.entryIds.push(entry._id);
+    }
+
+    if (pending.isDone && opening) {
+      await scheduleFollowUp(ctx, opening, reason, now);
     }
 
     if (batch.entryIds.length > 0) await startNotificationBatch(ctx, batch);

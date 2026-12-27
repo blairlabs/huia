@@ -150,20 +150,22 @@ test("join rejects an invalid email with the shared Zod error shape", async () =
 });
 
 const idleNotification: WaitlistNotificationState = { kind: "idle" };
-const queuedNotification: WaitlistNotificationState = { kind: "queued", queuedAt: 10 };
 
-const notifiedNotification: WaitlistNotificationState = {
-  kind: "notified",
+const queuedNotification: WaitlistNotificationState = {
+  kind: "queued",
   queuedAt: 10,
-  notifiedAt: 20,
+  notifiedAt: null,
 };
+
+const notifiedNotification: WaitlistNotificationState = { kind: "notified", notifiedAt: 20 };
 
 const failedNotification: WaitlistNotificationState = {
   kind: "failed",
   failure: { reason: "email-suppressed-bounce" },
+  notifiedAt: null,
 };
 
-test("notification states derive from the entry fields with notified winning", () => {
+test("notification states derive from the entry fields, keeping when the person was last told", () => {
   expect(deriveWaitlistNotificationState({})).toEqual(idleNotification);
   expect(
     deriveWaitlistNotificationState({ notificationFailure: { reason: "email-suppressed-bounce" } }),
@@ -174,16 +176,25 @@ test("notification states derive from the entry fields with notified winning", (
       notificationFailure: { reason: "email-suppressed-bounce" },
     }),
   ).toEqual(queuedNotification);
-  expect(deriveWaitlistNotificationState({ notificationQueuedAt: 10, notifiedAt: 20 })).toEqual(
-    notifiedNotification,
-  );
+  expect(deriveWaitlistNotificationState({ notifiedAt: 20 })).toEqual(notifiedNotification);
+  expect(deriveWaitlistNotificationState({ notificationQueuedAt: 30, notifiedAt: 20 })).toEqual({
+    kind: "queued",
+    queuedAt: 30,
+    notifiedAt: 20,
+  });
+  expect(
+    deriveWaitlistNotificationState({
+      notifiedAt: 20,
+      notificationFailure: { reason: "email-suppressed-bounce" },
+    }),
+  ).toEqual({ ...failedNotification, notifiedAt: 20 });
 });
 
 test("queue moves idle and failed entries to queued", () => {
   for (const state of [idleNotification, failedNotification]) {
     expect(transitionWaitlistNotification(state, { type: "notification-queued", at: 30 })).toEqual({
       outcome: "applied",
-      state: { kind: "queued", queuedAt: 30 },
+      state: { kind: "queued", queuedAt: 30, notifiedAt: null },
       fields: {
         notificationQueuedAt: 30,
         notifiedAt: undefined,
@@ -195,13 +206,38 @@ test("queue moves idle and failed entries to queued", () => {
   }
 });
 
-test("queue ignores entries that are queued or notified", () => {
-  for (const state of [queuedNotification, notifiedNotification]) {
-    expect(transitionWaitlistNotification(state, { type: "notification-queued", at: 30 })).toEqual({
-      outcome: "ignored",
-      state,
-    });
-  }
+test("queue ignores entries that are already queued", () => {
+  expect(
+    transitionWaitlistNotification(queuedNotification, { type: "notification-queued", at: 30 }),
+  ).toEqual({ outcome: "ignored", state: queuedNotification });
+});
+
+test("a person told before stays told at that time while a later email is queued, fails or is released", () => {
+  const queuedAgain = { kind: "queued", queuedAt: 30, notifiedAt: 20 } as const;
+  const failure = { reason: "email-not-queued" } as const;
+
+  expect(
+    transitionWaitlistNotification(notifiedNotification, { type: "notification-queued", at: 30 }),
+  ).toMatchObject({ outcome: "applied", state: queuedAgain, fields: { notifiedAt: 20 } });
+  expect(
+    transitionWaitlistNotification(queuedAgain, {
+      type: "send-failed",
+      at: 40,
+      queuedAt: 30,
+      failure,
+    }),
+  ).toMatchObject({
+    outcome: "applied",
+    state: { kind: "failed", failure, notifiedAt: 20 },
+    fields: { notifiedAt: 20 },
+  });
+  expect(
+    transitionWaitlistNotification(queuedAgain, { type: "queue-released", at: 40, queuedAt: 30 }),
+  ).toMatchObject({
+    outcome: "applied",
+    state: notifiedNotification,
+    fields: { notificationQueuedAt: undefined, notifiedAt: 20 },
+  });
 });
 
 test("email-handed-off moves a matching queued entry to notified", () => {
@@ -213,9 +249,9 @@ test("email-handed-off moves a matching queued entry to notified", () => {
     }),
   ).toEqual({
     outcome: "applied",
-    state: { kind: "notified", queuedAt: 10, notifiedAt: 40 },
+    state: { kind: "notified", notifiedAt: 40 },
     fields: {
-      notificationQueuedAt: 10,
+      notificationQueuedAt: undefined,
       notifiedAt: 40,
       notificationFailure: undefined,
       notificationError: undefined,
@@ -259,7 +295,7 @@ test("send-failed records the failure only for the queue it was sent from", () =
     }),
   ).toEqual({
     outcome: "applied",
-    state: { kind: "failed", failure },
+    state: { kind: "failed", failure, notifiedAt: null },
     fields: {
       notificationQueuedAt: undefined,
       notifiedAt: undefined,
@@ -332,30 +368,7 @@ test("email-changed resets every notification state to idle", () => {
   }
 });
 
-test("rejoined resets a notified entry to idle and ignores every other state", () => {
-  expect(
-    transitionWaitlistNotification(notifiedNotification, { type: "rejoined", at: 80 }),
-  ).toEqual({
-    outcome: "applied",
-    state: idleNotification,
-    fields: {
-      notificationQueuedAt: undefined,
-      notifiedAt: undefined,
-      notificationFailure: undefined,
-      notificationError: undefined,
-      updatedAt: 80,
-    },
-  });
-
-  for (const state of [idleNotification, queuedNotification, failedNotification]) {
-    expect(transitionWaitlistNotification(state, { type: "rejoined", at: 80 })).toEqual({
-      outcome: "ignored",
-      state,
-    });
-  }
-});
-
-test("queueNotificationBatch reaches an idle entry behind a full batch of notified entries", async () => {
+test("queueNotificationBatch reaches an idle entry behind a full batch of entries told in the last hour", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
 
@@ -369,7 +382,7 @@ test("queueNotificationBatch reaches an idle entry behind a full batch of notifi
         name: `Notified ${index}`,
         email: `notified-${index}@example.com`,
         ...personIndexFields(`Notified ${index}`, `notified-${index}@example.com`),
-        notifiedAt: 1_000,
+        notifiedAt: Date.now(),
         updatedAt: 1_000,
       });
     }
@@ -451,10 +464,7 @@ test("renaming an entry keeps its notification state", async () => {
   expect(entry?.notifiedAt).toBe(2_000);
 });
 
-async function seedFullEvent(
-  t: TestConvexApp,
-  entry?: Partial<Pick<Doc<"waitlistEntries">, "notificationQueuedAt" | "notifiedAt">>,
-) {
+async function seedFullEvent(t: TestConvexApp) {
   return await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
     const { user } = await insertAdmin(ctx, org._id);
@@ -467,7 +477,6 @@ async function seedFullEvent(
       email: "waiting@example.com",
       ...personIndexFields("Waiting", "waiting@example.com"),
       updatedAt: 1_000,
-      ...entry,
     });
 
     await addRegistrationCounts(ctx, event._id, { waitlistCount: 1 });
@@ -539,28 +548,6 @@ test("join turns a person away from a Closed Event", async () => {
   await expect(
     joinWaitlistVerified(t, { eventSlug: event.slug, name: "Ana", email: "ana@example.com" }),
   ).rejects.toThrow("Waitlist is not open for this event");
-});
-
-test("joining again after the spot email puts the entry back in the queue", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-
-  const { event, entryId } = await seedFullEvent(t, {
-    notificationQueuedAt: 1_000,
-    notifiedAt: 2_000,
-  });
-
-  const result = await joinWaitlistVerified(t, {
-    eventSlug: event.slug,
-    name: "Waiting",
-    email: "waiting@example.com",
-  });
-
-  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
-
-  expect(result.alreadyJoined).toBe(true);
-  expect(entry?.notifiedAt).toBeUndefined();
-  expect(entry?.notificationQueuedAt).toBeUndefined();
 });
 
 test("deleting a Registration on a Full Event emails its Waitlist that a spot opened", async () => {
@@ -665,7 +652,7 @@ test("opening registrations on a Full Event leaves its Waitlist waiting", async 
   expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([]);
 });
 
-test("opening an Event counts every un-notified Waitlist entry and leaves the queueing to the batch", async () => {
+test("opening an Event counts every Waitlist entry not told in the last hour and leaves the queueing to the batch", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { identity, events, entryIds } = await seedWaitlist(t, NOTIFICATION_BATCH_LIMIT + 2);
@@ -673,7 +660,7 @@ test("opening an Event counts every un-notified Waitlist entry and leaves the qu
   await t.run(
     async (ctx) =>
       await ctx.db.patch("waitlistEntries", itemAt(itemAt(entryIds, 0), 0), {
-        notifiedAt: 1_000,
+        notifiedAt: Date.now(),
         updatedAt: 1_000,
       }),
   );

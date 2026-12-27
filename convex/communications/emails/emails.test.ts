@@ -52,6 +52,8 @@ test("the confirmation email links its button and fallback to the ticket", async
   const html = await renderConfirmationEmail({
     attendeeName: "Ada",
     eventName: "Test Event",
+    when: null,
+    where: null,
     brand: BRAND,
     refundPolicyUrl: "https://huia.test/refunds",
     ticketUrl,
@@ -69,6 +71,8 @@ test("the confirmation email links a dated ticket to Google Calendar and Outlook
   const html = await renderConfirmationEmail({
     attendeeName: "Ada",
     eventName: "Test Event",
+    when: null,
+    where: null,
     brand: BRAND,
     refundPolicyUrl: null,
     ticketUrl: "https://huia.test/t/token",
@@ -281,6 +285,8 @@ test("accent colour sets the top bar and button contrast text", async () => {
   const darkAccentHtml = await renderConfirmationEmail({
     attendeeName: "Ada",
     eventName: "Test Event",
+    when: null,
+    where: null,
     brand: { name: "Teal Club", accentColor: "#0e7490" },
     refundPolicyUrl: null,
     ticketUrl: "https://huia.test/t/token",
@@ -293,6 +299,8 @@ test("accent colour sets the top bar and button contrast text", async () => {
   const lightAccentHtml = await renderConfirmationEmail({
     attendeeName: "Ada",
     eventName: "Test Event",
+    when: null,
+    where: null,
     brand: { name: "Sun Club", accentColor: "#facc15" },
     refundPolicyUrl: null,
     ticketUrl: "https://huia.test/t/token",
@@ -305,6 +313,8 @@ test("accent colour sets the top bar and button contrast text", async () => {
   const midToneAccentHtml = await renderConfirmationEmail({
     attendeeName: "Ada",
     eventName: "Test Event",
+    when: null,
+    where: null,
     brand: { name: "Midtone Club", accentColor: "#7a7a7a" },
     refundPolicyUrl: null,
     ticketUrl: "https://huia.test/t/token",

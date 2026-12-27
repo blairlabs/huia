@@ -48,6 +48,7 @@ import {
   ticketCalendarUid,
 } from "@/shared/event-ics";
 import { eventCalendarLinks } from "@/shared/event-calendar-links";
+import { formatEventSchedule } from "@/shared/event-schedule";
 import type { LogFields } from "@/shared/log-line";
 import type { WaitlistNotificationFailure } from "@/shared/waitlist-notification-failure";
 
@@ -134,6 +135,8 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
           html: await renderConfirmationEmail({
             attendeeName: data.attendeeName,
             eventName: data.eventName,
+            when: formatEventSchedule(data.calendarEvent),
+            where: data.calendarEvent.location ?? null,
             brand: data.brand,
             refundPolicyUrl: data.refundPolicyUrl,
             ticketUrl,

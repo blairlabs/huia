@@ -90,7 +90,11 @@ export const openHelper = Effect.fn("openHelper")(function* (
   return helper;
 });
 
-/** Opens a ticket page and keeps it open. `showQr` is what the person holds up when it is their turn. */
+/**
+ * Opens a ticket page and keeps it open. `showQr` is what the person holds up when it is their turn.
+ *
+ * @returns What the person can do on their ticket page, or fails with `StoryError` when it never loads.
+ */
 export const openTicket = Effect.fn("openTicket")(function* (world: World, ticket: HeldTicket) {
   const client = yield* openTab(world);
   const { accessToken } = ticket;
@@ -130,7 +134,11 @@ export type ShownSession = {
   readonly name: string | null | undefined;
 };
 
-/** Follows the active session of an event on a helper's check-in page. */
+/**
+ * Follows the active session of an event on a helper's check-in page.
+ *
+ * @returns A function that reads the session shown now, or fails with `StoryError` when the page never loads.
+ */
 export const watchSession = Effect.fn("watchSession")(function* (
   world: World,
   helper: Helper,
@@ -167,7 +175,11 @@ type ScanRequest = {
   readonly step?: string;
 };
 
-/** Scans one QR code and writes down what the helper's screen said. */
+/**
+ * Scans one QR code and writes down what the helper's screen said.
+ *
+ * @returns What the helper's screen said, or fails with `Broken` when it got no answer.
+ */
 export const scan = Effect.fn("scan")(function* (
   world: World,
   helper: Helper,
@@ -200,7 +212,11 @@ export const scan = Effect.fn("scan")(function* (
   return result;
 });
 
-/** Lets someone in: they show their code, a helper scans it, and both screens agree. */
+/**
+ * Lets someone in: they show their code, a helper scans it, and both screens agree.
+ *
+ * @returns Nothing, or fails with `StoryError` when a page stops responding, `Refused` when there is no QR code to show and `Broken` when a request fails.
+ */
 export const admit = Effect.fn("admit")(function* (
   world: World,
   helper: Helper,
@@ -262,7 +278,11 @@ export function qrVideo(text: string): Buffer {
   ]);
 }
 
-/** Scans one ticket with the real check-in page and a camera pointed at its QR code. */
+/**
+ * Scans one ticket with the real check-in page and a camera pointed at its QR code.
+ *
+ * @returns Nothing, or fails with `StoryError` when a page never shows the check-in, `Refused` when there is no QR code to show and `Broken` when a request fails.
+ */
 export const scanWithCamera = Effect.fn("scanWithCamera")(function* (
   world: World,
   page: Page,

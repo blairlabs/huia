@@ -39,7 +39,11 @@ export function unexpectedReply(operation: string, status: number, body = ""): B
   });
 }
 
-/** Runs one request a page would make, timing it as `step` and noting any refusal in the ledger. */
+/**
+ * Runs one request a page would make, timing it as `step` and noting any refusal in the ledger.
+ *
+ * @returns The reply, or fails with `Refused` when the app turned the request away and `Broken` when it did not answer properly.
+ */
 export function attempt<A>(
   ledger: Ledger,
   step: string,
@@ -210,7 +214,11 @@ const decodeCodeAnswer = Schema.decodeUnknownOption(
   ),
 );
 
-/** Asks for a verification code through the app's own endpoint, from `address`. */
+/**
+ * Asks for a verification code through the app's own endpoint, from `address`.
+ *
+ * @returns The verification request to send with the code, or fails with `Refused` or `Broken`, as `attempt` does.
+ */
 export const requestCode = Effect.fn("requestCode")(function* (
   world: World,
   form: { readonly eventSlug: string; readonly email: string; readonly address: string },

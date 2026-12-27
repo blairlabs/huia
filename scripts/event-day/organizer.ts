@@ -53,7 +53,11 @@ const TOO_MANY_SIGN_INS = "Too many attempts. Wait a minute, then try again.";
 /** Longest a helper waits before trying to sign in again; the app allows three sign-ins every 10 seconds from one network. */
 const SIGN_IN_PAUSE_MS = 10_500;
 
-/** Signs a helper in through the local sign-in issuer, waiting and trying again if the venue's network has had too many sign-ins. */
+/**
+ * Signs a helper in through the local sign-in issuer, waiting and trying again if the venue's network has had too many sign-ins.
+ *
+ * @returns Nothing, or fails with `StoryError` when the sign-in never finishes.
+ */
 export const signInAsHelper = (world: World, page: Page, account: StaffAccount) =>
   inBrowser(world, "Sign in with SSO", async () => {
     const { appUrl } = world.services;
@@ -150,7 +154,11 @@ const readEventId = Effect.fnUntraced(function* (world: World, { name }: EventPl
   });
 });
 
-/** Creates one event through the dashboard, from its name to opening registrations. */
+/**
+ * Creates one event through the dashboard, from its name to opening registrations.
+ *
+ * @returns Nothing, or fails with `StoryError` when a page never shows what it should.
+ */
 export const createEvent = Effect.fn("createEvent")(function* (
   world: World,
   page: Page,

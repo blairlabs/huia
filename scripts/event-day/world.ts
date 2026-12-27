@@ -184,7 +184,11 @@ export const followInbox = Effect.fn("followInbox")(function* (world: World) {
   );
 });
 
-/** Waits until `find` returns something, checking often, and fails the story with `what` when it takes longer than `timeoutMs`. */
+/**
+ * Waits until `find` returns something, checking often, and fails the story with `what` when it takes longer than `timeoutMs`.
+ *
+ * @returns What `find` returned, or fails with `StoryError` when time runs out.
+ */
 export const waitFor = Effect.fn("waitFor")(function* <A>(
   what: string,
   find: () => A | undefined,

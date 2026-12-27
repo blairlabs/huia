@@ -133,7 +133,7 @@ const notReady = (name: string) =>
  *
  * It never uses the backend or database that `pnpm dev` runs. Output goes to the surrounding `Console`.
  *
- * @returns The addresses and the first admin, and `stopped`, which finishes when a service exits early.
+ * @returns The addresses and the first admin, and `stopped`, which finishes when a service exits early. Fails with `EventDayServiceError` for a cloud target, a missing backend or a service that does not start.
  */
 export const startServices = Effect.fn("startServices")(function* (
   directory: string,

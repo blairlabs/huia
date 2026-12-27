@@ -99,7 +99,11 @@ export const openBrowserPage = Effect.fn("openBrowserPage")(function* (
   return yield* Effect.promise(() => context.newPage());
 });
 
-/** Runs one thing a person does in a real browser, timing it as `step`. */
+/**
+ * Runs one thing a person does in a real browser, timing it as `step`.
+ *
+ * @returns What `work` resolves to, or fails with `StoryError` when a page never shows what it waits for.
+ */
 export function inBrowser<A>(
   world: World,
   step: string,

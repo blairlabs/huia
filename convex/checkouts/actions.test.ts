@@ -12,6 +12,7 @@ import type { ActionCtx } from "@/convex/_generated/server";
 import {
   checkoutCustomText,
   checkoutPaymentIntentData,
+  reconcileStripeSession,
   runCheckoutCancellation,
   runOverflowRefund as overflowRefund,
   runRefundStatusCheck as refundStatusCheck,
@@ -98,6 +99,7 @@ function stripeDouble(overrides: Partial<IStripeClient> = {}): StripeDouble {
         retrieveCheckoutSession: () => Effect.succeed(checkoutSession("pi_overflow")),
         createRefund: () => Effect.succeed({ id: "re_overflow", status: "succeeded" }),
         retrieveRefund: () => Effect.succeed({ id: "re_overflow", status: "succeeded" }),
+        paymentIntentStatus: () => Effect.succeed("processing"),
         ...overrides,
       }),
     ),
@@ -1101,7 +1103,12 @@ test("a refused Checkout comes back from prepare as a reason and createCheckout 
 async function openCheckout({
   capacity = 1,
   discountCode,
-}: { capacity?: number; discountCode?: string } = {}) {
+  allowMultipleRegistrationsPerEmail = false,
+}: {
+  capacity?: number;
+  discountCode?: string;
+  allowMultipleRegistrationsPerEmail?: boolean;
+} = {}) {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_fixture");
   const t = convexTest(schema, modules);
@@ -1114,7 +1121,7 @@ async function openCheckout({
       orgId: organization._id,
       ticketPriceCents: 2_500,
       capacity,
-      allowMultipleRegistrationsPerEmail: false,
+      allowMultipleRegistrationsPerEmail,
     });
   });
 
@@ -1453,22 +1460,52 @@ test("the cancel link of a replaced Checkout leaves the newer one open", async (
   });
 });
 
-test("a delayed payment keeps its seat past the old deadline when its webhook is late", async () => {
+test.each(["cancelling", "the success page"])(
+  "a delayed payment seen by %s keeps its seat past the old deadline when its webhook is late",
+  async (seenBy) => {
+    const { t, event, returned } = await openCheckout();
+
+    const stripe = stripeDouble({
+      retrieveCheckoutSession: () => Effect.succeed(settlingSession()),
+    });
+
+    if (seenBy === "cancelling") await cancelCheckout(t, stripe, returned);
+    else
+      await t.action(
+        async (ctx) =>
+          await runConvexAction(
+            reconcileStripeSession(ctx, STRIPE_SESSION_ID).pipe(
+              Effect.provide(stripe),
+              Effect.orDie,
+            ),
+            casesHandled,
+          ),
+      );
+
+    vi.advanceTimersByTime(36 * 60 * 1_000);
+    await t.finishInProgressScheduledFunctions();
+    await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
+    expect(await seatOutcome(t, event._id)).toEqual(HELD);
+
+    await deliverWebhook(t, "checkout.session.async_payment_succeeded", paidSession());
+    expect(await seatOutcome(t, event._id)).toEqual(TICKETED);
+  },
+);
+
+test("cancelling after a delayed payment has failed frees the seat without waiting for the webhook", async () => {
   const { t, event, returned } = await openCheckout();
 
-  await cancelCheckout(
+  const outcome = await cancelCheckout(
     t,
-    stripeDouble({ retrieveCheckoutSession: () => Effect.succeed(settlingSession()) }),
+    stripeDouble({
+      retrieveCheckoutSession: () => Effect.succeed(settlingSession()),
+      paymentIntentStatus: () => Effect.succeed("requires_payment_method"),
+    }),
     returned,
   );
 
-  vi.advanceTimersByTime(36 * 60 * 1_000);
-  await t.finishInProgressScheduledFunctions();
-  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
-  expect(await seatOutcome(t, event._id)).toEqual(HELD);
-
-  await deliverWebhook(t, "checkout.session.async_payment_succeeded", paidSession());
-  expect(await seatOutcome(t, event._id)).toEqual(TICKETED);
+  expect(outcome).toEqual({ kind: "released" });
+  expect(await seatOutcome(t, event._id)).toEqual(RELEASED);
 });
 
 test("repeated cancels of one Checkout are throttled before they reach Stripe", async () => {
@@ -1543,6 +1580,13 @@ function fakeStripeAccount() {
         return { status: 200, body: JSON.stringify(open(`cs_replacement_${sessions.size}`)) };
       }
 
+      if (path.startsWith("/v1/payment_intents/")) {
+        return {
+          status: 200,
+          body: JSON.stringify({ object: "payment_intent", status: "processing" }),
+        };
+      }
+
       const session = sessions.get(path.split("/")[4] ?? "");
 
       if (!session) throw new Error(`Unexpected Stripe request ${method} ${path}`);
@@ -1590,7 +1634,7 @@ async function openCheckoutElsewhere(options: Parameters<typeof openCheckout>[0]
 const REPLACEMENTS = ["newTab", "correctedForm"] as const;
 
 test.each(REPLACEMENTS)(
-  "a %s replaces an open payment without ever giving up the last seat or its discount",
+  "a %s replaces an open payment for the last seat and the last use of a discount code",
   async (from) => {
     const {
       t,
@@ -1598,19 +1642,6 @@ test.each(REPLACEMENTS)(
       [from]: replace,
       stripe,
     } = await openCheckoutElsewhere({ discountCode: "LASTONE" });
-
-    const rival = {
-      eventSlug: event.slug,
-      attendeeName: "Wiremu Pere",
-      attendeeEmail: "wiremu@example.com",
-      answers: {},
-      submissionKey: nextSubmissionKey(),
-    };
-
-    stripe.afterExpiry = async () => {
-      await deliverWebhook(t, "checkout.session.expired", expiredSession());
-      await expect(prepareVerified(t, rival)).rejects.toThrow("This event is full");
-    };
 
     await withFakeStripe(stripe.reply, async () => {
       await expect(
@@ -1644,6 +1675,30 @@ test.each(REPLACEMENTS)(
     expect(code?.usedCount).toBe(1);
   },
 );
+
+test("a corrected form is told the event is full when someone else takes the seat while the first payment closes", async () => {
+  const { t, event, correctedForm, stripe } = await openCheckoutElsewhere();
+
+  stripe.afterExpiry = async () => {
+    await deliverWebhook(t, "checkout.session.expired", expiredSession());
+    await prepareVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Wiremu Pere",
+      attendeeEmail: "wiremu@example.com",
+      answers: {},
+      submissionKey: nextSubmissionKey(),
+    });
+  };
+
+  await withFakeStripe(stripe.reply, async () => {
+    expect(await t.action(api.checkouts.actions.createCheckout, await correctedForm())).toEqual({
+      kind: "full",
+    });
+  });
+
+  expect(stripe.openSessions()).toEqual([]);
+  expect(await seatOutcome(t, event._id)).toMatchObject({ held: 1 });
+});
 
 const TICKET_READY = { kind: "registered", accessToken: expect.any(String) };
 
@@ -1702,6 +1757,42 @@ test.each(
   },
 );
 
+test.each([
+  { change: "email", allowMultipleRegistrationsPerEmail: false },
+  { change: "name", allowMultipleRegistrationsPerEmail: true },
+])(
+  "repeating a form with a corrected $change returns the ticket the first payment bought",
+  async ({ change, allowMultipleRegistrationsPerEmail }) => {
+    const { t, event, correctedForm, stripe } = await openCheckoutElsewhere({
+      capacity: 5,
+      allowMultipleRegistrationsPerEmail,
+    });
+
+    const attendeeEmail = "ana.ngata@example.com";
+
+    const corrected =
+      change === "email"
+        ? {
+            ...(await correctedForm()),
+            attendeeEmail,
+            ...(await insertVerificationCode(t, { eventSlug: event.slug, email: attendeeEmail })),
+          }
+        : await correctedForm();
+
+    Object.assign(stripe.first, PAID);
+
+    await withFakeStripe(stripe.reply, async () => {
+      const first = await t.action(api.checkouts.actions.createCheckout, corrected);
+
+      expect(first).toEqual(TICKET_READY);
+      expect(await t.action(api.checkouts.actions.createCheckout, corrected)).toEqual(first);
+    });
+
+    expect(stripe.openSessions()).toEqual([]);
+    expect(await seatOutcome(t, event._id)).toEqual(TICKETED);
+  },
+);
+
 test("two new tabs at once end with one open payment and one held seat", async () => {
   const { t, event, newTab, stripe } = await openCheckoutElsewhere();
 
@@ -1725,13 +1816,15 @@ test("two new tabs at once end with one open payment and one held seat", async (
   expect(pending.map(({ stripeSessionId }) => stripeSessionId)).toEqual(stripe.openSessions());
 });
 
-test("a slower new tab is refused once a faster one has opened its payment, and leaves it open", async () => {
+test("a slower new tab is refused once a faster one has opened its payment, which can still be cancelled", async () => {
   const { t, event, newTab, stripe } = await openCheckoutElsewhere();
   const slower = await newTab();
   const faster = await newTab();
   const createCheckout = api.checkouts.actions.createCheckout;
 
   stripe.afterExpiry = async () => {
+    stripe.afterExpiry = async () => {};
+
     await expect(t.action(createCheckout, faster)).resolves.toMatchObject({ kind: "redirect" });
   };
 
@@ -1740,13 +1833,22 @@ test("a slower new tab is refused once a faster one has opened its payment, and 
       name: "ConvexError",
       data: "A checkout for this email is already in progress. Complete it or try again shortly.",
     });
+    expect(stripe.openSessions()).toEqual(["cs_replacement_1"]);
+
+    const winner = await t.run(
+      async (ctx) => await ctx.db.query("checkoutSessions").order("desc").first(),
+    );
+
+    expect(winner?.submissionKey).toBe(faster.submissionKey);
+    expect(
+      await t.action(api.checkouts.actions.cancelCheckout, {
+        submissionKey: faster.submissionKey,
+        checkoutId: winner?._id ?? "",
+      }),
+    ).toEqual({ kind: "released" });
   });
 
-  expect(stripe.openSessions()).toEqual(["cs_replacement_1"]);
-  expect(await seatOutcome(t, event._id)).toMatchObject({
-    held: 1,
-    checkouts: ["expired", "pending"],
-  });
+  expect(await seatOutcome(t, event._id)).toMatchObject({ held: 0 });
 });
 
 test.each(REPLACEMENTS)(
@@ -1804,29 +1906,4 @@ test("a submission that is refused leaves the first payment open and never calls
 
   expect(stripe.requests).toBe(0);
   expect(await seatOutcome(t, event._id)).toEqual(HELD);
-});
-
-test("a replacement that never finishes frees the closed payment's seat soon after", async () => {
-  const { t, event, submission } = await openCheckout();
-
-  const verification = await insertVerificationCode(t, {
-    eventSlug: event.slug,
-    email: submission.attendeeEmail,
-  });
-
-  await expect(
-    t.mutation(internal.checkouts.lifecycle.prepare, {
-      ...submission,
-      ...verification,
-      submissionKey: nextSubmissionKey(),
-      allowlistRevision: null,
-    }),
-  ).resolves.toEqual({ kind: "checkouts-to-close", stripeSessionIds: [STRIPE_SESSION_ID] });
-
-  await deliverWebhook(t, "checkout.session.expired", expiredSession());
-  expect(await seatOutcome(t, event._id)).toEqual(HELD);
-
-  vi.advanceTimersByTime(5 * 60 * 1_000 + 1);
-  await t.finishInProgressScheduledFunctions();
-  expect(await seatOutcome(t, event._id)).toEqual(RELEASED);
 });

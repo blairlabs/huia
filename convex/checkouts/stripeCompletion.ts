@@ -28,22 +28,14 @@ export function isPaidSession(session: Stripe.Checkout.Session): boolean {
 }
 
 /**
- * Runs the internal `complete` mutation for a paid Stripe Checkout session. Returns `null` for one
- * that is not yet paid, extending the Checkout's hold when its delayed payment is still settling.
+ * Runs the internal `complete` mutation for a paid Stripe Checkout session, or returns `null`
+ * without mutating if the session is not yet paid.
  */
 export async function completePaidSession(
   ctx: ActionCtx,
   session: Stripe.Checkout.Session,
 ): Promise<CompletionOutcome | null> {
-  if (!isPaidSession(session)) {
-    if (session.status === "complete") {
-      await ctx.runMutation(internal.checkouts.lifecycle.markProcessing, {
-        stripeSessionId: session.id,
-      });
-    }
-
-    return null;
-  }
+  if (!isPaidSession(session)) return null;
 
   return await ctx.runMutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: session.id,

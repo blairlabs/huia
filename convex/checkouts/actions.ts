@@ -9,7 +9,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Result from "effect/Result";
-import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCompletion";
+import { completePaidSession } from "@/convex/checkouts/stripeCompletion";
 import { internalAction, env } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -153,23 +153,53 @@ function checkoutUnavailable(
   });
 }
 
-/** The Participant's Ticket for a complete Stripe session, or the success page while its payment settles or is refunded. */
-const completedSessionResult = Effect.fnUntraced(function* (
+/** What a Stripe session came to: a completed Checkout, or whether it can still take or settle a payment. Completes a paid one, and extends the hold of one whose delayed payment is still settling. */
+const applySessionPayment = Effect.fnUntraced(function* (
   ctx: ActionCtx,
   session: Stripe.Checkout.Session,
-  eventSlug: string,
 ) {
   const completed = yield* Effect.promise(() => completePaidSession(ctx, session));
 
-  if (completed?.kind === "registered") {
-    return { kind: "registered" as const, accessToken: completed.accessToken };
+  if (completed) return completed;
+
+  if (session.status !== "complete") {
+    return { kind: session.status === "expired" ? ("closed" as const) : ("open" as const) };
+  }
+
+  const paymentIntentId = stripeObjectId(session.payment_intent);
+
+  const status = paymentIntentId
+    ? yield* (yield* StripeClient).paymentIntentStatus(paymentIntentId)
+    : undefined;
+
+  if (status === "canceled" || status === "requires_payment_method") {
+    return { kind: "closed" as const };
+  }
+
+  yield* Effect.promise(() =>
+    ctx.runMutation(internal.checkouts.lifecycle.markProcessing, { stripeSessionId: session.id }),
+  );
+
+  return { kind: "settling" as const };
+});
+
+type SessionPayment = Effect.Success<ReturnType<typeof applySessionPayment>>;
+
+/** The Participant's Ticket for a submitted payment, or the success page while it settles or is refunded. */
+const submittedPaymentResult = Effect.fnUntraced(function* (
+  payment: SessionPayment,
+  stripeSessionId: string,
+  eventSlug: string,
+) {
+  if (payment.kind === "registered") {
+    return { kind: "registered" as const, accessToken: payment.accessToken };
   }
 
   const appUrl = yield* Effect.fromResult(getAppUrl());
 
   return {
     kind: "redirect" as const,
-    url: `${appUrl}/events/${eventSlug}/success?cs=${session.id}`,
+    url: `${appUrl}/events/${eventSlug}/success?cs=${stripeSessionId}`,
   };
 });
 
@@ -188,7 +218,9 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
       return { kind: "redirect" as const, url: existing.url };
 
     if (existing.status === "complete") {
-      return yield* completedSessionResult(ctx, existing, prep.eventSlug);
+      const payment = yield* applySessionPayment(ctx, existing);
+
+      return yield* submittedPaymentResult(payment, existing.id, prep.eventSlug);
     }
 
     return yield* checkoutUnavailable(prep, "SessionClosed", existing.id);
@@ -260,7 +292,7 @@ const CLOSE_CHECKOUT_FAILED_MESSAGE =
 /**
  * Closes the Stripe sessions a submission replaces, stopping at one that was already paid or is settling.
  *
- * @returns That payment's Ticket or success page, or `null` once Stripe reports every session expired.
+ * @returns That payment's Ticket or success page, or `null` once none can take a payment.
  */
 const closeEarlierCheckouts = Effect.fn("closeEarlierCheckouts")(function* (
   ctx: ActionCtx,
@@ -272,11 +304,13 @@ const closeEarlierCheckouts = Effect.fn("closeEarlierCheckouts")(function* (
   for (const stripeSessionId of stripeSessionIds) {
     const session = yield* expireOpenSession(stripe, stripeSessionId);
 
-    if (session.status === "complete") {
-      return yield* completedSessionResult(ctx, session, eventSlug);
-    }
+    const payment = yield* applySessionPayment(ctx, session);
 
-    if (session.status !== "expired") return new ConvexError(CLOSE_CHECKOUT_FAILED_MESSAGE);
+    if (payment.kind === "open") return new ConvexError(CLOSE_CHECKOUT_FAILED_MESSAGE);
+
+    if (payment.kind !== "closed") {
+      return yield* submittedPaymentResult(payment, stripeSessionId, eventSlug);
+    }
   }
 
   return null;
@@ -506,13 +540,11 @@ const closeCancelledSession = Effect.fnUntraced(function* (
 ): Effect.fn.Return<CheckoutCancellation, StripeRequestError, StripeClient> {
   const session = yield* expireOpenSession(yield* StripeClient, stripeSessionId);
 
-  if (session.status === "complete") {
-    yield* Effect.promise(() => completePaidSession(ctx, session));
+  const payment = yield* applySessionPayment(ctx, session);
 
-    return { kind: "payment-submitted", stripeSessionId };
-  }
+  if (payment.kind === "open") return { kind: "still-held" };
 
-  if (session.status !== "expired") return { kind: "still-held" };
+  if (payment.kind !== "closed") return { kind: "payment-submitted", stripeSessionId };
 
   yield* Effect.promise(() =>
     ctx.runMutation(internal.checkouts.lifecycle.release, { stripeSessionId, reason: "cancelled" }),
@@ -523,8 +555,8 @@ const closeCancelledSession = Effect.fnUntraced(function* (
 
 /**
  * Cancels a Checkout for the submission key that opened it: expires its Stripe session, then
- * releases its Seat hold only once Stripe reports the session expired. A session that was already
- * paid, or whose payment is still settling, keeps its seat.
+ * releases its Seat hold only once the session can no longer take a payment. A session that was
+ * already paid, or whose payment is still settling, keeps its seat.
  *
  * @returns `still-held` when Stripe is unavailable or keeps the session open, or the attempt is throttled; the hold then runs out at its usual expiry.
  */
@@ -874,50 +906,47 @@ type ReconciledPayment =
   | "unavailable"
   | "refund-failed";
 
-const reconcileStripeSession = Effect.fn("reconcileStripeSession")(function* (
+/**
+ * Retrieves a Stripe Checkout session, applies its payment and reports the result to the success page.
+ *
+ * @returns The payment's status, or `StripeRequestError` when Stripe rejects or cannot serve a lookup.
+ */
+export const reconcileStripeSession: (
   ctx: ActionCtx,
   stripeSessionId: string,
-) {
+) => Effect.Effect<ReconciledPayment, StripeRequestError, StripeClient> = Effect.fn(
+  "reconcileStripeSession",
+)(function* (ctx: ActionCtx, stripeSessionId: string) {
   const stripe = yield* StripeClient;
-  const session = yield* stripe.retrieveCheckoutSession(stripeSessionId);
 
-  if (isPaidSession(session)) {
-    const completed = yield* Effect.promise(() => completePaidSession(ctx, session));
+  const payment = yield* applySessionPayment(
+    ctx,
+    yield* stripe.retrieveCheckoutSession(stripeSessionId),
+  );
 
-    if (!completed) return "unavailable";
+  switch (payment.kind) {
+    case "registered":
+      return "completed";
+    case "refunded": {
+      const status = yield* Effect.promise(() =>
+        ctx.runQuery(api.checkouts.lifecycle.statusBySession, { stripeSessionId }),
+      );
 
-    switch (completed.kind) {
-      case "registered":
-        return "completed";
-      case "refunded": {
-        const status = yield* Effect.promise(() =>
-          ctx.runQuery(api.checkouts.lifecycle.statusBySession, { stripeSessionId }),
-        );
-
-        return status.status === "refund-failed" ? "refund-failed" : "refunded";
-      }
-
-      case "already-completed":
-      case "checkout-missing":
-      case "event-missing":
-        return "unavailable";
-      default:
-        return casesHandled(completed);
+      return status.status === "refund-failed" ? "refund-failed" : "refunded";
     }
+
+    case "already-completed":
+    case "checkout-missing":
+    case "event-missing":
+      return "unavailable";
+    case "closed":
+      return "failed";
+    case "open":
+    case "settling":
+      return "pending";
+    default:
+      return casesHandled(payment);
   }
-
-  if (session.status === "expired") return "failed";
-
-  const paymentIntentId =
-    session.status === "complete" ? stripeObjectId(session.payment_intent) : undefined;
-
-  if (paymentIntentId) {
-    const status = yield* stripe.paymentIntentStatus(paymentIntentId);
-
-    if (status === "canceled" || status === "requires_payment_method") return "failed";
-  }
-
-  return "pending";
 });
 
 /**

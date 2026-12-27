@@ -106,21 +106,14 @@ async function submissionFingerprint(
   return codeDoc ? checkoutFingerprint({ ...details, discountCodeId: codeDoc._id }) : null;
 }
 
+/** Ticket a submission key already bought, whatever details it now sends: one key never pays twice. */
 async function completedAttemptAccessToken(
   ctx: MutationCtx,
   forSubmission: Doc<"checkoutSessions">[],
-  fingerprint: string,
-  now: number,
 ): Promise<string | null> {
-  const completed = forSubmission.flatMap((checkout) => {
-    const state = deriveCheckoutState(checkout, now);
-
-    return state.kind === "completed" ? [{ checkout, registrationId: state.registrationId }] : [];
-  });
-
-  const registrationId = completed.find(
-    ({ checkout }) => fingerprintOfCheckout(checkout) === fingerprint,
-  )?.registrationId;
+  const registrationId = forSubmission.flatMap(({ detail }) =>
+    detail.kind === "completed" ? [detail.registrationId] : [],
+  )[0];
 
   if (!registrationId) return null;
 
@@ -128,8 +121,6 @@ async function completedAttemptAccessToken(
 }
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
-
-const REPLACEMENT_LEASE_MS = 5 * 60 * 1000;
 
 const ASYNC_PAYMENT_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -148,8 +139,6 @@ function isReusableCheckout(
   const state = deriveCheckoutState(checkout, now);
 
   if (state.kind !== "pending" || checkout.eventId !== eventId) return false;
-
-  if (state.stripeSession.kind === "replacing") return false;
 
   if (state.lapsed || checkout.amountCents !== amountCents) return false;
 
@@ -303,15 +292,13 @@ function isAttachingCheckout(competing: Doc<"checkoutSessions">[], now: number):
   });
 }
 
-/** Checkouts about to be replaced whose Stripe session has not been confirmed closed, so it could still take a payment. */
+/** Stripe sessions of Checkouts about to be replaced that have not been confirmed closed, so they could still take a payment. */
 function openReplacedSessions(
   replaced: Doc<"checkoutSessions">[],
   closedSessionIds: readonly string[],
 ) {
-  return replaced.flatMap(({ _id, stripeSessionId }) =>
-    stripeSessionId && !closedSessionIds.includes(stripeSessionId)
-      ? [{ checkoutId: _id, stripeSessionId }]
-      : [],
+  return replaced.flatMap(({ stripeSessionId }) =>
+    stripeSessionId && !closedSessionIds.includes(stripeSessionId) ? [stripeSessionId] : [],
   );
 }
 
@@ -455,7 +442,7 @@ async function chooseCheckoutAttempt(
   now: number,
 ): Promise<
   | { kind: "full" }
-  | { kind: "still-open"; open: ReturnType<typeof openReplacedSessions> }
+  | { kind: "checkouts-to-close"; stripeSessionIds: string[] }
   | { kind: "chosen"; reusable?: Doc<"checkoutSessions"> }
 > {
   const reusable = findReusableCheckout(
@@ -471,9 +458,9 @@ async function chooseCheckoutAttempt(
   }
 
   const replaced = supersededAttempts(attempts).filter(({ _id }) => _id !== reusable?._id);
-  const open = openReplacedSessions(replaced, closedSessionIds);
+  const stripeSessionIds = openReplacedSessions(replaced, closedSessionIds);
 
-  if (open.length > 0) return { kind: "still-open", open };
+  if (stripeSessionIds.length > 0) return { kind: "checkouts-to-close", stripeSessionIds };
 
   await expireSupersededAttempts(ctx, replaced, now);
 
@@ -627,10 +614,10 @@ async function findCheckout(
  * limited. A replay of a used Verification code continues only for the same submission key and
  * details, skipping the Allowlist and never spending an attempt on the used code.
  *
- * When the submission would replace open payments, from its own key or the same email, it uses the
- * code, keeps their holds for `REPLACEMENT_LEASE_MS` and returns `checkouts-to-close`. The caller
- * closes those Stripe sessions and calls again with their IDs in `closedSessionIds`, which moves the
- * holds to the new Checkout at once.
+ * When the submission would replace open payments, from its own key or the same email, it writes
+ * nothing, leaves the code unused and returns `checkouts-to-close`. The caller closes those Stripe
+ * sessions and calls again with their IDs in `closedSessionIds`, which moves the holds to the new
+ * Checkout at once, unless Stripe's expiry webhook released them first.
  *
  * @returns `checkout-refused` with a reason when the Event is closed or free, another Checkout for the email is still opening or over the cap, or Stripe is not configured; nothing is written in that case.
  * @throws {ConvexError} When the submission key or Participant details are invalid, or when an exhausted Discount Code must roll back writes already made.
@@ -692,12 +679,7 @@ export const prepare = internalMutation({
     const refundPolicyUrl = org?.refundPolicyUrl ?? null;
 
     if (submitted !== null) {
-      const completedAccessToken = await completedAttemptAccessToken(
-        ctx,
-        draft.attempts,
-        submitted,
-        now,
-      );
+      const completedAccessToken = await completedAttemptAccessToken(ctx, draft.attempts);
 
       if (completedAccessToken) {
         if (unusedCodeId) {
@@ -780,7 +762,7 @@ export const prepare = internalMutation({
       now,
     );
 
-    if (chosen.kind === "full") return chosen;
+    if (chosen.kind !== "chosen") return chosen;
 
     if (unusedCodeId) {
       await consumeVerificationCode(ctx, unusedCodeId, {
@@ -788,21 +770,6 @@ export const prepare = internalMutation({
         submissionKey,
         fingerprint,
       });
-    }
-
-    if (chosen.kind === "still-open") {
-      for (const { checkoutId } of chosen.open) {
-        await applyCheckoutEventById(ctx, checkoutId, {
-          type: "replacement-started",
-          now,
-          until: now + REPLACEMENT_LEASE_MS,
-        });
-      }
-
-      return {
-        kind: "checkouts-to-close" as const,
-        stripeSessionIds: chosen.open.map(({ stripeSessionId }) => stripeSessionId),
-      };
     }
 
     if (price.amountCents === 0) {

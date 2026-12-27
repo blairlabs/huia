@@ -19,7 +19,6 @@ const checkoutDetail = v.union(
     seatHeld: v.boolean(),
     discountReserved: v.boolean(),
     attachingUntil: v.optional(v.number()),
-    replacingUntil: v.optional(v.number()),
   }),
   v.object({
     kind: v.literal("completed"),

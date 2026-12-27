@@ -540,6 +540,21 @@ const LOST_SCAN: RuleInfo = {
     "A helper scans someone in without a network, reloads the page because nothing happens, and never learns that the person was not checked in.",
 };
 
+/** Waits until the page holds a change it has not sent, such as a scan made offline. It asks the page itself, by checking whether the page would object to being closed. */
+async function waitForUnsentChange(page: Page): Promise<boolean> {
+  for (let tries = 0; tries < 50; tries += 1) {
+    const isUnsent = await page.evaluate(
+      () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+
+    if (isUnsent) return true;
+
+    await page.waitForTimeout(200);
+  }
+
+  return false;
+}
+
 /** Scans a ticket without a network, reloads the page as a helper would when nothing happens, and opens it again once the network is back. */
 export const reloadWithoutNetwork = Effect.fn("reloadWithoutNetwork")(function* (
   world: World,
@@ -550,25 +565,36 @@ export const reloadWithoutNetwork = Effect.fn("reloadWithoutNetwork")(function* 
 
   if (payload === null) return;
 
-  const isWarned = yield* inBrowser(world, "Reload the check-in page while offline", async () => {
-    const warnings: string[] = [];
+  const { isUnsent, isWarned } = yield* inBrowser(
+    world,
+    "Reload the check-in page while offline",
+    async () => {
+      const warnings: string[] = [];
 
-    /** A browser only asks before leaving a page that someone has touched. */
-    await page.getByRole("textbox", { name: "Search participants" }).click();
-    page.once("dialog", (dialog) => {
-      warnings.push(dialog.type());
-      void dialog.accept();
-    });
-    await setNetworkDown(true);
-    await pointCameraAt(cameraFile, qrVideo(payload));
-    await page.waitForTimeout(5_000);
-    await page.reload().catch(() => null);
-    await pointCameraAt(cameraFile, videoOf(blankFrame()));
-    await setNetworkDown(false);
-    await openEventPage(world, page, ticket.event, "/check-in");
+      /** Chromium only asks before leaving a page that someone has touched. */
+      await page.getByRole("textbox", { name: "Search participants" }).click();
+      page.once("dialog", (dialog) => {
+        warnings.push(dialog.type());
+        void dialog.accept();
+      });
+      await setNetworkDown(true);
+      await pointCameraAt(cameraFile, qrVideo(payload));
 
-    return warnings.length > 0;
-  });
+      const scanned = await waitForUnsentChange(page);
+
+      await page.evaluate(() => window.location.reload()).catch(() => null);
+      await page.waitForTimeout(2_000);
+      await pointCameraAt(cameraFile, videoOf(blankFrame()));
+      await setNetworkDown(false);
+      await openEventPage(world, page, ticket.event, "/check-in");
+
+      return { isUnsent: scanned, isWarned: warnings.length > 0 };
+    },
+  );
+
+  if (!isUnsent) {
+    return yield* reportProblem(world, `${helper}'s camera never read the ticket shown offline`);
+  }
 
   world.ledger.reached.add("a helper reloaded the page after a scan made offline");
 
@@ -576,13 +602,13 @@ export const reloadWithoutNetwork = Effect.fn("reloadWithoutNetwork")(function* 
 
   yield* note(
     world.ledger,
-    `A scan made offline was lost when ${helper} reloaded, ${isWarned ? "after" : "without"} a warning from the browser`,
+    `A scan made offline was lost when ${helper} reloaded, ${isWarned ? "after" : "without"} Chromium asking first`,
   );
 
   if (!isWarned) {
     world.violations.push({
       rule: LOST_SCAN,
-      found: `${helper} scanned ${ticket.email} offline and reloaded the page: the scan was lost, and nothing said so`,
+      found: `${helper} scanned ${ticket.email} offline and reloaded the page: the scan was lost, Chromium did not ask first, and nothing said so`,
     });
   }
 }, Effect.scoped);

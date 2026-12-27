@@ -12,19 +12,7 @@ import { renderPage } from "@/lib/render-page";
 import { asId } from "@/shared/ids";
 
 const TICKET: FunctionReturnType<typeof api.tickets.getByAccessToken> = {
-  registration: {
-    _id: asId<"registrations">("registration"),
-    _creationTime: 0,
-    eventId: asId<"events">("event"),
-    attendeeName: "Ana Moana",
-    attendeeEmail: "ana@example.com",
-    fieldValues: {},
-    createdDay: 0,
-    createdDayShard: 0,
-    nameSortKey: "ana moana",
-    searchText: "Ana Moana ana@example.com",
-    updatedAt: 0,
-  },
+  registration: { attendeeName: "Ana Moana", attendeeEmail: "ana@example.com" },
   event: { name: "Tech Night", slug: "tech-night", location: "Library", startDate: 0 },
   org: {
     _id: asId<"organizations">("org"),

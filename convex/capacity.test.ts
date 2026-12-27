@@ -513,7 +513,7 @@ test("raising an unlimited Event to a limit leaves live unheld checkouts to comp
   expect(state.registrations).toHaveLength(1);
 });
 
-test("a visitor's own Seat hold is not counted against their spots remaining", async () => {
+test("a visitor's own Seat hold does not make the event full for them", async () => {
   const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
   const submissionKey = nextSubmissionKey();
 
@@ -525,24 +525,24 @@ test("a visitor's own Seat hold is not counted against their spots remaining", a
     submissionKey,
   });
 
-  expect(mine?.event.spotsRemaining).toBe(1);
+  expect(mine?.event.isFull).toBe(false);
 
   const anonymous = await t.query(api.events.queries.getPublic, { eventSlug: event.slug });
-  expect(anonymous?.event.spotsRemaining).toBe(0);
+  expect(anonymous?.event.isFull).toBe(true);
 
   const otherSubmission = await t.query(api.events.queries.getPublic, {
     eventSlug: event.slug,
     submissionKey: nextSubmissionKey(),
   });
 
-  expect(otherSubmission?.event.spotsRemaining).toBe(0);
+  expect(otherSubmission?.event.isFull).toBe(true);
 
   const invalidKey = await t.query(api.events.queries.getPublic, {
     eventSlug: event.slug,
     submissionKey: "not-a-submission-key",
   });
 
-  expect(invalidKey?.event.spotsRemaining).toBe(0);
+  expect(invalidKey?.event.isFull).toBe(true);
 });
 
 test("an old pile of attempts does not hide the submission's current Seat hold", async () => {
@@ -577,7 +577,7 @@ test("an old pile of attempts does not hide the submission's current Seat hold",
     submissionKey,
   });
 
-  expect(mine?.event.spotsRemaining).toBe(1);
+  expect(mine?.event.isFull).toBe(false);
 });
 
 test("a lapsed hold is released at its expiry and frees the public spot", async () => {
@@ -586,7 +586,18 @@ test("a lapsed hold is released at its expiry and frees the public spot", async 
   const checkoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
 
   const before = await t.query(api.events.queries.getPublic, { eventSlug: event.slug });
-  expect(before?.event.spotsRemaining).toBe(0);
+  expect(before?.event.isFull).toBe(true);
+
+  const listed = async () => {
+    const { page } = await t.query(api.organizations.listPublicEvents, {
+      paginationOpts: { numItems: 10, cursor: null },
+      now: 0,
+    });
+
+    return page.find((card) => card.slug === event.slug);
+  };
+
+  expect((await listed())?.isFull).toBe(true);
 
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 
@@ -599,14 +610,9 @@ test("a lapsed hold is released at its expiry and frees the public spot", async 
   expect(released.checkout?.status).toBe("expired");
 
   const after = await t.query(api.events.queries.getPublic, { eventSlug: event.slug });
-  expect(after?.event.spotsRemaining).toBe(1);
+  expect(after?.event.isFull).toBe(false);
 
-  const page = await t.query(api.organizations.listPublicEvents, {
-    paginationOpts: { numItems: 10, cursor: null },
-    now: 0,
-  });
-
-  expect(page.page.find((card) => card.slug === event.slug)?.spotsRemaining).toBe(1);
+  expect((await listed())?.isFull).toBe(false);
 });
 
 test("markProcessing moves the scheduled release past the async-payment window", async () => {

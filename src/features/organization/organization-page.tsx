@@ -125,7 +125,7 @@ function EventCard({
               {event.name}
             </Link>
           </CardTitle>
-          {event.spotsRemaining === 0 ? <Badge variant="secondary">Full</Badge> : null}
+          {event.isFull ? <Badge variant="secondary">Full</Badge> : null}
         </Row>
       </CardHeader>
       <CardPanel>

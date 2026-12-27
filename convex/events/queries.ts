@@ -1,7 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import {
   REGISTRATION_COUNT_SHARDS,
-  readSpotsRemaining,
+  readIsEventFull,
   withEachRegistrationCounts,
   withRegistrationCounts,
 } from "@/convex/lib/registrationCounts";
@@ -264,7 +264,6 @@ function toPublicEvent(event: Doc<"events">) {
     ...eventSchedule(event),
     contactEmail: event.contactEmail,
     ticketPriceCents: event.ticketPriceCents,
-    capacity: event.capacity,
     waitlistConfirmationText: event.waitlistConfirmationText,
   };
 }
@@ -291,15 +290,15 @@ async function publicEventPayload(
     .filter((field) => field.filledBy !== "admin")
     .map(toPublicField);
 
-  const [remaining, ownSeatHolds] = await Promise.all([
-    readSpotsRemaining(ctx, event),
+  const [isFull, ownSeatHolds] = await Promise.all([
+    readIsEventFull(ctx, event),
     countOwnSeatHolds(ctx, event._id, submissionKey),
   ]);
 
   return {
     event: {
       ...toPublicEvent(event),
-      spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
+      isFull: isFull && ownSeatHolds === 0,
       ...(await publicEventImage(ctx, event)),
     },
     org: await toPublicEventOrg(ctx, org),
@@ -307,7 +306,7 @@ async function publicEventPayload(
   };
 }
 
-/** Returns the public Event payload, non-admin Participant Fields, public Organisation branding, and `spotsRemaining` including the caller's Seat holds, or `null` when unavailable. */
+/** Returns the public Event payload, non-admin Participant Fields, public Organisation branding, and `isFull`, which is false for a caller with their own Seat hold, or `null` when unavailable. */
 export const getPublic = publicQuery({
   args: { eventSlug: v.string(), submissionKey: v.optional(v.string()) },
   handler: async (ctx, { eventSlug, submissionKey }) => {

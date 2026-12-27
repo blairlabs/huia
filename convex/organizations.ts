@@ -1,5 +1,5 @@
 import { paginationOptsValidator } from "convex/server";
-import { readSpotsRemaining } from "@/convex/lib/registrationCounts";
+import { readIsEventFull } from "@/convex/lib/registrationCounts";
 import { z } from "zod";
 import { v, ConvexError } from "convex/values";
 import * as Result from "effect/Result";
@@ -164,7 +164,7 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
     ...eventSchedule(event),
     location: event.location,
     ticketPriceCents: event.ticketPriceCents,
-    spotsRemaining: await readSpotsRemaining(ctx, event),
+    isFull: await readIsEventFull(ctx, event),
     excerpt: richTextExcerpt(event.description, PUBLIC_EVENT_EXCERPT_MAX_CHARS),
   };
 }

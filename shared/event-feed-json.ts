@@ -30,12 +30,9 @@ const eventFeedJsonEventSchema = z
       currency: z.literal(CURRENCY_CODE),
       formatted: z.string().meta({ description: '"Free" when cents is 0.' }),
     }),
-    availability: z.enum(EVENT_FEED_AVAILABILITIES),
-    spotsRemaining: z
-      .int()
-      .nonnegative()
-      .nullable()
-      .meta({ description: "Null when the Event has no capacity limit." }),
+    availability: z
+      .enum(EVENT_FEED_AVAILABILITIES)
+      .meta({ description: "Full while an open Event has no free spots." }),
   })
   .meta({ title: "Event" });
 

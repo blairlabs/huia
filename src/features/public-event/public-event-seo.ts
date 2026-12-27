@@ -28,7 +28,7 @@ export type PublicEventSeoInput = {
     | "name"
     | "status"
     | "description"
-    | "spotsRemaining"
+    | "isFull"
     | "imageUrl"
     | "ticketPriceCents"
     | "startDate"
@@ -115,7 +115,7 @@ export function eventJsonLd(
       publicEventAvailability({
         mode: "public",
         status: event.status,
-        spotsRemaining: event.spotsRemaining,
+        isFull: event.isFull,
         ownSeatHoldsCounted: true,
       }).kind
     ];

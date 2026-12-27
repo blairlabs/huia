@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import type { MouseEventHandler, Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
-import { Row, Stack } from "@/components/layout";
+import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { IconText } from "@/components/icon-text";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
-import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
 import { formatEventDates } from "@/lib/format";
 import { formatTicketPrice } from "@/shared/money";
 import { eventCalendarUid } from "@/shared/event-ics";
@@ -20,35 +19,6 @@ import { preloadRegistrationForm } from "@/features/public-event/registration-fo
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { casesHandled } from "@/shared/defects";
-
-function spotsLeftLabel(spots: number): string {
-  return spots === 1 ? "1 spot left" : `${spots} spots left`;
-}
-
-function SpotsMeter({ event }: { event: PublicEvent["event"] }) {
-  if (event.spotsRemaining === null || event.capacity <= 0) return null;
-
-  const taken = Math.max(0, event.capacity - event.spotsRemaining);
-
-  return (
-    <Meter
-      value={taken}
-      max={event.capacity}
-      aria-label="Spots taken"
-      getAriaValueText={() => `${taken} of ${event.capacity} spots taken`}
-    >
-      <Row className="justify-between text-sm">
-        <span className="font-medium">{spotsLeftLabel(event.spotsRemaining)}</span>
-        <span className="text-muted-foreground tabular-nums">
-          {taken}/{event.capacity}
-        </span>
-      </Row>
-      <MeterTrack size="sm">
-        <MeterIndicator />
-      </MeterTrack>
-    </Meter>
-  );
-}
 
 /**
  * Renders the large Register button. Once it has hydrated, the Registration form starts downloading, so it
@@ -96,12 +66,7 @@ function RailAction({
 }) {
   switch (availability.kind) {
     case "open-available":
-      return (
-        <>
-          <SpotsMeter event={event} />
-          <RegisterButton ref={registerRef} className="w-full" onClick={onRegister} />
-        </>
-      );
+      return <RegisterButton ref={registerRef} className="w-full" onClick={onRegister} />;
     case "preview":
       return (
         <Button size="lg" className="w-full" disabled>

@@ -18,7 +18,7 @@ export type PublicEventView = {
 
 /**
  * Builds the Convex query for a Public Event, optionally passing the visitor's Checkout submission
- * key so it adds the visitor's own Seat holds back to `spotsRemaining`.
+ * key so `isFull` is false while the visitor has their own Seat hold.
  */
 export function publicEventQuery(eventSlug: string, submissionKey?: string) {
   return convexQuery(
@@ -55,7 +55,7 @@ export function usePublicEvent(eventSlug: string, loaded: PublicEvent): PublicEv
     availability: publicEventAvailability({
       mode: "public",
       status: publicEvent.event.status,
-      spotsRemaining: publicEvent.event.spotsRemaining,
+      isFull: publicEvent.event.isFull,
       ownSeatHoldsCounted: submissionKey === undefined || !isPlaceholderData,
     }),
   };
@@ -80,7 +80,7 @@ export function usePreviewEvent(
     availability: publicEventAvailability({
       mode: "preview",
       status: publicEvent.event.status,
-      spotsRemaining: publicEvent.event.spotsRemaining,
+      isFull: publicEvent.event.isFull,
       ownSeatHoldsCounted: true,
     }),
   };

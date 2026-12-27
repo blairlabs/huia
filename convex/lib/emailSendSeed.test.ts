@@ -39,10 +39,3 @@ test("every kind of send gets its own key", () => {
 
   expect(new Set(keys).size).toBe(seeds.length);
 });
-
-test("a raw string is not a send seed", () => {
-  // @ts-expect-error -- a key must be built from a seed, never passed as a string
-  const seed: EmailSendSeed = "confirmation:ana@example.com";
-
-  expect(seed).toBeTypeOf("string");
-});

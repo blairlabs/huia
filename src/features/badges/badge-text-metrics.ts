@@ -221,12 +221,14 @@ export function createBadgeFontLoader(
 ) {
   const loadFont = memoizeSuccesses((src) =>
     Effect.gen(function* () {
-      const bytes = yield* loadBytes(src);
+      const unavailable = (cause: unknown) => fontError("loadFont", "FontUnavailable", src, cause);
 
-      return yield* Effect.tryPromise({
-        try: async () => (await loadFontkit()).create(bytes),
-        catch: (cause) => fontError("loadFont", "FontUnavailable", src, cause),
-      });
+      const [bytes, fontkit] = yield* Effect.all(
+        [loadBytes(src), Effect.tryPromise({ try: () => loadFontkit(), catch: unavailable })],
+        { concurrency: "unbounded" },
+      );
+
+      return yield* Effect.try({ try: () => fontkit.create(bytes), catch: unavailable });
     }),
   );
 

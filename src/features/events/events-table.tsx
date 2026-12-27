@@ -16,23 +16,7 @@ import { formatEventDates } from "@/lib/format";
 import { isEventFull } from "@/shared/seats";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
 import { cn } from "@/lib/utils";
-import type { EventWithRegistrationCounts } from "@/convex/lib/registrationCounts";
-
-/** Event fields read by EventsTable to render dates, Capacity, counts, and status. */
-export type EventsTableEvent = Pick<
-  EventWithRegistrationCounts,
-  | "_id"
-  | "name"
-  | "status"
-  | "startDate"
-  | "endDate"
-  | "startTime"
-  | "endTime"
-  | "capacity"
-  | "registeredCount"
-  | "waitlistCount"
-  | "heldCount"
->;
+import type { EventsTableEvent } from "@/shared/events-table-event";
 
 function CapacityCell({ event }: { event: EventsTableEvent }) {
   if (event.capacity <= 0) return <span className="text-muted-foreground">Unlimited</span>;

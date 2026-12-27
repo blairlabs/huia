@@ -24,13 +24,16 @@ export const Route = createFileRoute("/_public/events/$event/register")({
 
     if (data === null) throw notFound();
 
-    return publicEventHead(
-      env.VITE_APP_URL,
-      data,
-      `Register · ${data.event.name} · ${data.org.name}`,
-    );
+    return {
+      loaded: data,
+      head: publicEventHead(
+        env.VITE_APP_URL,
+        data,
+        `Register · ${data.event.name} · ${data.org.name}`,
+      ),
+    };
   },
-  head: ({ loaderData }) => loaderData ?? {},
+  head: ({ loaderData }) => loaderData?.head ?? {},
   component: RegisterRoute,
 });
 
@@ -38,10 +41,10 @@ export const Route = createFileRoute("/_public/events/$event/register")({
 function RegisterRoute() {
   const { event } = Route.useParams();
   const { checkout } = Route.useSearch();
+  const { loaded } = Route.useLoaderData();
 
   useCheckoutCancellation(event, checkout);
-
   registrationFormLoader.provide(RegistrationForm);
 
-  return <PublicEventPage event={event} startRegistering />;
+  return <PublicEventPage event={event} loaded={loaded} startRegistering />;
 }

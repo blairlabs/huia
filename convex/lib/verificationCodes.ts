@@ -24,9 +24,9 @@ const verificationCodeEmails = new RateLimiter(components.rateLimiter, {
   verificationCodeEmailRecipient: { kind: "token bucket", rate: 20, period: DAY, capacity: 20 },
   verificationCodeEmailDeployment: {
     kind: "token bucket",
-    rate: 600,
-    period: HOUR,
-    capacity: 200,
+    rate: 60,
+    period: MINUTE,
+    capacity: 1_000,
   },
 });
 

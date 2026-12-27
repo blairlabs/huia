@@ -243,76 +243,46 @@ test("records a refund Stripe settles immediately", async () => {
   expect(await pendingStatusChecks(t)).toHaveLength(0);
 });
 
-test("waits for a pending refund, then records the later success", async () => {
-  const { t, checkoutId } = await setUpRefundedCheckout();
+test.each([
+  { initial: "pending", final: "succeeded" },
+  { initial: "requires_action", final: "failed" },
+] as const)(
+  "waits for a $initial refund, then records that it $final",
+  async ({ initial, final }) => {
+    const { t, checkoutId } = await setUpRefundedCheckout();
 
-  await t.action(
-    async (ctx) =>
-      await runOverflowRefund(
-        ctx,
-        stripeDouble({
-          createRefund: () => Effect.succeed({ id: "re_pending", status: "pending" }),
-        }),
-        { checkoutId, stripeSessionId: STRIPE_SESSION_ID },
-      ),
-  );
+    await t.action(
+      async (ctx) =>
+        await runOverflowRefund(
+          ctx,
+          stripeDouble({
+            createRefund: () => Effect.succeed({ id: "re_pending", status: initial }),
+          }),
+          { checkoutId, stripeSessionId: STRIPE_SESSION_ID },
+        ),
+    );
 
-  const pending = await readCheckout(t, checkoutId);
+    expect(refundOutcome(await readCheckout(t, checkoutId))).toBe("pending");
 
-  expect(refundOutcome(pending)).toBe("pending");
+    const scheduled = await pendingStatusChecks(t);
 
-  const scheduled = await pendingStatusChecks(t);
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0]?.scheduledTime).toBe(Date.now() + 60 * 60 * 1000);
 
-  expect(scheduled).toHaveLength(1);
-  expect(scheduled[0]?.scheduledTime).toBe(Date.now() + 60 * 60 * 1000);
+    await t.action(
+      async (ctx) =>
+        await runRefundStatusCheck(
+          ctx,
+          stripeDouble({
+            retrieveRefund: () => Effect.succeed({ id: "re_pending", status: final }),
+          }),
+          { checkoutId, refundId: "re_pending", attempt: 1 },
+        ),
+    );
 
-  await t.action(
-    async (ctx) =>
-      await runRefundStatusCheck(
-        ctx,
-        stripeDouble({
-          retrieveRefund: () => Effect.succeed({ id: "re_pending", status: "succeeded" }),
-        }),
-        { checkoutId, refundId: "re_pending", attempt: 1 },
-      ),
-  );
-
-  const settled = await readCheckout(t, checkoutId);
-
-  expect(refundOutcome(settled)).toBe("succeeded");
-});
-
-test("waits for a pending refund, then records the later failure", async () => {
-  const { t, checkoutId } = await setUpRefundedCheckout();
-
-  await t.action(
-    async (ctx) =>
-      await runOverflowRefund(
-        ctx,
-        stripeDouble({
-          createRefund: () => Effect.succeed({ id: "re_pending", status: "requires_action" }),
-        }),
-        { checkoutId, stripeSessionId: STRIPE_SESSION_ID },
-      ),
-  );
-
-  expect(refundOutcome(await readCheckout(t, checkoutId))).toBe("pending");
-
-  await t.action(
-    async (ctx) =>
-      await runRefundStatusCheck(
-        ctx,
-        stripeDouble({
-          retrieveRefund: () => Effect.succeed({ id: "re_pending", status: "failed" }),
-        }),
-        { checkoutId, refundId: "re_pending", attempt: 1 },
-      ),
-  );
-
-  const failed = await readCheckout(t, checkoutId);
-
-  expect(refundOutcome(failed)).toBe("failed");
-});
+    expect(refundOutcome(await readCheckout(t, checkoutId))).toBe(final);
+  },
+);
 
 test("records a refund Stripe rejects outright", async () => {
   const { t, checkoutId } = await setUpRefundedCheckout();

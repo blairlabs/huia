@@ -15,14 +15,18 @@ export const Route = createFileRoute("/_public/events/$event/")({
 
     if (data === null) throw notFound();
 
-    return publicEventHead(env.VITE_APP_URL, data, `${data.event.name} · ${data.org.name}`);
+    return {
+      loaded: data,
+      head: publicEventHead(env.VITE_APP_URL, data, `${data.event.name} · ${data.org.name}`),
+    };
   },
-  head: ({ loaderData }) => loaderData ?? {},
+  head: ({ loaderData }) => loaderData?.head ?? {},
   component: PublicEventRoute,
 });
 
 function PublicEventRoute() {
   const { event } = Route.useParams();
+  const { loaded } = Route.useLoaderData();
 
-  return <PublicEventPage event={event} />;
+  return <PublicEventPage event={event} loaded={loaded} />;
 }

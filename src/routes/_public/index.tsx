@@ -10,21 +10,24 @@ export const Route = createFileRoute("/_public/")({
   loader: async ({ context }) => {
     const eventsNow = publicEventsNow();
 
-    const [page] = await Promise.all([
+    const [page, events] = await Promise.all([
       context.queryClient.query({ ...orgPageQuery, staleTime: "static" }),
       context.queryClient.query({ ...publicEventsQuery(eventsNow, null), staleTime: "static" }),
     ]);
 
     if (page === null) throw notFound();
 
-    return { eventsNow, head: organizationPageHead(env.VITE_APP_URL, page.org) };
+    return {
+      loaded: { eventsNow, page, events },
+      head: organizationPageHead(env.VITE_APP_URL, page.org),
+    };
   },
   head: ({ loaderData }) => loaderData?.head ?? {},
   component: OrganizationRoute,
 });
 
 function OrganizationRoute() {
-  const { eventsNow } = Route.useLoaderData();
+  const { loaded } = Route.useLoaderData();
 
-  return <OrganizationPage eventsNow={eventsNow} />;
+  return <OrganizationPage loaded={loaded} />;
 }

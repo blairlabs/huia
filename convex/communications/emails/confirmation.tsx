@@ -12,6 +12,8 @@ import {
 interface ConfirmationEmailProps {
   attendeeName: string;
   eventName: string;
+  when: string | null;
+  where: string | null;
   brand: EmailBrand;
   refundPolicyUrl: string | null;
   ticketUrl: string;
@@ -35,6 +37,8 @@ function CalendarLinks({ links }: { links: EventCalendarLinks }) {
 function ConfirmationEmail({
   attendeeName,
   eventName,
+  when,
+  where,
   brand,
   refundPolicyUrl,
   ticketUrl,
@@ -58,13 +62,15 @@ function ConfirmationEmail({
         Thanks for registering for <strong>{eventName}</strong>, hosted by {brand.name}. Your ticket
         is ready — open it to see your QR code for check-in on the day.
       </Paragraph>
+      {when ? <Paragraph>When: {when}</Paragraph> : null}
+      {where ? <Paragraph>Where: {where}</Paragraph> : null}
       <PrimaryButton href={ticketUrl}>View your ticket</PrimaryButton>
       {calendarLinks ? <CalendarLinks links={calendarLinks} /> : null}
     </EmailLayout>
   );
 }
 
-/** Render a Registration confirmation email with a Ticket link and optional Google/Outlook calendar links. */
+/** Render a Registration confirmation email with a Ticket link, the Event's schedule and location when set, and optional Google/Outlook calendar links. */
 export function renderConfirmationEmail(props: ConfirmationEmailProps): Promise<string> {
   return render(<ConfirmationEmail {...props} />);
 }

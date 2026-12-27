@@ -228,9 +228,9 @@ const SOLVERS = Math.max(2, Math.floor(availableParallelism() / 2));
 /** Node solves each proof on its thread pool, whose size it reads the first time it is used. */
 process.env.UV_THREADPOOL_SIZE ??= String(SOLVERS + 2);
 
-type SolvedCheck = { readonly altcha: string; readonly solvedAt: number };
+type SolvedCheck = { readonly altcha: string; readonly issuedAt: number };
 
-/** The app accepts a solved check for five minutes after it hands out the puzzle, and solving takes up to half a minute. */
+/** The app accepts a solved check for five minutes after it hands out the puzzle, and a large crowd can keep this computer solving for over a minute. */
 const SPAM_CHECK_FRESH_MS = 4 * 60_000;
 
 /**
@@ -247,6 +247,8 @@ export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* 
   const client = yield* openTab({ services });
 
   const solve = Effect.gen(function* () {
+    const issuedAt = yield* Clock.currentTimeMillis;
+
     const challenge = yield* attempt(ledger, "Load the spam check", () =>
       client.mutation(api.verificationCodes.altchaChallenge, {}),
     );
@@ -259,7 +261,7 @@ export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* 
 
     yield* Queue.offer(solved, {
       altcha: Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"),
-      solvedAt: yield* Clock.currentTimeMillis,
+      issuedAt,
     });
   }).pipe(
     /** Without checks nobody can register, so everyone waiting for one hears of the failure. */
@@ -283,7 +285,7 @@ export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* 
   /** Taking one starts another, so there are always enough for people who try again. Like the widget on the page, it throws away a check that is about to expire. */
   const next = Effect.andThen(Effect.forkIn(solve, scope), Queue.take(solved)).pipe(
     Effect.zip(Clock.currentTimeMillis),
-    Effect.repeat({ until: ([{ solvedAt }, now]) => now - solvedAt < SPAM_CHECK_FRESH_MS }),
+    Effect.repeat({ until: ([{ issuedAt }, now]) => now - issuedAt < SPAM_CHECK_FRESH_MS }),
     Effect.map(([{ altcha }]) => altcha),
   );
 

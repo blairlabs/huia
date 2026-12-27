@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFile } from "node:fs/promises";
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Effect, Schedule, Schema } from "effect";
 import type { Page } from "playwright-core";
 import type { Doc } from "../../convex/_generated/dataModel.d.ts";
 import { api } from "../../convex/_generated/api.js";
@@ -205,9 +205,14 @@ const decodeStripeState = Schema.decodeEffect(Schema.fromJsonString(stripeState)
 
 /** Reads what the Stripe emulator took and gave back, from its own records. */
 export const readStripe = Effect.fnUntraced(function* (world: World) {
-  const text = yield* Effect.promise(() => readFile(world.services.stripeStateFile, "utf8"));
-
-  const { checkoutSessions, refunds } = yield* Effect.orDie(decodeStripeState(text));
+  /** The emulator writes the whole file for every change, so a read can find it half written. */
+  const { checkoutSessions, refunds } = yield* Effect.promise(() =>
+    readFile(world.services.stripeStateFile, "utf8"),
+  ).pipe(
+    Effect.flatMap(decodeStripeState),
+    Effect.retry({ schedule: Schedule.spaced("50 millis"), times: 20 }),
+    Effect.orDie,
+  );
 
   return Object.values(checkoutSessions).map(({ session }) => ({
     sessionId: session.id,

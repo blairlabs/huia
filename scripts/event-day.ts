@@ -241,7 +241,7 @@ const eventDay = Command.make(
   "event-day",
   {
     profile: Flag.Literals("profile", ["small", "large"]).pipe(
-      Flag.withDescription("Size of the day: small takes about 5 minutes, large about 20."),
+      Flag.withDescription("Size of the day: small takes about 5 minutes, large about 25."),
       Flag.withDefault("small"),
     ),
     seed: Flag.String("seed").pipe(

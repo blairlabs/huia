@@ -15,7 +15,7 @@ import type { ErrorComponentProps } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -145,17 +145,17 @@ function FormDownloadFailed({ error, reset }: ErrorComponentProps) {
         {offerReload
           ? "Check your connection, then reload the page."
           : "Check your connection, then try again."}
-      </AlertDescription>
-      <AlertAction>
-        <Button size="sm" variant="outline" onClick={offerReload ? reloadPage : reset}>
-          {offerReload ? "Reload page" : "Try again"}
-        </Button>
-        {onBack ? (
-          <Button size="sm" variant="ghost" onClick={onBack}>
-            Back
+        <Row gap={1}>
+          <Button size="sm" variant="outline" onClick={offerReload ? reloadPage : reset}>
+            {offerReload ? "Reload page" : "Try again"}
           </Button>
-        ) : null}
-      </AlertAction>
+          {onBack ? (
+            <Button size="sm" variant="ghost" onClick={onBack}>
+              Back
+            </Button>
+          ) : null}
+        </Row>
+      </AlertDescription>
       {onShown ? <OnShown onShown={onShown} /> : null}
     </Alert>
   );

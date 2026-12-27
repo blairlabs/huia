@@ -287,7 +287,7 @@ const closeEarlierCheckouts = Effect.fn("closeEarlierCheckouts")(function* (
  * access token immediately for free Registrations, a Stripe Checkout URL for paid ones, or a
  * rejection result. An open payment the same email started elsewhere is closed first and replaced.
  *
- * @throws {ConvexError} When Stripe or `APP_URL` is not configured, Stripe cannot start the checkout, or the Checkout's Stripe session can no longer be used.
+ * @throws {ConvexError} When Stripe or `APP_URL` is not configured, Stripe cannot start the checkout or confirm the earlier one closed, the Checkout is refused, or its Stripe session can no longer be used.
  */
 export const createCheckout = verifiedSubmissionAction({
   args: {

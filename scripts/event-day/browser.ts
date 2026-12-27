@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { Data, Effect } from "effect";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { Browser, BrowserContext, Page, WebSocketRoute } from "playwright-core";
 import { VERIFICATION_CODE_PATH } from "./client.ts";
 import { timed } from "./ledger.ts";
 import { StoryError } from "./world.ts";
@@ -76,6 +76,9 @@ function watch(world: Pick<World, "ledger">, who: string, context: BrowserContex
       (message.text().includes("status of 400") &&
         message.location().url.endsWith(VERIFICATION_CODE_PATH));
 
+    /** While its network is down, a browser logs every request it could not send. What the page says about it is a rule of its own. */
+    if (message.text().includes("net::ERR_INTERNET_DISCONNECTED")) return;
+
     if (isRefusal) world.ledger.browserRefusals.sent += 1;
     else report(`console error: ${message.text().slice(0, 800)}`, message.page());
   });
@@ -134,6 +137,34 @@ export function inBrowser<A>(
         cause,
       }),
   }).pipe(timed(world.ledger, `Browser: ${step}`));
+}
+
+/** Lets a scene take `page`'s network away and give it back. Call it before the page loads, or its open connections stay up. */
+export async function controlNetwork(page: Page) {
+  const open = new Set<WebSocketRoute>();
+  let isDown = false;
+
+  /** Playwright's offline mode leaves open connections up, so the app's live connection is cut here. */
+  await page.routeWebSocket(/\/api\/[^/]+\/sync$/, (socket) => {
+    if (isDown) {
+      void socket.close();
+
+      return;
+    }
+
+    socket.connectToServer();
+    open.add(socket);
+  });
+
+  return async (goDown: boolean) => {
+    isDown = goDown;
+    await page.context().setOffline(goDown);
+
+    if (!goDown) return;
+
+    await Promise.all([...open].map(async (socket) => await socket.close()));
+    open.clear();
+  };
 }
 
 /** Types a verification code into its one-character boxes, which take the focus when they appear. */

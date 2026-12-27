@@ -83,6 +83,8 @@ export type Sizes = {
   readonly swarmMs: number;
   /** How long the rush at the door lasts. */
   readonly doorsMs: number;
+  /** Whether the day is long enough for a verification code to expire, which takes ten minutes. */
+  readonly codesExpire: boolean;
 };
 
 /** Named sizes: `small` for a quick check and `large` for a busy day. */
@@ -97,6 +99,7 @@ export const PROFILES = {
     cancellations: 3,
     swarmMs: 8_000,
     doorsMs: 6_000,
+    codesExpire: false,
   },
   large: {
     fairPeople: 300,
@@ -108,6 +111,7 @@ export const PROFILES = {
     cancellations: 10,
     swarmMs: 90_000,
     doorsMs: 60_000,
+    codesExpire: true,
   },
 } as const satisfies Record<string, Sizes>;
 

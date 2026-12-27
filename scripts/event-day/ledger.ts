@@ -22,6 +22,7 @@ export type RefusalCause =
   | "too many sign-ins from this network"
   | "asked for another code too soon"
   | "wrong verification code"
+  | "verification code expired"
   | "already registered"
   | "a spot opened meanwhile"
   | "discount code not recognised"
@@ -49,6 +50,9 @@ export const MOMENTS = [
   "a phone reloaded the page while waiting for the code",
   "someone lost their connection while sending the form",
   "a question was added while someone filled in the form",
+  "one person signed up for two events in a row",
+  "someone whose registration was deleted registered again",
+  "someone went back from the payment page",
   "a real browser registered while the crowd was registering",
   "a real browser paid for a ticket",
   "someone took a freed spot at the fair",
@@ -66,6 +70,7 @@ export const MOMENTS = [
   "one ticket was scanned at two doors at once",
   "a helper lost the network with a scan on its way",
   "a real browser scanned a ticket with its camera",
+  "a real browser scanned a ticket while it was offline",
   "a disputed ticket was refused as suspended, then void",
   "a deleted, an expired and another event's ticket were refused",
 ] as const;
@@ -157,8 +162,8 @@ export type Ledger = {
   readonly campaigns: {
     readonly event: EventKey;
     readonly subject: string;
-    readonly text: string;
-    readonly to: readonly string[];
+    /** Who should get it, and what their own copy should say. */
+    readonly copies: readonly { readonly to: string; readonly text: string }[];
   }[];
   readonly scans: Scan[];
   /** Check-ins a helper took back. */
@@ -221,6 +226,10 @@ const CAUSES: readonly (readonly [RegExp, RefusalCause])[] = [
   [/^Wait .+ before requesting another code$/, "asked for another code too soon"],
   [/^A spot is available\. Register now\.$/, "a spot opened meanwhile"],
   [/^That verification code is not correct$/, "wrong verification code"],
+  [
+    /^That verification code has expired(?: or was already used)?\. Send a new code\.$/,
+    "verification code expired",
+  ],
   [/^This discount code is invalid or can't be used$/, "discount code not recognised"],
   [/^Registration is closed for this event\b/, "registrations are closed"],
   [/^.+ is required$/, "a question needs an answer"],

@@ -179,6 +179,7 @@ const simulate = Effect.fnUntraced(function* (
     inbox: [],
     lingering: [],
     savedQrs: new Map(),
+    savedCodes: [],
     violations: [],
   };
 

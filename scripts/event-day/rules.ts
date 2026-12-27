@@ -318,6 +318,7 @@ const CAUSES_BY_STEP = new Map<string, readonly RefusalCause[]>([
     ],
   ],
   ["Enter a wrong verification code", ["wrong verification code"]],
+  ["Enter an expired verification code", ["verification code expired"]],
   ["Enter a wrong discount code", ["discount code not recognised"]],
   [
     "Register",
@@ -394,6 +395,16 @@ function wrongOffers(
     }),
   ];
 }
+
+/** Reads an email as its reader would, without tags and with characters such as `&` as they were typed. */
+const readableText = (html: string) =>
+  html
+    .replaceAll(/<[^>]*>/g, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#x27;", "'")
+    .replaceAll("&amp;", "&");
 
 /** What a ticket really brought in: nothing if it was free or the bank took the payment back. */
 const centsKept = (ledger: Ledger, { accessToken, paidCents }: HeldTicket) =>
@@ -714,18 +725,22 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
     severity: "major",
     experience: "Someone misses the organiser's message, or gets it twice.",
     check: ({ ledger, state }) =>
-      ledger.campaigns.flatMap(({ subject, text, to }) =>
-        differences(
+      ledger.campaigns.flatMap(({ subject, copies }) => {
+        const textFor = new Map(copies.map(({ to, text }) => [to, text]));
+
+        return differences(
           `Copies of "${subject}"`,
-          to.map((email) => `${email} with its text`),
+          copies.map(({ to }) => `${to} with their own text`),
           state.emails
             .filter((email) => email.subject === subject)
-            .map(
-              ({ to: email, html }) =>
-                `${email} ${html.includes(text) ? "with" : "without"} its text`,
-            ),
-        ),
-      ),
+            .map(({ to, html }) => {
+              const text = textFor.get(to);
+              const isRight = text !== undefined && readableText(html).includes(text);
+
+              return `${to} ${isRight ? "with" : "without"} their own text`;
+            }),
+        );
+      }),
   },
   {
     name: "The audit log lists what staff did",

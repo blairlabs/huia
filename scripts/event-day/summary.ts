@@ -106,6 +106,7 @@ const withoutDetails = (found: string) =>
   found
     .replace(/^(?:after [^:]+|\d+ s in): /, "")
     .replaceAll(/[\w.+-]+@[\w.-]+/g, "someone")
+    .replace(/ is ".*" instead of ".*"$/s, " is wrong")
     .replaceAll(/"[^"]*"/g, (quoted) => (quoted.length > 80 ? "text" : quoted))
     .replaceAll(/[\w-]*\d[\w-]*/g, "#");
 

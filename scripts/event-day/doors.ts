@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { writeFile } from "node:fs/promises";
+import { open, writeFile } from "node:fs/promises";
 import type { ConvexClient } from "convex/browser";
 import { Effect, Result, Schema } from "effect";
 import type { Scope } from "effect";
@@ -15,6 +15,7 @@ import { causeOf, note, timed } from "./ledger.ts";
 import type { HeldTicket, Scan, ScanResult } from "./ledger.ts";
 import { openEventPage } from "./organizer.ts";
 import { reportProblem, waitFor } from "./world.ts";
+import type { RuleInfo } from "./rules.ts";
 import type { StoryError, World } from "./world.ts";
 
 /** A helper at the door with their own signed-in connection. */
@@ -323,6 +324,9 @@ export const admit = Effect.fn("admit")(function* (
 
 const FRAME = { width: 640, height: 480 } as const;
 
+/** A camera pointed at nothing. */
+const blankFrame = () => Buffer.alloc(FRAME.width * FRAME.height, 235);
+
 /** Draws `text` as a QR code in a one-frame Y4M video, the format Chromium's fake camera plays. */
 export function qrVideo(text: string): Buffer {
   const { modules } = Result.getOrThrow(encodeQrCode(text, "M"));
@@ -330,7 +334,7 @@ export function qrVideo(text: string): Buffer {
   const scale = Math.floor(FRAME.height / (modules.size + quiet * 2));
   const left = Math.floor((FRAME.width - modules.size * scale) / 2);
   const top = Math.floor((FRAME.height - modules.size * scale) / 2);
-  const light = Buffer.alloc(FRAME.width * FRAME.height, 235);
+  const light = blankFrame();
 
   for (let y = 0; y < modules.size * scale; y += 1) {
     for (let x = 0; x < modules.size * scale; x += 1) {
@@ -339,6 +343,10 @@ export function qrVideo(text: string): Buffer {
     }
   }
 
+  return videoOf(light);
+}
+
+function videoOf(light: Buffer): Buffer {
   const colour = Buffer.alloc((FRAME.width * FRAME.height) / 2, 128);
 
   return Buffer.concat([
@@ -384,4 +392,86 @@ export const scanWithCamera = Effect.fn("scanWithCamera")(function* (
     result: { kind: "checked in" },
   });
   yield* note(world.ledger, `${ticket.email} was scanned by a real browser's camera`);
+}, Effect.scoped);
+
+/** Puts another picture in front of a camera that is already playing `cameraFile`. The file keeps its place on disk, because the browser holds it open. */
+async function pointCameraAt(cameraFile: string, picture: Buffer): Promise<void> {
+  const file = await open(cameraFile, "r+");
+
+  try {
+    await file.write(picture, 0, picture.length, 0);
+  } finally {
+    await file.close();
+  }
+}
+
+const OFFLINE: RuleInfo = {
+  name: "A helper whose phone is offline is told so",
+  severity: "major",
+  experience:
+    "A helper scans a ticket and nothing happens on screen. They can't tell whether the person is in, or that their phone has lost the network.",
+};
+
+/** How long the outage lasts. The QR code scanned during it still works afterwards. */
+const OUTAGE_MS = 12_000;
+
+/** Takes the network away from a helper's open check-in page, scans one ticket, and gives it back. */
+export const scanWithoutNetwork = Effect.fn("scanWithoutNetwork")(function* (
+  world: World,
+  page: Page,
+  helper: string,
+  cameraFile: string,
+  setNetworkDown: (goDown: boolean) => Promise<void>,
+  ticket: HeldTicket,
+) {
+  const { showQr, seeCheckedIn } = yield* openTicket(world, ticket);
+  const payload = yield* showQr;
+
+  if (payload === null) {
+    return yield* reportProblem(world, `${ticket.email} has no QR code before being checked in`);
+  }
+
+  const isTold = yield* inBrowser(world, "Scan a ticket while offline", async () => {
+    await setNetworkDown(true);
+    await pointCameraAt(cameraFile, qrVideo(payload));
+    await page.waitForTimeout(OUTAGE_MS);
+
+    const shown = await page.locator("body").innerText();
+
+    /** The ticket is out of sight before the network returns, so a check-in after that came from the scan made offline. */
+    await pointCameraAt(cameraFile, videoOf(blankFrame()));
+    await page.waitForTimeout(1_000);
+    await setNetworkDown(false);
+
+    return /offline|connection|connecting|network|check-in failed/i.test(shown);
+  });
+
+  if (!isTold) {
+    world.violations.push({
+      rule: OFFLINE,
+      found: `${helper}'s check-in page had no network for ${OUTAGE_MS / 1000} seconds and said nothing about it, with a ticket in front of the camera`,
+    });
+  }
+
+  const isIn = yield* seeCheckedIn.pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false),
+  );
+
+  if (!isIn) {
+    return yield* reportProblem(
+      world,
+      `${ticket.email} was scanned while ${helper} was offline and was still not checked in 10 seconds after the network came back`,
+    );
+  }
+
+  world.ledger.reached.add("a real browser scanned a ticket while it was offline");
+  world.ledger.scans.push({
+    event: ticket.event,
+    session: null,
+    accessToken: ticket.accessToken,
+    helper,
+    expected: ["checked in"],
+    result: { kind: "checked in" },
+  });
 }, Effect.scoped);

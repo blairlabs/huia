@@ -62,8 +62,7 @@ function goodDay(): Day {
       {
         event: "fair",
         subject: "Hello",
-        text: "See you",
-        to: FAIR_GOERS.map(({ email }) => email),
+        copies: FAIR_GOERS.map(({ email }) => ({ to: email, text: "See you" })),
       },
     ],
     scans: [

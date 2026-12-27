@@ -26,7 +26,7 @@ import { causeOf, heldTickets, note, timed, workAround } from "./ledger.ts";
 import type { Outcome } from "./ledger.ts";
 import { randomFor } from "./random.ts";
 import { reportProblem, waitFor } from "./world.ts";
-import type { Lingering, StoryError, World } from "./world.ts";
+import type { Lingering, StoryError, Verification, World } from "./world.ts";
 
 type PublicEvent = NonNullable<FunctionReturnType<typeof api.events.queries.getPublic>>;
 
@@ -99,8 +99,6 @@ function answersOf(page: PublicEvent, person: Person): Answer[] {
 const answerQuestions = (page: PublicEvent, person: Person) =>
   Object.fromEntries(answersOf(page, person).map(({ fieldId, given }) => [fieldId, given]));
 
-type Verification = { readonly verificationCode: string; readonly verificationRequest: string };
-
 /** Reads how long a refusal asks someone to wait. A message that names no time is read as a minute. */
 export function waitAskedFor(message: string): number {
   const seconds = /Wait (\d+) seconds?/.exec(message)?.[1];
@@ -133,7 +131,7 @@ const readCode = Effect.fnUntraced(function* (world: World, person: Person, sinc
  *
  * @returns The code, or `undefined` once they give up.
  */
-const verifyEmail = Effect.fnUntraced(function* (world: World, person: Person) {
+export const verifyEmail = Effect.fn("verifyEmail")(function* (world: World, person: Person) {
   const { slug } = world.events[person.event];
 
   for (let waits = 0; ; waits += 1) {
@@ -240,13 +238,17 @@ const submitFreeForm = (
   );
 
 /**
- * Opens the form for a free event and gets a code, for a scene that decides when to send it and as the page looked when.
+ * Opens the form for a free event and gets a code, unless they `saved` one, for a scene that decides when to send it and as the page looked when.
  *
  * @returns The form, or `undefined` when they give up after being told to wait.
  */
-export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (world: World, person: Person) {
+export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (
+  world: World,
+  person: Person,
+  saved?: Verification,
+) {
   const { client, page, readPage } = yield* openEventPage(world, person);
-  const verification = yield* verifyEmail(world, person);
+  const verification = saved ?? (yield* verifyEmail(world, person));
 
   if (!verification) return undefined;
 

@@ -52,6 +52,8 @@ export type World = {
   readonly lingering: Lingering[];
   /** QR codes saved early in the day to be tried at the door later. */
   readonly savedQrs: Map<"deleted" | "expired", SavedQr>;
+  /** Verification codes people asked for early in the day and use only after they expire. */
+  readonly savedCodes: SavedCode[];
   /** Rules found broken so far, in the order they broke. */
   readonly violations: Violation[];
 };
@@ -62,6 +64,19 @@ export type Lingering = {
   readonly sessionId: string;
   /** What their tab remembers to recognise its own unfinished payment. */
   readonly submissionKey: string;
+};
+
+/** A verification code someone was sent and has not used yet. */
+export type SavedCode = {
+  readonly person: Person;
+  readonly verification: Verification;
+  readonly askedAt: number;
+};
+
+/** What the form sends to prove that someone reads the email address they typed. */
+export type Verification = {
+  readonly verificationCode: string;
+  readonly verificationRequest: string;
 };
 
 /** A QR code someone saved as a screenshot. */

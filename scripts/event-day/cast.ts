@@ -1,16 +1,25 @@
 import { randomFor } from "./random.ts";
 
-/** Which of the day's three events something belongs to. */
-export type EventKey = "fair" | "dinner" | "conference";
+/** Which of the day's events something belongs to. */
+export type EventKey = "fair" | "dinner" | "conference" | "tasting";
 
-/** An event the organiser sets up before registrations open. */
+/** A code the organiser gives out, with how often it may be used or `null` for no limit. */
+export type DiscountCode = {
+  readonly code: string;
+  readonly percent: number;
+  readonly maxUses: number | null;
+};
+
+/** An event the organiser sets up before registrations open, and changes when its scene says so. */
 export type EventPlan = {
   readonly key: EventKey;
   readonly name: string;
   readonly slug: string;
-  /** Number of seats, or `null` for no limit. */
-  readonly capacity: number | null;
-  readonly priceCents: number;
+  /** Number of seats now, or `null` for no limit. */
+  capacity: number | null;
+  /** Price now, before any discount. */
+  priceCents: number;
+  readonly discountCodes: readonly DiscountCode[];
   /** Check-in sessions in order, or none for an event people check in to once. The first keeps the name the app gives it. */
   readonly sessions: readonly string[];
 };
@@ -40,7 +49,10 @@ export type PaymentPlan =
 export type Person = {
   readonly id: string;
   readonly name: string;
+  /** Their address in the form the app stores it. */
   readonly email: string;
+  /** Their address as they type it, perhaps in capitals or with a space around it. */
+  readonly typesEmailAs: string;
   readonly event: EventKey;
   readonly habit: Habit;
   readonly payment: PaymentPlan;
@@ -103,9 +115,16 @@ export const DINNER_PRICE_CENTS = 4_500;
 
 /** Discount codes the organiser creates for the dinner. */
 export const DISCOUNT_CODES = {
-  half: { code: "EARLYBIRD50", percent: 50 },
-  free: { code: "VOLUNTEER100", percent: 100 },
-} as const;
+  half: { code: "EARLYBIRD50", percent: 50, maxUses: null },
+  free: { code: "VOLUNTEER100", percent: 100, maxUses: null },
+} as const satisfies Record<string, DiscountCode>;
+
+/** Discount code for the tasting that only the first three people may use. */
+export const LIMITED_CODE = {
+  code: "FIRSTTHREE",
+  percent: 50,
+  maxUses: 3,
+} as const satisfies DiscountCode;
 
 const VENUE_WIFI = "127.77.0.1";
 
@@ -114,6 +133,24 @@ const ON_VENUE_WIFI = 0.25;
 
 const FIRST_NAMES = ["Aroha", "Ben", "Chloe", "Dev", "Eru", "Fatima", "Grace", "Hemi", "Isla"];
 const LAST_NAMES = ["Ngāta", "Walker", "O'Brien", "Okafor", "Tāne", "Müller", "Larsen, Jr", "Kim"];
+
+/** A name that would show in bold if an email or page treated it as HTML. */
+export const MARKUP_NAME = "<b>Bobby</b>";
+
+/** Names that real forms get and that often break something: other scripts, emoji, very long, and ones a spreadsheet or page could run. */
+const UNUSUAL_NAMES = [
+  "李小龍",
+  "محمد عبد الله",
+  "Zoë 🎈 Fairweather",
+  "=SUM(1+1) Accounts",
+  "+64 Dial Tone",
+  "Ngọc Ánh Nguyễn",
+  `${MARKUP_NAME} & Sons`,
+  'Dwayne "The Rock" Johnson',
+  `Hubert Blaine ${"Wolfeschlegelsteinhausen".repeat(5)}`,
+];
+
+const ODD_NAME = 0.3;
 
 /** Habits dealt out in turn, so that every one appears even in a small crowd. */
 const HABITS: readonly Habit[] = [
@@ -144,11 +181,11 @@ const PAYMENTS: readonly PaymentPlan[] = [
 const EARLY_DINER_MS = 2_000;
 const DINER_DELAY_MS = 14_000;
 
-/** What the dinner costs someone with this plan, worked out from the organiser's prices rather than from what the app charges. */
-export function dinnerPriceFor(plan: PaymentPlan): number {
-  if (plan === "half-price") return DINNER_PRICE_CENTS * (1 - DISCOUNT_CODES.half.percent / 100);
+/** What `event` costs someone with this plan, worked out from the organiser's prices rather than from what the app charges. */
+export function priceFor({ priceCents }: EventPlan, plan: PaymentPlan): number {
+  if (plan === "half-price") return priceCents * (1 - DISCOUNT_CODES.half.percent / 100);
 
-  return plan === "free-code" ? 0 : DINNER_PRICE_CENTS;
+  return plan === "free-code" ? 0 : priceCents;
 }
 
 /** Plans the events the organiser creates. */
@@ -160,6 +197,7 @@ export function planEvents(sizes: Sizes): Record<EventKey, EventPlan> {
       slug: "autumn-craft-fair",
       capacity: sizes.fairSeats,
       priceCents: 0,
+      discountCodes: [],
       sessions: [],
     },
     dinner: {
@@ -168,6 +206,7 @@ export function planEvents(sizes: Sizes): Record<EventKey, EventPlan> {
       slug: "harvest-dinner",
       capacity: sizes.dinnerSeats,
       priceCents: DINNER_PRICE_CENTS,
+      discountCodes: Object.values(DISCOUNT_CODES),
       sessions: [],
     },
     conference: {
@@ -176,7 +215,17 @@ export function planEvents(sizes: Sizes): Record<EventKey, EventPlan> {
       slug: "makers-conference",
       capacity: null,
       priceCents: 0,
+      discountCodes: [],
       sessions: ["Session 1", "Afternoon"],
+    },
+    tasting: {
+      key: "tasting",
+      name: "Cheese tasting",
+      slug: "cheese-tasting",
+      capacity: 8,
+      priceCents: 2_000,
+      discountCodes: [LIMITED_CODE],
+      sessions: [],
     },
   };
 }
@@ -205,12 +254,15 @@ export function planPeople(seed: string, sizes: Sizes): Person[] {
     return order.map((turn, index): Person => {
       const id = `${event}-${index + 1}`;
       const random = randomFor(seed, id);
-      const name = `${random.pick(FIRST_NAMES)} ${random.pick(LAST_NAMES)}`;
+      const plainName = `${random.pick(FIRST_NAMES)} ${random.pick(LAST_NAMES)}`;
+      const name = random.chance(ODD_NAME) ? random.pick(UNUSUAL_NAMES) : plainName;
+      const email = `${id}${random.chance(0.15) ? "+tickets" : ""}@example.org`;
 
       return {
         id,
         name,
-        email: `${id}@example.org`,
+        email,
+        typesEmailAs: random.chance(0.15) ? ` ${email.toUpperCase()} ` : email,
         event,
         /** Someone at the dinner already has a payment to get right, so their form is filled in once. */
         habit: event === "dinner" ? "none" : (HABITS[turn % HABITS.length] ?? "none"),
@@ -232,4 +284,28 @@ export function planPeople(seed: string, sizes: Sizes): Person[] {
       };
     });
   });
+}
+
+/** Plans one more person, for a scene that decides for itself what they do. */
+export function planGuest(seed: string, event: EventKey, name: string): Person {
+  const random = randomFor(seed, `${event} guest ${name}`);
+  const email = `${event}.${name.toLowerCase()}@example.org`;
+
+  return {
+    id: `${event}-${name.toLowerCase()}`,
+    name,
+    email,
+    typesEmailAs: email,
+    event,
+    habit: "none",
+    payment: "pays",
+    address: `127.79.${random.int(1, 250)}.${random.int(2, 250)}`,
+    arrivesAfterMs: 0,
+    fillsFormForMs: 0,
+    patience: 3,
+    dawdlesMs: random.int(500, 2_000),
+    comesBackAfterMs: random.int(200, 2_000),
+    reachesDoorAfterMs: 0,
+    noShow: false,
+  };
 }

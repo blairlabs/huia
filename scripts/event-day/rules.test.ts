@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { itemAt } from "@/shared/item-at-test-helper";
-import { PROFILES, planEvents } from "./cast.ts";
+import { MARKUP_NAME, PROFILES, planEvents } from "./cast.ts";
 import type { FinalState } from "./finalState.ts";
 import { MOMENTS, newLedger } from "./ledger.ts";
 import type { HeldTicket, Ledger } from "./ledger.ts";
@@ -80,7 +80,7 @@ function goodDay(): Day {
 
   const state: Writable<FinalState> = {
     readAt: 0,
-    seatsLeft: { fair: 0, dinner: 1, conference: null },
+    seatsLeft: { fair: 0, dinner: 1, conference: null, tasting: 8 },
     registrations: TICKETS.map(({ event, email, name, answers, accessToken }) => ({
       id: `registration-${email}`,
       event,
@@ -126,13 +126,16 @@ function goodDay(): Day {
       fair: { registrations: 2, checkedIn: 1, revenueCents: null },
       dinner: { registrations: 1, checkedIn: 0, revenueCents: 4_500 },
       conference: { registrations: 0, checkedIn: 0, revenueCents: null },
+      tasting: { registrations: 0, checkedIn: 0, revenueCents: 0 },
     },
     exports: {
       fair: [row("ana@example.org", "TRUE"), row("ben@example.org", "FALSE")],
       dinner: [row(DINER.email, "FALSE", "45.00")],
       conference: [],
+      tasting: [],
     },
     audit: [
+      { actor: "Ada Admin", action: "Created event", recordId: "" },
       { actor: "Ada Admin", action: "Created event", recordId: "" },
       { actor: "Ada Admin", action: "Created event", recordId: "" },
       { actor: "Ada Admin", action: "Created event", recordId: "" },
@@ -297,13 +300,13 @@ describe("event day rules", () => {
     [
       "The audit log lists what staff did",
       "a check-in is missing from the audit log",
-      ({ state }) => state.audit.splice(3, 1),
+      ({ state }) => state.audit.splice(4, 1),
     ],
     [
       "The audit log lists what staff did",
       "a check-in is logged under another helper",
       ({ state }) => {
-        itemAt(state.audit, 3).actor = "Wiremu Helper";
+        itemAt(state.audit, 4).actor = "Wiremu Helper";
       },
     ],
     [
@@ -330,6 +333,18 @@ describe("event day rules", () => {
       "The waitlist holds everyone still waiting, once each, and nobody else",
       "someone with a ticket is still on it",
       ({ state }) => state.waitlist.push({ event: "fair", email: "ana@example.org" }),
+    ],
+    [
+      "A name can't change what an email looks like",
+      "a confirmation shows a name as HTML",
+      ({ state }) => {
+        itemAt(state.emails, 0).html += MARKUP_NAME;
+      },
+    ],
+    [
+      "No ticket is checked in twice, and every check-in is stored",
+      "an undone check-in is still stored",
+      ({ ledger }) => ledger.undone.push({ accessToken: "token-ana", session: null }),
     ],
     [
       "Nobody has two registrations for one event",

@@ -25,17 +25,28 @@ export type RefusalCause =
   | "already registered"
   | "a spot opened meanwhile"
   | "discount code not recognised"
+  | "registrations are closed"
+  | "a question needs an answer"
+  | "payment already in progress"
+  | "capacity below the people registered"
   | "ticket for another event"
   | "ticket QR code expired"
   | "ticket QR code unreadable"
   | "ticket suspended"
   | "ticket void"
   | "ticket deleted"
-  | "check-in session changed";
+  | "check-in session changed"
+  | "no access to the dashboard";
 
 /** Parts of the day that a run must reach. Without them its rules would hold only because nothing happened. */
 export const MOMENTS = [
   "a late visitor saw that the fair is full",
+  "a discount code ran out in a rush",
+  "several people paid for the last seats at once",
+  "the price rose while someone was paying",
+  "registrations closed while someone was paying",
+  "someone paid in two tabs",
+  "a question was added while someone filled in the form",
   "a real browser registered while the crowd was registering",
   "someone took a freed spot at the fair",
   "someone took a freed spot at the dinner",
@@ -46,6 +57,9 @@ export const MOMENTS = [
   "a discount code halved the price",
   "a discount code made the dinner free",
   "a made-up discount code was refused",
+  "the organiser exported the participants during the rush",
+  "a helper undid a check-in and found the person by name",
+  "a helper's access was removed in the middle of their shift",
   "one ticket was scanned at two doors at once",
   "a helper lost the network with a scan on its way",
   "a real browser scanned a ticket with its camera",
@@ -135,6 +149,8 @@ export type Ledger = {
     readonly to: readonly string[];
   }[];
   readonly scans: Scan[];
+  /** Check-ins a helper took back. */
+  readonly undone: { readonly accessToken: string | null; readonly session: string | null }[];
   /** The `MOMENTS` this run has reached. */
   readonly reached: Set<Moment>;
   readonly refusals: {
@@ -167,6 +183,7 @@ export function newLedger(startedAt: number): Ledger {
     removed: [],
     campaigns: [],
     scans: [],
+    undone: [],
     reached: new Set(),
     refusals: [],
     browserRefusals: { sent: 0, shown: 0 },
@@ -192,12 +209,20 @@ const CAUSES: readonly (readonly [RegExp, RefusalCause])[] = [
   [/^A spot is available\. Register now\.$/, "a spot opened meanwhile"],
   [/^That verification code is not correct$/, "wrong verification code"],
   [/^This discount code is invalid or can't be used$/, "discount code not recognised"],
+  [/^Registration is closed for this event\b/, "registrations are closed"],
+  [/^.+ is required$/, "a question needs an answer"],
+  [/^A checkout for this email is already in progress\. .+$/, "payment already in progress"],
+  [
+    /^Capacity can't be lower than the \d+ people already registered or checking out\. .+$/,
+    "capacity below the people registered",
+  ],
   [/^Ticket is for another event$/, "ticket for another event"],
   [/^Ticket QR code has expired$/, "ticket QR code expired"],
   [/^Invalid ticket QR code$/, "ticket QR code unreadable"],
   [/^Ticket suspended: .+$/, "ticket suspended"],
   [/^Ticket void: .+$/, "ticket void"],
   [/^Ticket not found$/, "ticket deleted"],
+  [/^You do not have access to this organisation$/, "no access to the dashboard"],
   [/^The active check-in session is now ".+$/, "check-in session changed"],
 ];
 

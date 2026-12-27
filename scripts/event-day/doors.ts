@@ -5,6 +5,7 @@ import { Effect, Result, Schema } from "effect";
 import type { Scope } from "effect";
 import type { Page } from "playwright-core";
 import { api } from "../../convex/_generated/api.js";
+import type { Id } from "../../convex/_generated/dataModel.d.ts";
 import { encodeQrCode } from "../../src/lib/qr-encoding.ts";
 import { attempt, openTab, subscribe } from "./client.ts";
 import type { Broken, Refused } from "./client.ts";
@@ -80,9 +81,16 @@ export const openHelper = Effect.fn("openHelper")(function* (
   const client = yield* openTab(world, { webSocketConstructor: LosableWebSocket });
 
   client.setAuth(async () => {
-    const reply = await page.request.get(`${world.services.appUrl}/api/auth/convex/token`);
+    /** Nobody is there to refresh the sign-in once the helper has closed their browser. */
+    const reply = await page.request
+      .get(`${world.services.appUrl}/api/auth/convex/token`)
+      .catch((cause: unknown) => {
+        if (page.isClosed()) return null;
 
-    return reply.ok() ? parseConvexToken(await reply.json()).token : null;
+        throw cause;
+      });
+
+    return reply?.ok() ? parseConvexToken(await reply.json()).token : null;
   });
 
   const helper: Helper = { name, client, cutDuringNextScan, restore };
@@ -178,6 +186,61 @@ type ScanRequest = {
   readonly step?: string;
 };
 
+type AtDoor = Pick<ScanRequest, "event" | "accessToken" | "readSession">;
+
+/** Searches the participants on the check-in page, as a helper does for someone without their phone. */
+export const findAtDoor = (world: World, helper: Helper, event: EventKey, term: string) =>
+  attempt(world.ledger, "Search for someone at the door", () =>
+    helper.client.query(api.registrations.searchForCheckIn, {
+      eventId: eventIdOf(world, event),
+      term,
+    }),
+  );
+
+/** Checks someone in from the search results instead of with their QR code. */
+export const checkInByName = Effect.fn("checkInByName")(function* (
+  world: World,
+  helper: Helper,
+  ticketId: Id<"tickets">,
+  { event, accessToken, readSession }: AtDoor,
+) {
+  const session = readSession();
+
+  const { alreadyCheckedIn } = yield* attempt(world.ledger, "Check someone in by name", () =>
+    helper.client.mutation(api.tickets.checkInByTicketId, {
+      eventId: eventIdOf(world, event),
+      ticketId,
+      expectedSessionId: session.id,
+    }),
+  );
+
+  world.ledger.scans.push({
+    event,
+    session: session.name ?? null,
+    accessToken,
+    helper: helper.name,
+    expected: ["checked in"],
+    result: { kind: alreadyCheckedIn ? "already checked in" : "checked in" },
+  });
+});
+
+/** Takes back a check-in made by mistake. */
+export const undoCheckIn = Effect.fn("undoCheckIn")(function* (
+  world: World,
+  helper: Helper,
+  ticketId: Id<"tickets">,
+  { accessToken, readSession }: AtDoor,
+) {
+  const session = readSession();
+
+  const { undone } = yield* attempt(world.ledger, "Undo a check-in", () =>
+    helper.client.mutation(api.tickets.undoCheckIn, { ticketId, expectedSessionId: session.id }),
+  );
+
+  if (undone) world.ledger.undone.push({ accessToken, session: session.name ?? null });
+  else yield* reportProblem(world, `${helper.name} undid a check-in and it stayed`);
+});
+
 /** What the helper's screen would say was wrong if the session had changed since their page loaded it. */
 const SESSION_CHANGED = "check-in session changed";
 
@@ -231,6 +294,15 @@ export const scan = Effect.fn("scan")(function* (
   return result;
 });
 
+/** Whether someone was let in to `session` earlier, by what helpers saw. */
+const isLetIn = ({ ledger }: World, accessToken: string, session: string | null) =>
+  ledger.scans.some(
+    (earlier) =>
+      earlier.accessToken === accessToken &&
+      earlier.session === session &&
+      earlier.result.kind === "checked in",
+  );
+
 /**
  * Lets someone in: they show their code, a helper scans it, and both screens agree. If the session has just changed, the helper scans them once more.
  *
@@ -256,7 +328,11 @@ export const admit = Effect.fn("admit")(function* (
       readSession,
       accessToken: ticket.accessToken,
       payload,
-      expected: ["checked in"],
+      expected: [
+        isLetIn(world, ticket.accessToken, readSession().name ?? null)
+          ? "already checked in"
+          : "checked in",
+      ],
     });
 
     if (result.kind !== "refused") {

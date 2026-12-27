@@ -131,7 +131,7 @@ export const readStoredState = Effect.fn("readStoredState")(function* (world: Wo
       return event ? [{ ...row, event }] : [];
     });
 
-  const { fair, dinner, conference } = world.events;
+  const { fair, dinner, conference, tasting } = world.events;
 
   const state: StoredState = {
     readAt: yield* Clock.currentTimeMillis,
@@ -139,6 +139,7 @@ export const readStoredState = Effect.fn("readStoredState")(function* (world: Wo
       fair: readSeatsLeft(world, fair.slug),
       dinner: readSeatsLeft(world, dinner.slug),
       conference: readSeatsLeft(world, conference.slug),
+      tasting: readSeatsLeft(world, tasting.slug),
     }),
     registrations: known(registrations).map(
       ({ _id, event, attendeeEmail, attendeeName, fieldValues }) => ({
@@ -239,8 +240,13 @@ export const readFinalState = Effect.fn("readFinalState")(function* (world: Worl
       }),
     );
 
-  const { fair, dinner, conference } = yield* Effect.all(
-    { fair: readEvent("fair"), dinner: readEvent("dinner"), conference: readEvent("conference") },
+  const { fair, dinner, conference, tasting } = yield* Effect.all(
+    {
+      fair: readEvent("fair"),
+      dinner: readEvent("dinner"),
+      conference: readEvent("conference"),
+      tasting: readEvent("tasting"),
+    },
     { concurrency: "unbounded" },
   );
 
@@ -250,8 +256,18 @@ export const readFinalState = Effect.fn("readFinalState")(function* (world: Worl
   const state: FinalState = {
     ...(yield* readStoredState(world)),
     stripe: yield* readStripe(world),
-    dashboards: { fair: fair.totals, dinner: dinner.totals, conference: conference.totals },
-    exports: { fair: fair.rows, dinner: dinner.rows, conference: conference.rows },
+    dashboards: {
+      fair: fair.totals,
+      dinner: dinner.totals,
+      conference: conference.totals,
+      tasting: tasting.totals,
+    },
+    exports: {
+      fair: fair.rows,
+      dinner: dinner.rows,
+      conference: conference.rows,
+      tasting: tasting.rows,
+    },
     audit: audit.map(({ Person: actor = "", Action: action = "", "Record ID": recordId = "" }) => ({
       actor,
       action,

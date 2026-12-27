@@ -6,7 +6,7 @@ import { ConvexError } from "convex/values";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { solveChallenge } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/pbkdf2";
-import { Data, Effect, Option, Queue, Schema } from "effect";
+import { Clock, Data, Effect, Option, Queue, Schema } from "effect";
 import { api } from "../../convex/_generated/api.js";
 import { convexErrorMessage } from "../../shared/convex-error.ts";
 import { causeOf, timed } from "./ledger.ts";
@@ -159,6 +159,11 @@ const SOLVERS = Math.max(2, Math.floor(availableParallelism() / 2));
 /** Node solves each proof on its thread pool, whose size it reads the first time it is used. */
 process.env.UV_THREADPOOL_SIZE ??= String(SOLVERS + 2);
 
+type SolvedCheck = { readonly altcha: string; readonly solvedAt: number };
+
+/** The app accepts a solved check for five minutes after it hands out the puzzle, and solving takes up to half a minute. */
+const SPAM_CHECK_FRESH_MS = 4 * 60_000;
+
 /**
  * Starts solving `count` "I'm not a robot" checks and returns a way to take the next solved one.
  *
@@ -169,7 +174,7 @@ export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* 
   ledger: Ledger,
   count: number,
 ) {
-  const solved = yield* Queue.unbounded<string, Refused | Broken>();
+  const solved = yield* Queue.unbounded<SolvedCheck, Refused | Broken>();
   const client = yield* openTab({ services });
 
   const solve = Effect.gen(function* () {
@@ -183,10 +188,10 @@ export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* 
       () => solveChallenge({ challenge, deriveKey }),
     );
 
-    yield* Queue.offer(
-      solved,
-      Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"),
-    );
+    yield* Queue.offer(solved, {
+      altcha: Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"),
+      solvedAt: yield* Clock.currentTimeMillis,
+    });
   }).pipe(
     /** Without checks nobody can register, so everyone waiting for one hears of the failure. */
     Effect.catchTags({
@@ -204,8 +209,14 @@ export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* 
     count,
   );
 
-  /** Taking one starts another, so there are always enough for people who try again. */
-  const next = Effect.andThen(Effect.forkIn(solve, yield* Effect.scope), Queue.take(solved));
+  const scope = yield* Effect.scope;
+
+  /** Taking one starts another, so there are always enough for people who try again. Like the widget on the page, it throws away a check that is about to expire. */
+  const next = Effect.andThen(Effect.forkIn(solve, scope), Queue.take(solved)).pipe(
+    Effect.zip(Clock.currentTimeMillis),
+    Effect.repeat({ until: ([{ solvedAt }, now]) => now - solvedAt < SPAM_CHECK_FRESH_MS }),
+    Effect.map(([{ altcha }]) => altcha),
+  );
 
   return { next };
 });

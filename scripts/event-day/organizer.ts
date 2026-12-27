@@ -3,8 +3,7 @@ import { readFile } from "node:fs/promises";
 import { Effect } from "effect";
 import Papa from "papaparse";
 import type { Download, Page } from "playwright-core";
-import { DISCOUNT_CODES } from "./cast.ts";
-import type { EventKey, EventPlan } from "./cast.ts";
+import type { DiscountCode, EventKey, EventPlan } from "./cast.ts";
 import { inBrowser } from "./browser.ts";
 import { workAround } from "./ledger.ts";
 import type { StaffAccount } from "./services.ts";
@@ -99,7 +98,7 @@ export const grantHelperRole = (world: World, page: Page, account: StaffAccount)
   inBrowser(world, "Give someone the Helper role", async () => {
     await page.goto(`${world.services.appUrl}/dashboard/access`);
     await page
-      .getByRole("row", { name: new RegExp(account.email) })
+      .getByRole("row", { name: account.email })
       .getByRole("button", { name: "Actions", exact: true })
       .click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
@@ -134,13 +133,18 @@ async function addQuestions(page: Page): Promise<void> {
   });
 }
 
-async function addDiscountCodes(page: Page): Promise<void> {
+async function addDiscountCodes(page: Page, codes: readonly DiscountCode[]): Promise<void> {
   const dialog = page.getByRole("dialog", { name: "New discount code" });
 
-  for (const { code, percent } of Object.values(DISCOUNT_CODES)) {
+  for (const { code, percent, maxUses } of codes) {
     await page.getByRole("button", { name: "Add code" }).first().click();
     await dialog.getByRole("textbox", { name: "Code" }).fill(code);
     await dialog.getByRole("textbox", { name: "Percent" }).fill(String(percent));
+
+    if (maxUses !== null) {
+      await dialog.getByRole("textbox", { name: "Max uses" }).fill(String(maxUses));
+    }
+
     await dialog.getByRole("button", { name: "Create code" }).click();
     await dialog.waitFor({ state: "hidden" });
   }
@@ -207,7 +211,7 @@ export const createEvent = Effect.fn("createEvent")(function* (
       await page.getByRole("textbox", { name: "Ticket price" }).fill(String(plan.priceCents / 100));
       await saveField(page);
       await openEventPage(world, page, plan.key, "/settings/discounts");
-      await addDiscountCodes(page);
+      await addDiscountCodes(page, plan.discountCodes);
     }
 
     for (const session of plan.sessions.slice(1)) {
@@ -235,7 +239,7 @@ export const deleteParticipant = (world: World, page: Page, key: EventKey, email
     await openEventPage(world, page, key, "/participants");
     await page.getByRole("searchbox", { name: "Search participants" }).fill(email);
 
-    const row = page.getByRole("row", { name: new RegExp(email) });
+    const row = page.getByRole("row", { name: email });
 
     await row.getByRole("button", { name: "Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();

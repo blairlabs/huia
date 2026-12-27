@@ -11,12 +11,13 @@ import {
   STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET,
   STRIPE_EMULATOR_SECRET_KEY,
 } from "../emulators/stripe/config.ts";
-import { DISCOUNT_CODES, dinnerPriceFor } from "./cast.ts";
+import { DISCOUNT_CODES, priceFor } from "./cast.ts";
 import type { Person } from "./cast.ts";
 import { attempt, openTab, requestCode, subscribe, unexpectedReply } from "./client.ts";
 import type { Broken, Refused } from "./client.ts";
 import { causeOf, heldTickets, note, timed, workAround } from "./ledger.ts";
 import type { Outcome } from "./ledger.ts";
+import { randomFor } from "./random.ts";
 import { reportProblem, waitFor } from "./world.ts";
 import type { Lingering, StoryError, World } from "./world.ts";
 
@@ -55,7 +56,7 @@ const openEventPage = Effect.fnUntraced(function* (
     timed(world.ledger, "Load the event page"),
   );
 
-  return { client, page };
+  return { client, page, readPage: latest };
 });
 
 type Answer = {
@@ -130,7 +131,7 @@ const verifyEmail = Effect.fnUntraced(function* (world: World, person: Person) {
 
     const answer = yield* requestCode(world, {
       eventSlug: slug,
-      email: person.email,
+      email: person.typesEmailAs,
       address: person.address,
     }).pipe(
       Effect.map((verificationRequest) => ({ verificationRequest })),
@@ -173,7 +174,7 @@ const joinWaitlist = Effect.fnUntraced(function* (
     client.action(api.waitlist.join, {
       eventSlug: world.events[person.event].slug,
       name: person.name,
-      email: person.email,
+      email: person.typesEmailAs,
       ...verification,
     }),
   );
@@ -186,7 +187,7 @@ const joinWaitlist = Effect.fnUntraced(function* (
 });
 
 /** Records that someone was told they have a ticket. Being told twice about one ticket is not two tickets. */
-function recordTicket(
+export function recordTicket(
   world: World,
   page: PublicEvent,
   person: Person,
@@ -209,6 +210,41 @@ function recordTicket(
 
 const mistype = (code: string) => (code === "000000" ? "111111" : "000000");
 
+const submitFreeForm = (
+  world: World,
+  client: ConvexClient,
+  page: PublicEvent,
+  person: Person,
+  verification: Verification,
+) =>
+  attempt(world.ledger, "Register", () =>
+    client.action(api.registrations.register, {
+      eventSlug: page.event.slug,
+      attendeeName: person.name,
+      attendeeEmail: person.typesEmailAs,
+      answers: answerQuestions(page, person),
+      ...verification,
+    }),
+  );
+
+/**
+ * Opens the form for a free event and gets a code, for a scene that decides when to send it and as the page looked when.
+ *
+ * @returns The form, or `undefined` when they give up after being told to wait.
+ */
+export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (world: World, person: Person) {
+  const { client, page, readPage } = yield* openEventPage(world, person);
+  const verification = yield* verifyEmail(world, person);
+
+  if (!verification) return undefined;
+
+  return {
+    page,
+    readPage,
+    submit: (shown: PublicEvent) => submitFreeForm(world, client, shown, person, verification),
+  };
+});
+
 const registerFree = Effect.fnUntraced(function* (
   world: World,
   client: ConvexClient,
@@ -217,16 +253,7 @@ const registerFree = Effect.fnUntraced(function* (
   verification: Verification,
 ) {
   const submit = (verificationCode: string) =>
-    attempt(world.ledger, "Register", () =>
-      client.action(api.registrations.register, {
-        eventSlug: page.event.slug,
-        attendeeName: person.name,
-        attendeeEmail: person.email,
-        answers: answerQuestions(page, person),
-        verificationRequest: verification.verificationRequest,
-        verificationCode,
-      }),
-    );
+    submitFreeForm(world, client, page, person, { ...verification, verificationCode });
 
   if (person.habit === "mistypes-code") {
     const rejected = yield* submit(mistype(verification.verificationCode));
@@ -277,7 +304,7 @@ const askForTicketAgain = Effect.fnUntraced(function* (
   const sent = yield* attempt(world.ledger, "Ask for the ticket email again", () =>
     client.action(api.registrations.resendTicketWithCode, {
       eventSlug: world.events[person.event].slug,
-      email: person.email,
+      email: person.typesEmailAs,
       ...verification,
     }),
   );
@@ -308,8 +335,7 @@ const visitFreeEvent = Effect.fnUntraced(function* (
   const answer = yield* registerFree(world, client, page, person, verification);
 
   if (answer === "full") {
-    world.ledger.refusals.push({ step: "Register", message: "full", cause: "event is full" });
-    yield* joinWaitlist(world, client, person, verification);
+    yield* waitInstead(world, person, { client, verification });
 
     return "joined the waitlist";
   }
@@ -332,7 +358,10 @@ const visitFreeEvent = Effect.fnUntraced(function* (
   return "stopped by an error";
 }, Effect.scoped);
 
-const stripeSession = Schema.Struct({ amount_total: Schema.Finite });
+const stripeSession = Schema.Struct({
+  amount_total: Schema.Finite,
+  payment_status: Schema.String,
+});
 
 const parseStripeSession = Schema.decodeUnknownSync(stripeSession);
 
@@ -354,7 +383,9 @@ const readStripeSession = (world: World, sessionId: string) =>
 
     const session: unknown = await reply.json();
 
-    return { session, cents: parseStripeSession(session).amount_total };
+    const { amount_total: cents, payment_status } = parseStripeSession(session);
+
+    return { session, cents, isPaid: payment_status === "paid" };
   });
 
 /** Sends Stripe's "payment finished" webhook the way Stripe does, `times` times at once with one event ID. */
@@ -472,33 +503,107 @@ const DISCOUNTS: Partial<Record<Person["payment"], string>> = {
   "wrong-code": WRONG_DISCOUNT_CODE,
 };
 
-/** Buys a dinner ticket, or changes their mind on the way. */
-const visitPaidEvent = Effect.fnUntraced(function* (
+/**
+ * Opens the form for a paid event and gets a code, ready to press "Continue to payment". Two forms with one `submissionKey` are the same browser tab.
+ *
+ * @returns The form, or `undefined` when they give up after being told to wait.
+ */
+export const fillInPaidForm = Effect.fn("fillInPaidForm")(function* (
   world: World,
   person: Person,
-): Effect.fn.Return<Outcome, Refused | Broken | StoryError, Scope.Scope> {
-  const submissionKey = randomUUID();
+  submissionKey: string = randomUUID(),
+) {
   const { client, page } = yield* openEventPage(world, person, submissionKey);
 
   yield* Effect.sleep(person.fillsFormForMs);
 
   const verification = yield* verifyEmail(world, person);
 
-  if (!verification) return "gave up after being told to wait";
+  if (!verification) return undefined;
 
-  const checkOut = (discountCode: string | undefined) =>
-    attempt(world.ledger, "Start a payment", () =>
-      client.action(api.checkouts.actions.createCheckout, {
-        eventSlug: page.event.slug,
-        attendeeName: person.name,
-        attendeeEmail: person.email,
-        answers: answerQuestions(page, person),
-        discountCode,
-        submissionKey,
-        ...verification,
-      }),
-    );
+  return {
+    client,
+    page,
+    submissionKey,
+    verification,
+    checkOut: (discountCode?: string) =>
+      attempt(world.ledger, "Start a payment", () =>
+        client.action(api.checkouts.actions.createCheckout, {
+          eventSlug: page.event.slug,
+          attendeeName: person.name,
+          attendeeEmail: person.typesEmailAs,
+          answers: answerQuestions(page, person),
+          discountCode,
+          submissionKey,
+          ...verification,
+        }),
+      ),
+  };
+});
 
+/** A form that `fillInPaidForm` filled in. */
+export type PaidForm = NonNullable<Effect.Success<ReturnType<typeof fillInPaidForm>>>;
+
+/** Answer to pressing "Continue to payment". */
+export type CheckoutAnswer = Effect.Success<ReturnType<PaidForm["checkOut"]>>;
+
+/** Reads which Stripe payment page an answer leads to. */
+export const paymentIn = (url: string) => new URL(url).pathname.split("/").at(-1) ?? "";
+
+/**
+ * Presses Pay on a payment page that a newer one has replaced.
+ *
+ * @returns Whether Stripe took the money.
+ */
+export const payOnOldPage = Effect.fn("payOnOldPage")(function* (world: World, sessionId: string) {
+  yield* pressOnStripe(world, sessionId, "pay");
+
+  return (yield* readStripeSession(world, sessionId)).isPaid;
+});
+
+/** Compares the amount on the payment page with what the organiser's prices say. */
+export const checkAmount = Effect.fn("checkAmount")(function* (
+  world: World,
+  person: Person,
+  sessionId: string,
+  price: number,
+) {
+  const { cents } = yield* readStripeSession(world, sessionId);
+
+  if (cents !== price) {
+    yield* reportProblem(world, `${person.id} was asked for ${cents} cents instead of ${price}`);
+  }
+});
+
+/** Pays on the payment page and waits for the ticket. */
+export const payForTicket = Effect.fn("payForTicket")(function* (
+  world: World,
+  person: Person,
+  { client, page }: PaidForm,
+  sessionId: string,
+  price: number,
+) {
+  yield* pressOnStripe(world, sessionId, "pay");
+  world.ledger.payments.push({ event: person.event, email: person.email, sessionId, cents: price });
+  recordTicket(
+    world,
+    page,
+    person,
+    yield* waitForPaidTicket(world, client, person, sessionId),
+    price,
+  );
+});
+
+/** Buys a ticket to a paid event, or changes their mind on the way. */
+const visitPaidEvent = Effect.fnUntraced(function* (
+  world: World,
+  person: Person,
+): Effect.fn.Return<Outcome, Refused | Broken | StoryError, Scope.Scope> {
+  const form = yield* fillInPaidForm(world, person);
+
+  if (!form) return "gave up after being told to wait";
+
+  const { page, submissionKey, checkOut } = form;
   let answer = yield* checkOut(DISCOUNTS[person.payment]);
 
   if (answer.kind === "discount-code-rejected") {
@@ -509,18 +614,17 @@ const visitPaidEvent = Effect.fnUntraced(function* (
     });
     world.ledger.reached.add("a made-up discount code was refused");
     answer = yield* checkOut(undefined);
-  } else if (person.payment === "wrong-code") {
+  } else if (person.payment === "wrong-code" && answer.kind !== "full") {
     yield* reportProblem(world, `${person.id} used a made-up discount code and was not told so`);
   }
 
   if (answer.kind === "full") {
-    world.ledger.refusals.push({ step: "Register", message: "full", cause: "event is full" });
-    yield* joinWaitlist(world, client, person, verification);
+    yield* waitInstead(world, person, form);
 
     return "joined the waitlist";
   }
 
-  const price = dinnerPriceFor(person.payment);
+  const price = priceFor(world.events[person.event], person.payment);
 
   if (answer.kind === "registered") {
     recordTicket(world, page, person, answer.accessToken, null);
@@ -537,13 +641,9 @@ const visitPaidEvent = Effect.fnUntraced(function* (
     return "stopped by an error";
   }
 
-  const sessionId = new URL(answer.url).pathname.split("/").at(-1) ?? "";
-  const { cents } = yield* readStripeSession(world, sessionId);
+  const sessionId = paymentIn(answer.url);
 
-  if (cents !== price) {
-    yield* reportProblem(world, `${person.id} was asked for ${cents} cents instead of ${price}`);
-  }
-
+  yield* checkAmount(world, person, sessionId, price);
   yield* Effect.sleep(person.fillsFormForMs);
 
   /** They leave the page open until after the rush, when the dinner is full and others are waiting for their seat. */
@@ -553,40 +653,50 @@ const visitPaidEvent = Effect.fnUntraced(function* (
     return "left the payment page open";
   }
 
-  const heldBack = person.payment === "late-webhook" || person.payment === "duplicate-webhook";
+  if (person.payment !== "late-webhook" && person.payment !== "duplicate-webhook") {
+    yield* payForTicket(world, person, form, sessionId, price);
 
-  yield* pressOnStripe(world, sessionId, heldBack ? "pay-delayed" : "pay");
-  world.ledger.payments.push({ event: person.event, email: person.email, sessionId, cents: price });
+    if (person.payment === "half-price")
+      world.ledger.reached.add("a discount code halved the price");
 
-  if (heldBack) {
-    const late = person.payment === "late-webhook";
-
-    if (late) yield* Effect.sleep(LATE_WEBHOOK_MS);
-
-    yield* sendPaymentWebhook(world, sessionId, late ? 1 : 2);
+    return "registered";
   }
 
-  const accessToken = heldBack
-    ? yield* ticketFromEmail(world, person)
-    : yield* waitForPaidTicket(world, client, person, sessionId);
+  const isLate = person.payment === "late-webhook";
 
-  recordTicket(world, page, person, accessToken, price);
+  yield* pressOnStripe(world, sessionId, "pay-delayed");
+  world.ledger.payments.push({ event: person.event, email: person.email, sessionId, cents: price });
 
-  if (person.payment === "half-price") world.ledger.reached.add("a discount code halved the price");
+  if (isLate) yield* Effect.sleep(LATE_WEBHOOK_MS);
+
+  yield* sendPaymentWebhook(world, sessionId, isLate ? 1 : 2);
+  recordTicket(world, page, person, yield* ticketFromEmail(world, person), price);
 
   return "registered";
 }, Effect.scoped);
 
+/** Joins the waitlist with the same code, as the page offers someone who has just been told the event is full. */
+export const waitInstead = Effect.fn("waitInstead")(function* (
+  world: World,
+  person: Person,
+  { client, verification }: Pick<PaidForm, "client" | "verification">,
+) {
+  world.ledger.refusals.push({ step: "Register", message: "full", cause: "event is full" });
+  yield* joinWaitlist(world, client, person, verification);
+});
+
 function visitOnce(world: World, person: Person) {
-  return person.event === "dinner" ? visitPaidEvent(world, person) : visitFreeEvent(world, person);
+  return world.events[person.event].priceCents > 0
+    ? visitPaidEvent(world, person)
+    : visitFreeEvent(world, person);
 }
 
 const ON_ANOTHER_NETWORK =
   "Someone came back on another network. On the same one they would have had to wait a minute for another code";
 
 /** Address of someone's phone, which is on another network than the computer they first registered with. */
-const phoneAddress = (world: World, person: Person) =>
-  `127.78.0.${2 + (world.people.findIndex(({ id }) => id === person.id) % 250)}`;
+export const phoneAddress = (world: World, person: Person) =>
+  `127.78.0.${2 + randomFor(world.seed, person.id).int(0, 249)}`;
 
 /** Runs one person's whole visit and records how it ended. A failure stops them, not the crowd. */
 export const visit = Effect.fn("visit")(function* (world: World, person: Person) {
@@ -614,7 +724,11 @@ export const visit = Effect.fn("visit")(function* (world: World, person: Person)
     /** They forget they have registered and try again on their phone. */
     if (person.habit === "registers-twice" && outcome === "registered") {
       workAround(world.ledger, ON_ANOTHER_NETWORK);
-      yield* visitOnce(world, { ...person, address: phoneAddress(world, person) });
+      yield* visitOnce(world, {
+        ...person,
+        address: phoneAddress(world, person),
+        typesEmailAs: person.email.toUpperCase(),
+      });
     }
 
     return outcome;
@@ -646,7 +760,10 @@ export const comeBack = Effect.fn("comeBack")(function* (world: World, person: P
     arrivesAfterMs: person.comesBackAfterMs,
   });
 
-  if (heldTickets(world.ledger, person.event).some(({ email }) => email === person.email)) {
+  if (
+    person.event !== "tasting" &&
+    heldTickets(world.ledger, person.event).some(({ email }) => email === person.email)
+  ) {
     world.ledger.reached.add(
       person.event === "dinner"
         ? "someone took a freed spot at the dinner"

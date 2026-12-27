@@ -69,6 +69,25 @@ function describeCause(cause: Cause.Cause<unknown>): string {
   return failure instanceof StoryError ? failure.message : Cause.pretty(cause);
 }
 
+const reportRejection = (ledger: Ledger) => (cause: unknown) => {
+  ledger.problems.push(
+    `Unhandled rejection: ${cause instanceof Error ? cause.message.slice(0, 300) : "unknown"}`,
+  );
+};
+
+/** Reports a promise nobody caught, here or in a client library, as a problem of the day instead of letting it end the run before the services stop. */
+const watchStrayRejections = (ledger: Ledger) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const report = reportRejection(ledger);
+
+      process.on("unhandledRejection", report);
+
+      return report;
+    }),
+    (report) => Effect.sync(() => process.off("unhandledRejection", report)),
+  );
+
 /** Longer than any scene of the large profile takes, so only a stuck one reaches it. */
 const SCENE_TIMEOUT = "8 minutes";
 
@@ -122,7 +141,8 @@ const simulate = Effect.fnUntraced(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const directory = yield* Effect.orDie(fs.makeTempDirectoryScoped({ prefix: "huia-event-day-" }));
-  const staff = planStaff(sizes.helpers);
+  /** One more helper than work the doors, whose access is taken away during the day. */
+  const staff = planStaff(sizes.helpers + 1);
   const serviceLog: string[] = [];
 
   yield* Console.log("Starting a private copy of Huia…");
@@ -137,6 +157,8 @@ const simulate = Effect.fnUntraced(function* (
 
   const browser = yield* launchBrowser();
   const ledger = newLedger(yield* Clock.currentTimeMillis);
+
+  yield* watchStrayRejections(ledger);
 
   const people = planPeople(seed, sizes);
 

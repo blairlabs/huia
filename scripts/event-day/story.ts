@@ -6,24 +6,25 @@ import { api } from "../../convex/_generated/api.js";
 import { inBrowser, inTab, launchBrowser, openBrowserPage, typeCode } from "./browser.ts";
 import type { EventKey, Person } from "./cast.ts";
 import { attempt, unexpectedReply } from "./client.ts";
-import type { Broken, Refused } from "./client.ts";
 import {
   admit,
+  checkInByName,
   eventIdOf,
+  findAtDoor,
   openHelper,
   openTicket,
   scan,
   scanWithCamera,
+  undoCheckIn,
   watchSession,
 } from "./doors.ts";
 import type { Helper, ShownSession } from "./doors.ts";
-import { readStoredState } from "./finalState.ts";
-import type { StoredState } from "./finalState.ts";
 import { causeOf, heldTickets, note, waitingFor } from "./ledger.ts";
 import type { HeldTicket } from "./ledger.ts";
 import {
   createEvent,
   deleteParticipant,
+  exportParticipants,
   exportBadgesAndDoorList,
   grantHelperRole,
   sendCampaign,
@@ -32,48 +33,17 @@ import {
   switchSession,
 } from "./organizer.ts";
 import { randomFor } from "./random.ts";
-import { OVERSOLD_RULE, PAYMENT_RULES, SEAT_RULES, SWARM_RULES, brokenRules } from "./rules.ts";
-import type { Rule } from "./rules.ts";
-import { comeBack, letPaymentExpire, spotOpenedSubject, visit } from "./visitor.ts";
+import { OVERSOLD_RULE, PAYMENT_RULES, SEAT_RULES, SWARM_RULES } from "./rules.ts";
+import type { RuleInfo } from "./rules.ts";
+import { letPaymentExpire, visit } from "./visitor.ts";
+import { contestedTasting, questionsChange } from "./organizerChanges.ts";
+import { carryOn, checkNow, openSeats } from "./scenes.ts";
+import type { StaffAccount } from "./services.ts";
 import { StoryError, readTable, reportProblem, takeMoment, waitFor } from "./world.ts";
 import type { Lingering, Scene, World } from "./world.ts";
 
-/** Checks `rules` against the database at a quiet moment, so that a later step can't hide what went wrong. */
-const checkNow = Effect.fnUntraced(function* (
-  world: World,
-  moment: string,
-  rules: readonly Rule<StoredState>[],
-) {
-  const state = yield* readStoredState(world);
-  const broken = brokenRules(rules, { ledger: world.ledger, events: world.events, state });
-
-  world.violations.push(
-    ...broken.map(({ rule, found }) => ({ rule, found: `${moment}: ${found}` })),
-  );
-  yield* note(world.ledger, `Checked ${moment}: ${broken.length} broken rules`);
-});
-
-const reportStep =
-  (world: World) =>
-  ({ operation, message }: StoryError | Refused | Broken) =>
-    reportProblem(world, `"${operation}" should have worked: ${message}`);
-
-/** Records a step that should have worked and didn't, and lets the day go on, so that one failure can't hide the next. */
-const carryOn =
-  (world: World) =>
-  <R>(
-    step: Effect.Effect<unknown, StoryError | Refused | Broken, R>,
-  ): Effect.Effect<void, never, R> =>
-    Effect.asVoid(step).pipe(
-      Effect.catchTags({
-        StoryError: reportStep(world),
-        Refused: reportStep(world),
-        Broken: reportStep(world),
-      }),
-    );
-
 const setUp: Scene = {
-  name: "The organiser creates and publishes three events",
+  name: "The organiser creates and publishes four events",
   run: Effect.fnUntraced(function* (world) {
     yield* signInAsAdmin(world, world.dashboard);
 
@@ -299,6 +269,33 @@ const watchSeats = Effect.fnUntraced(function* (world: World) {
   }).pipe(Effect.forkScoped);
 });
 
+const EXPORT_IN_A_RUSH: RuleInfo = {
+  name: "An export taken while people register lists everyone who had a ticket, once",
+  severity: "major",
+  experience: "The organiser's spreadsheet misses people or counts them twice.",
+};
+
+/** The organiser exports the participants while more are registering. */
+const exportDuringRush = Effect.fnUntraced(function* (world: World) {
+  yield* waitFor(
+    "Half the fair filling up",
+    () => heldTickets(world.ledger, "fair").length * 2 >= world.sizes.fairSeats || undefined,
+    120_000,
+  );
+
+  const before = heldTickets(world.ledger, "fair");
+  const rows = yield* inTab(world, (tab) => exportParticipants(world, tab, "fair"));
+
+  const found = before.flatMap(({ email }) => {
+    const count = rows.filter((row) => row.Email === email).length;
+
+    return count === 1 ? [] : [`${email} is in it ${count} times`];
+  });
+
+  world.violations.push(...found.map((text) => ({ rule: EXPORT_IN_A_RUSH, found: text })));
+  world.ledger.reached.add("the organiser exported the participants during the rush");
+});
+
 const swarm: Scene = {
   name: "Registrations open and a swarm arrives",
   run: Effect.fnUntraced(function* (world) {
@@ -325,11 +322,18 @@ const swarm: Scene = {
       }),
     );
 
-    yield* Effect.all([crowd, ...browsers.map(carryOn(world))], {
-      concurrency: "unbounded",
-      discard: true,
-    });
+    yield* Effect.all(
+      [
+        crowd,
+        ...[contestedTasting(world), exportDuringRush(world), ...browsers].map(carryOn(world)),
+      ],
+      {
+        concurrency: "unbounded",
+        discard: true,
+      },
+    );
     yield* checkNow(world, "after the swarm", SWARM_RULES);
+    yield* carryOn(world)(questionsChange(world));
 
     if (heldTickets(world.ledger, "fair").length >= world.sizes.fairSeats) {
       yield* carryOn(world)(readFullEventPage(world, "fair"));
@@ -346,47 +350,6 @@ function shuffledHolders(world: World, event: EventKey, purpose: string): HeldTi
 
   return randomFor(world.seed, purpose).shuffle(holders);
 }
-
-/**
- * Frees seats at a full event with `free`, gives the app time to tell the people waiting, and lets up to `returning` of those who were told come back.
- *
- * Whether everyone was told is for the rules to judge, so nobody being told is not a failure here.
- */
-const openSeats = Effect.fnUntraced(function* <R>(
-  world: World,
-  event: EventKey,
-  how: string,
-  free: Effect.Effect<void, never, R>,
-  returning: number,
-) {
-  const waiting = waitingFor(world.ledger, event);
-  const at = yield* Clock.currentTimeMillis;
-  const subject = spotOpenedSubject(world.events[event].name);
-
-  const told = () =>
-    new Set(
-      world.inbox.flatMap((email) =>
-        email.subject === subject && email.at >= at ? [email.to] : [],
-      ),
-    );
-
-  world.ledger.openings.push({ event, at, how, waiting });
-  yield* free;
-  yield* waitFor(
-    "Offers to everyone waiting",
-    () => (waiting.every((email) => told().has(email)) ? true : undefined),
-    15_000,
-  ).pipe(Effect.ignore);
-
-  const comingBack = randomFor(world.seed, `returning ${how}`)
-    .shuffle(world.people.filter((person) => person.event === event && told().has(person.email)))
-    .slice(0, returning);
-
-  yield* Effect.forEach(comingBack, (person: Person) => comeBack(world, person), {
-    concurrency: "unbounded",
-    discard: true,
-  });
-});
 
 const cancellations: Scene = {
   name: "Some registrations are deleted and the waitlist is told",
@@ -538,7 +501,8 @@ const openDoor = Effect.fnUntraced(function* (world: World, helper: Helper) {
   const fair = yield* watchSession(world, helper, "fair");
   const dinner = yield* watchSession(world, helper, "dinner");
   const conference = yield* watchSession(world, helper, "conference");
-  const sessions = { fair, dinner, conference };
+  const tasting = yield* watchSession(world, helper, "tasting");
+  const sessions = { fair, dinner, conference, tasting };
   const door: Door = { helper, session: (event) => sessions[event]() };
 
   return door;
@@ -774,10 +738,88 @@ const scanWrongCodes = Effect.fnUntraced(function* (
   }
 }, Effect.scoped);
 
+/** A helper lets the wrong person in, undoes it, and then finds the right one by name because their phone is flat. */
+const correctMistake = Effect.fnUntraced(function* (
+  world: World,
+  { helper, session }: Door,
+  ticket: HeldTicket,
+) {
+  const { event, accessToken, name, email } = ticket;
+  const { showQr } = yield* openTicket(world, ticket);
+  const payload = yield* showQr;
+
+  if (payload === null) {
+    return yield* reportProblem(world, `${email} has no QR code before being checked in`);
+  }
+
+  const readSession = () => session(event);
+
+  yield* scan(world, helper, {
+    event,
+    readSession,
+    accessToken,
+    payload,
+    expected: ["checked in"],
+  });
+
+  const found = yield* findAtDoor(world, helper, event, name);
+  const person = found.find(({ attendeeEmail }) => attendeeEmail === email);
+  const ticketId = person?.ticket?._id;
+
+  if (!ticketId) {
+    return yield* reportProblem(world, `A helper searched for "${name}" and didn't find them`);
+  }
+
+  yield* undoCheckIn(world, helper, ticketId, { event, accessToken, readSession });
+  yield* checkInByName(world, helper, ticketId, { event, accessToken, readSession });
+  world.ledger.reached.add("a helper undid a check-in and found the person by name");
+}, Effect.scoped);
+
+/** The organiser takes a helper's access away in the middle of their shift. */
+const removeHelper = Effect.fnUntraced(function* (
+  world: World,
+  account: StaffAccount,
+  ticket: HeldTicket,
+) {
+  const { event, accessToken, email } = ticket;
+  const page = yield* openBrowserPage(world, `${account.givenName}'s browser`);
+
+  yield* signInAsHelper(world, page, account);
+  yield* grantHelperRole(world, world.dashboard, account);
+
+  const helper = yield* openHelper(world, account.givenName, page);
+  const { client: organizer } = yield* openHelper(world, "the organiser", world.dashboard);
+  const { showQr } = yield* openTicket(world, ticket);
+  const payload = yield* showQr;
+
+  if (payload === null) {
+    return yield* reportProblem(world, `${email} has no QR code before being checked in`);
+  }
+
+  /** Their access works at first, so a refusal afterwards is because it was taken away. */
+  yield* findAtDoor(world, helper, event, ticket.name);
+  yield* attempt(world.ledger, "Remove a helper's access", async () => {
+    const { rows } = await organizer.query(api.memberships.listPeople, {});
+    const membershipId = rows.find(({ user }) => user.email === account.email)?.membership?._id;
+
+    if (!membershipId) throw unexpectedReply("Remove a helper's access", 0, "no such helper");
+
+    await organizer.mutation(api.memberships.revoke, { membershipId });
+  });
+  yield* scan(world, helper, {
+    event,
+    readSession: () => ({ id: undefined, name: null }),
+    accessToken,
+    payload,
+    expected: ["no access to the dashboard"],
+  });
+  world.ledger.reached.add("a helper's access was removed in the middle of their shift");
+}, Effect.scoped);
+
 const openHelpers = Effect.fnUntraced(function* (world: World) {
   const pages: Page[] = [];
 
-  for (const account of world.staff) {
+  for (const account of world.staff.slice(0, world.sizes.helpers)) {
     const page = yield* openBrowserPage(world, `${account.givenName}'s browser`);
 
     yield* signInAsHelper(world, page, account);
@@ -829,7 +871,7 @@ const doorsOpen: Scene = {
 
     const expired = world.savedQrs.get("expired")?.ticket.accessToken;
 
-    const [onCamera, offline, ...fair] = arriving("fair").filter(
+    const [onCamera, offline, mistaken, ...fair] = arriving("fair").filter(
       ({ accessToken }) => accessToken !== expired,
     );
 
@@ -846,9 +888,13 @@ const doorsOpen: Scene = {
       manner: MANNERS[index % MANNERS.length] ?? "once",
     }));
 
+    const leaver = world.staff[world.sizes.helpers];
+
     yield* Effect.all(
       [
         runDoors(world, doors.slice(1), guests),
+        mistaken ? carryOn(world)(correctMistake(world, problemDoor, mistaken)) : Effect.void,
+        leaver && fairGoer ? carryOn(world)(removeHelper(world, leaver, fairGoer)) : Effect.void,
         offline ? carryOn(world)(scanWhileOffline(world, offlineDoor, offline)) : Effect.void,
         disputed ? carryOn(world)(scanDisputedTicket(world, problemDoor, disputed)) : Effect.void,
         fairGoer ? carryOn(world)(scanWrongCodes(world, problemDoor, fairGoer)) : Effect.void,
@@ -857,13 +903,18 @@ const doorsOpen: Scene = {
       { concurrency: "unbounded", discard: true },
     );
 
-    /** One person comes only later and one only at first, so that mixed-up sessions would show. */
+    /** The session changes while people queue. One person comes only later and one only at first, so that mixed-up sessions would show. */
     for (const session of world.events.conference.sessions.slice(1)) {
-      yield* switchSession(world, world.dashboard, "conference", session);
-      yield* runDoors(
-        world,
-        doors,
-        conference.slice(0, -1).map((ticket): Guest => ({ ticket, manner: "once" })),
+      yield* Effect.all(
+        [
+          carryOn(world)(switchSession(world, world.dashboard, "conference", session)),
+          runDoors(
+            world,
+            doors,
+            conference.slice(0, -1).map((ticket): Guest => ({ ticket, manner: "once" })),
+          ),
+        ],
+        { concurrency: "unbounded", discard: true },
       );
     }
 

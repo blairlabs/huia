@@ -1,3 +1,4 @@
+import { MARKUP_NAME } from "./cast.ts";
 import type { EventKey, EventPlan } from "./cast.ts";
 import { MOMENTS, causeOf, heldTickets, waitingFor } from "./ledger.ts";
 import type { HeldTicket, Ledger, Opening, Outcome, RefusalCause } from "./ledger.ts";
@@ -271,6 +272,15 @@ export const PAYMENT_RULES: readonly Rule<StoredState>[] = [
 
 const GAVE_UP: Outcome = "gave up after being told to wait";
 
+/** A ticket and the session it was let in to. */
+const entryOf = ({
+  accessToken,
+  session,
+}: {
+  readonly accessToken: string | null;
+  readonly session: string | null;
+}) => `${accessToken} at ${session ?? SESSIONLESS}`;
+
 const yes = (cell: string | undefined) => cell === "TRUE";
 
 const SESSIONLESS = "the door";
@@ -287,6 +297,9 @@ const exportedCheckIns = (row: CsvRow) =>
 
 const describeRow = (email: string, sessions: readonly string[]) =>
   `${email}, checked in to ${sessions.toSorted().join(" and ") || "nothing"}`;
+
+/** Drops the apostrophe an export puts before text that a spreadsheet would run as a formula. */
+const withoutQuote = (cell: string) => cell.replace(/^'(?=[=+\-@])/, "");
 
 const paidCentsIn = (row: CsvRow) => Math.round(Number(row["Amount paid (NZD)"] ?? 0) * 100);
 
@@ -306,8 +319,15 @@ const CAUSES_BY_STEP = new Map<string, readonly RefusalCause[]>([
   ],
   ["Enter a wrong verification code", ["wrong verification code"]],
   ["Enter a wrong discount code", ["discount code not recognised"]],
-  ["Register", [TOO_MANY_AT_ONCE, "event is full", "already registered"]],
-  ["Start a payment", [TOO_MANY_AT_ONCE]],
+  [
+    "Register",
+    [TOO_MANY_AT_ONCE, "event is full", "already registered", "a question needs an answer"],
+  ],
+  [
+    "Start a payment",
+    [TOO_MANY_AT_ONCE, "registrations are closed", "payment already in progress"],
+  ],
+  ["Lower the capacity below the people registered", ["capacity below the people registered"]],
   ["Join the waitlist", [TOO_MANY_AT_ONCE, "a spot opened meanwhile"]],
   ["Sign in with SSO", ["too many sign-ins from this network"]],
 ]);
@@ -426,6 +446,15 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
       }),
   },
   {
+    name: "A name can't change what an email looks like",
+    severity: "critical",
+    experience: "Someone types code as their name, and it runs in an email that others trust.",
+    check: ({ state }) =>
+      state.emails.flatMap(({ to, subject, html }) =>
+        html.includes(MARKUP_NAME) ? [`"${subject}" to ${to} contains a name as raw HTML`] : [],
+      ),
+  },
+  {
     name: "Everyone waiting is told once each time a full event gets a free seat",
     severity: "critical",
     experience:
@@ -523,29 +552,33 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
     severity: "critical",
     experience: "Two people get in on one ticket, or someone let in is missing from the count.",
     check: ({ ledger, state }) => {
-      const accepted = ledger.scans.filter(({ result }) => result.kind === "checked in");
+      const accepted = countBy(
+        ledger.scans.filter(({ result }) => result.kind === "checked in"),
+        entryOf,
+      );
 
-      return differences(
-        "Check-ins",
-        [
-          ...new Set(
-            accepted.map((scan) => `${scan.accessToken} at ${scan.session ?? SESSIONLESS}`),
-          ),
-        ],
-        accepted.map((scan) => `${scan.accessToken} at ${scan.session ?? SESSIONLESS}`),
-      ).concat(
-        differences(
-          "Stored check-ins",
-          accepted.map((scan) => `${scan.accessToken} at ${scan.session ?? SESSIONLESS}`),
-          state.registrations.flatMap(({ event, tickets }) =>
-            tickets.flatMap(({ accessToken, checkedInTo }) =>
-              checkedInTo.map(
-                (session) => `${accessToken} at ${event === "conference" ? session : SESSIONLESS}`,
+      const undone = countBy(ledger.undone, entryOf);
+
+      const standing = [...accepted].map(
+        ([key, count]) => [key, count - (undone.get(key) ?? 0)] as const,
+      );
+
+      return standing
+        .flatMap(([key, count]) => (count > 1 ? [`${key} was let in ${count} times`] : []))
+        .concat(
+          differences(
+            "Stored check-ins",
+            standing.flatMap(([key, count]) => (count > 0 ? [key] : [])),
+            state.registrations.flatMap(({ event, tickets }) =>
+              tickets.flatMap(({ accessToken, checkedInTo }) =>
+                checkedInTo.map(
+                  (session) =>
+                    `${accessToken} at ${event === "conference" ? session : SESSIONLESS}`,
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
     },
   },
   {
@@ -590,13 +623,16 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
             .map(({ accessToken }) => accessToken),
         );
 
-        const checkInsOf = (ticket: HeldTicket) =>
-          ledger.scans
-            .filter(
-              ({ accessToken, result }) =>
-                accessToken === ticket.accessToken && result.kind === "checked in",
-            )
-            .map(({ session }) => session ?? SESSIONLESS);
+        const checkInsOf = (ticket: HeldTicket) => [
+          ...new Set(
+            ledger.scans
+              .filter(
+                ({ accessToken, result }) =>
+                  accessToken === ticket.accessToken && result.kind === "checked in",
+              )
+              .map(({ session }) => session ?? SESSIONLESS),
+          ),
+        ];
 
         const comparisons: [what: string, expected: number, actual: number][] = [
           ["registrations on the dashboard", held.length, shown.registrations],
@@ -634,7 +670,7 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
                 differentCells(
                   `${placeOf(ticket)}, exported`,
                   { [column]: value },
-                  { [column]: row[column] ?? "" },
+                  { [column]: withoutQuote(row[column] ?? "") },
                 ),
               )
             : [];
@@ -645,29 +681,33 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
     name: "Revenue is the money the organiser keeps",
     severity: "major",
     experience: "The organiser counts on money that a bank has already taken back.",
-    check: ({ ledger, events, state }) => {
-      const { key, name } = events.dinner;
-      const held = heldTickets(ledger, key);
-      const kept = held.reduce((total, ticket) => total + centsKept(ledger, ticket), 0);
-      const shown = state.dashboards[key].revenueCents ?? 0;
-      const paidBy = new Map(state.exports[key].map((row) => [row.Email, paidCentsIn(row)]));
+    check: ({ ledger, events, state }) =>
+      Object.values(events).flatMap(({ key, name, priceCents }) => {
+        if (priceCents === 0) return [];
 
-      return [
-        ...(shown === kept
-          ? []
-          : [`${name}: the dashboard shows ${shown} cents, and the organiser keeps ${kept}`]),
-        ...held.flatMap((ticket) => {
-          const exported = paidBy.get(ticket.email);
-          const cents = centsKept(ledger, ticket);
+        const held = heldTickets(ledger, key);
+        const kept = held.reduce((total, ticket) => total + centsKept(ledger, ticket), 0);
+        const shown = state.dashboards[key].revenueCents ?? 0;
+        const paidBy = new Map(state.exports[key].map((row) => [row.Email, paidCentsIn(row)]));
 
-          return exported === undefined || exported === cents
+        const miscounted =
+          shown === kept
             ? []
-            : [
-                `${name}: the export says ${ticket.email} paid ${exported} cents, and the organiser keeps ${cents}`,
-              ];
-        }),
-      ];
-    },
+            : [`${name}: the dashboard shows ${shown} cents, and the organiser keeps ${kept}`];
+
+        return miscounted.concat(
+          held.flatMap((ticket) => {
+            const exported = paidBy.get(ticket.email);
+            const cents = centsKept(ledger, ticket);
+
+            return exported === undefined || exported === cents
+              ? []
+              : [
+                  `${name}: the export says ${ticket.email} paid ${exported} cents, and the organiser keeps ${cents}`,
+                ];
+          }),
+        );
+      }),
   },
   {
     name: "Each campaign reached every participant once and nobody else",
@@ -691,12 +731,13 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
     name: "The audit log lists what staff did",
     severity: "minor",
     experience: "The organisation can't tell who did what.",
-    check: ({ ledger, state }) => {
+    check: ({ ledger, events, state }) => {
       const logged = countBy(state.audit, ({ action }) => action);
 
       const expected = {
         "Removed registration": ledger.removed.length,
-        "Created event": 3,
+        "Undid check-in": ledger.undone.length,
+        "Created event": Object.keys(events).length,
         "Created campaign": ledger.campaigns.length,
       };
 

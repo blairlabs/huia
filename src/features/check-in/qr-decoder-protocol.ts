@@ -66,7 +66,7 @@ function workerFailure(
     reason,
     message:
       reason === "WorkerUnreadableFrame"
-        ? "The QR decoder worker could not read the camera frame. Scanning continues with pixels."
+        ? `The QR decoder worker could not read the camera frame (${error.name}: ${error.message}). Scanning continues with pixels.`
         : `The QR decoder worker reported ${error.name}. Reopen the scanner to try again.`,
     cause: error,
   });

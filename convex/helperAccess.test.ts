@@ -184,12 +184,11 @@ test("event lists return only the fields their callers use, even to admins", asy
   const shown = {
     name: "Shown",
     startDate: 1,
-    endDate: 2,
+    endDate: Date.UTC(2999, 0, 1),
     startTime: 3,
     endTime: 4,
     capacity: 40,
     registeredCount: 5,
-    waitlistCount: 6,
     heldCount: 7,
   };
 
@@ -200,11 +199,22 @@ test("event lists return only the fields their callers use, even to admins", asy
     updatedAt: 10,
   };
 
+  for (const event of [publicEvent, draftEvent]) {
+    await asAdmin.mutation(api.waitlist.importBatch, {
+      eventId: event._id,
+      rows: [
+        { rowNumber: 1, name: "Bea", email: "bea@example.com" },
+        { rowNumber: 2, name: "Cara", email: "cara@example.com" },
+      ],
+    });
+  }
+
   await t.run(async (ctx) => {
     for (const event of [publicEvent, draftEvent]) {
       await ctx.db.patch("events", event._id, {
         ...shown,
         ...summarized,
+        lastDaySort: shown.endDate,
         description: { type: "doc", content: [] },
         contactEmail: "events@example.com",
         waitlistConfirmationText: "Thanks",
@@ -223,6 +233,7 @@ test("event lists return only the fields their callers use, even to admins", asy
     status: event.status,
     ...shown,
     registeredCount: shown.registeredCount + 1,
+    waitlistCount: 2,
   });
 
   const summaryRow = (event: typeof publicEvent) => ({
@@ -236,16 +247,24 @@ test("event lists return only the fields their callers use, even to admins", asy
 
   const firstPage = { order: "desc", paginationOpts: { numItems: 10, cursor: null } } as const;
   const adminList = await asAdmin.query(api.events.queries.listForOrg, {});
+  const adminWorkingSet = await asAdmin.query(api.events.queries.workingSetForOrg, {});
   const adminPage = await asAdmin.query(api.events.queries.listPage, firstPage);
   const helperList = await asHelper.query(api.events.queries.listForOrg, {});
+  const helperWorkingSet = await asHelper.query(api.events.queries.workingSetForOrg, {});
   const helperPage = await asHelper.query(api.events.queries.listPage, firstPage);
 
   for (const event of [publicEvent, draftEvent]) {
     expect(adminList.rows.find((row) => row._id === event._id)).toStrictEqual(tableRow(event));
+    expect(adminWorkingSet.events.find((row) => row._id === event._id)).toStrictEqual(
+      tableRow(event),
+    );
     expect(adminPage.page.find((row) => row._id === event._id)).toStrictEqual(summaryRow(event));
   }
 
   expect(helperList.rows.find((row) => row._id === publicEvent._id)).toStrictEqual(
+    tableRow(publicEvent),
+  );
+  expect(helperWorkingSet.events.find((row) => row._id === publicEvent._id)).toStrictEqual(
     tableRow(publicEvent),
   );
   expect(helperPage.page.find((row) => row._id === publicEvent._id)).toStrictEqual(

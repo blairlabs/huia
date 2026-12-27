@@ -18,6 +18,7 @@ import schema from "@/convex/schema";
 import { eventStatus } from "@/convex/tables/events";
 import { eventSchedule } from "@/shared/event-schedule";
 import { deriveEventLifecycle } from "@/shared/event-status";
+import type { EventsTableEvent } from "@/shared/events-table-event";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview } from "@/convex/lib/images";
 import { publicEventImage } from "@/convex/lib/eventImages";
@@ -30,22 +31,8 @@ import { sortOrderSchema } from "@/shared/table-page";
 import { todayInTimeZone } from "@/shared/time-zone";
 import { toPublicEventOrg } from "@/convex/organizations";
 
-/** Event fields a dashboard Events table shows. The counts are declared as numbers, not picked from the stored Event, so an Event whose counts could be missing fails typecheck instead of showing blanks. */
-type EventTableFields = Pick<
-  Doc<"events">,
-  | "_id"
-  | "name"
-  | "status"
-  | "startDate"
-  | "endDate"
-  | "startTime"
-  | "endTime"
-  | "capacity"
-  | "waitlistCount"
-> & { registeredCount: number; heldCount: number };
-
-/** Picks the fields a dashboard Events table shows by name, so a subscribed table is not sent descriptions, preview tokens or fields added to Events later. */
-function eventTableRow(event: EventTableFields): EventTableFields {
+/** Picks exactly the fields `EventsTable` renders, for the queries that feed that table. A field only one screen needs goes in that screen's query, not here, or every open table is sent it. */
+function eventTableRow(event: EventsTableEvent): EventsTableEvent {
   return {
     _id: event._id,
     name: event.name,
@@ -144,13 +131,20 @@ export const listPage = memberQuery({
         ]);
 
         return {
-          ...eventTableRow(counted),
+          _id: event._id,
           _creationTime: event._creationTime,
           slug: event.slug,
+          name: event.name,
+          status: event.status,
           isPublic: event.isPublic,
           publishedAt: event.publishedAt,
           location: event.location,
+          ...eventSchedule(event),
           ticketPriceCents: event.ticketPriceCents,
+          capacity: event.capacity,
+          registeredCount: counted.registeredCount,
+          waitlistCount: counted.waitlistCount,
+          heldCount: counted.heldCount,
           checkedInCount,
           updatedAt: event.updatedAt,
         };

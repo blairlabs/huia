@@ -1224,7 +1224,7 @@ test("cancelling expires the Stripe session before it frees the seat, and tells 
                     eventSlug: event.slug,
                   });
 
-                  heldWhenExpired.push(view?.event.spotsRemaining);
+                  heldWhenExpired.push(view?.event.isFull);
 
                   return expiredSession();
                 }),
@@ -1236,7 +1236,7 @@ test("cancelling expires the Stripe session before it frees the seat, and tells 
   );
 
   expect(outcome).toEqual({ kind: "released" });
-  expect(heldWhenExpired).toEqual([0]);
+  expect(heldWhenExpired).toEqual([true]);
   expect(await seatOutcome(t, event._id)).toEqual(RELEASED);
   expect(await pendingJobs(t, "waitlist")).not.toHaveLength(0);
 });

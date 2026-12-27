@@ -1,6 +1,6 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { isEventFull, spotsRemaining } from "@/shared/seats";
+import { isEventFull } from "@/shared/seats";
 
 /** An Event's Registration counts: occupied seats, held seats, and Registrations whose seats were released. */
 export type RegistrationCounts = {
@@ -138,14 +138,6 @@ export async function withRegistrationCounts(
 /** Report whether an Event is Full now. Unlimited Capacity is never Full, so its counts are not read. */
 export async function readIsEventFull(ctx: QueryCtx, event: Doc<"events">): Promise<boolean> {
   return event.capacity > 0 && isEventFull(await withRegistrationCounts(ctx, event));
-}
-
-/** Return the Event's free seats floored at zero, or `null` for unlimited Capacity, whose counts are then not read. */
-export async function readSpotsRemaining(
-  ctx: QueryCtx,
-  event: Doc<"events">,
-): Promise<number | null> {
-  return event.capacity > 0 ? spotsRemaining(await withRegistrationCounts(ctx, event)) : null;
 }
 
 /**

@@ -43,9 +43,8 @@ const event = {
   endTime: undefined,
   contactEmail: undefined,
   ticketPriceCents: 0,
-  capacity: 10,
   waitlistConfirmationText: undefined,
-  spotsRemaining: 10,
+  isFull: false,
   imageUrl: null,
   imageSrcSet: null,
 };

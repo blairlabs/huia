@@ -7,7 +7,7 @@ import type { Page } from "playwright-core";
 import { api } from "../../convex/_generated/api.js";
 import type { Id } from "../../convex/_generated/dataModel.d.ts";
 import { encodeQrCode } from "../../src/lib/qr-encoding.ts";
-import { attempt, openTab, subscribe } from "./client.ts";
+import { attempt, losableNetwork, openTab, subscribe } from "./client.ts";
 import type { Broken, Refused } from "./client.ts";
 import { inBrowser } from "./browser.ts";
 import type { EventKey } from "./cast.ts";
@@ -21,51 +21,10 @@ import type { StoryError, World } from "./world.ts";
 export type Helper = {
   readonly name: string;
   readonly client: ConvexClient;
-  /** Drops this helper's connection as soon as their next scan has been sent, before its answer can arrive, and refuses new connections until `restore`. Finishes once the connection is down. */
-  readonly cutDuringNextScan: Effect.Effect<void>;
+  /** Drops this helper's connection as soon as their next request has been sent, before its answer can arrive, and refuses new connections until `restore`. Finishes once the connection is down. */
+  readonly cutDuringNextRequest: Effect.Effect<void>;
   readonly restore: Effect.Effect<void>;
 };
-
-/** Nothing listens here, so a connection made while the network is down fails at once. */
-const NOWHERE = "ws://127.0.0.1:9";
-
-function losableNetwork() {
-  const live = new Set<WebSocket>();
-  let down = false;
-  let onScanSent: (() => void) | undefined;
-
-  class LosableWebSocket extends WebSocket {
-    constructor(url: string | URL, protocols?: string | string[]) {
-      super(down ? NOWHERE : url, protocols);
-      live.add(this);
-      this.addEventListener("close", () => live.delete(this));
-    }
-
-    override send(data: Parameters<WebSocket["send"]>[0]) {
-      super.send(data);
-
-      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A socket sends text or bytes, and Convex's messages are the text ones.
-      if (typeof data === "string" && data.includes('"type":"Mutation"')) onScanSent?.();
-    }
-  }
-
-  return {
-    LosableWebSocket,
-    cutDuringNextScan: Effect.callback<void>((resume) => {
-      onScanSent = () => {
-        onScanSent = undefined;
-        down = true;
-
-        for (const socket of live) socket.close();
-
-        resume(Effect.void);
-      };
-    }),
-    restore: Effect.sync(() => {
-      down = false;
-    }),
-  };
-}
 
 const convexToken = Schema.Struct({ token: Schema.String });
 
@@ -77,7 +36,7 @@ export const openHelper = Effect.fn("openHelper")(function* (
   name: string,
   page: Page,
 ) {
-  const { LosableWebSocket, cutDuringNextScan, restore } = losableNetwork();
+  const { LosableWebSocket, cutDuringNextRequest, restore } = losableNetwork();
   const client = yield* openTab(world, { webSocketConstructor: LosableWebSocket });
 
   client.setAuth(async () => {
@@ -93,7 +52,7 @@ export const openHelper = Effect.fn("openHelper")(function* (
     return reply?.ok() ? parseConvexToken(await reply.json()).token : null;
   });
 
-  const helper: Helper = { name, client, cutDuringNextScan, restore };
+  const helper: Helper = { name, client, cutDuringNextRequest, restore };
 
   return helper;
 });
@@ -294,6 +253,13 @@ export const scan = Effect.fn("scan")(function* (
   return result;
 });
 
+/** Whether someone was already let in to another session of an event that has several. */
+const isInAnySession = ({ events, ledger }: World, { event, accessToken }: HeldTicket) =>
+  events[event].sessions.length > 0 &&
+  ledger.scans.some(
+    (earlier) => earlier.accessToken === accessToken && earlier.result.kind === "checked in",
+  );
+
 /** Whether someone was let in to `session` earlier, by what helpers saw. */
 const isLetIn = ({ ledger }: World, accessToken: string, session: string | null) =>
   ledger.scans.some(
@@ -317,7 +283,17 @@ export const admit = Effect.fn("admit")(function* (
   const { showQr, seeCheckedIn } = yield* openTicket(world, ticket);
 
   for (const isLastTry of [false, true]) {
-    const payload: string | null = yield* showQr;
+    let payload: string | null = yield* showQr;
+
+    /** A page shows no code while its owner is checked in, so between two sessions they stand there until the next one starts. */
+    for (
+      let tries = 0;
+      payload === null && tries < 20 && isInAnySession(world, ticket);
+      tries += 1
+    ) {
+      yield* Effect.sleep("1 second");
+      payload = yield* showQr;
+    }
 
     if (payload === null) {
       return yield* reportProblem(world, `${ticket.email} has no QR code before being checked in`);

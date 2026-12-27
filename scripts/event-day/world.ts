@@ -250,9 +250,11 @@ export const waitFor = Effect.fn("waitFor")(function* <A>(
 
 /** Records something that must never happen, such as a page error. */
 export function reportProblem(world: World, problem: string): Effect.Effect<void> {
-  world.ledger.problems.push(problem);
+  return Effect.suspend(() => {
+    world.ledger.problems.push(problem);
 
-  return note(world.ledger, `PROBLEM: ${problem}`);
+    return note(world.ledger, `PROBLEM: ${problem}`);
+  });
 }
 
 /** One part of the day's story. Add a scenario by writing one of these and putting it in `STORY`. */

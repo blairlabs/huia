@@ -412,7 +412,8 @@ export const questionsChange = Effect.fn("questionsChange")(function* (world: Wo
   const outdated = yield* late.form.submit(late.form.page);
 
   if (outdated.kind === "registered") {
-    recordTicket(world, late.form.page, late.person, outdated.accessToken, null);
+    /** The organiser no longer asks the question, so nobody expects to find its answer. */
+    recordTicket(world, early.form.page, late.person, outdated.accessToken, null);
   } else {
     yield* reportProblem(
       world,

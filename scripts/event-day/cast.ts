@@ -30,6 +30,7 @@ export type Habit =
   | "abandons"
   | "double-clicks"
   | "retries"
+  | "loses-connection"
   | "reloads"
   | "mistypes-code"
   | "registers-twice";
@@ -98,14 +99,14 @@ export const PROFILES = {
     doorsMs: 6_000,
   },
   large: {
-    fairPeople: 200,
-    fairSeats: 100,
-    dinnerPeople: 50,
+    fairPeople: 300,
+    fairSeats: 150,
+    dinnerPeople: 60,
     dinnerSeats: 36,
-    conferencePeople: 50,
+    conferencePeople: 60,
     helpers: 6,
     cancellations: 10,
-    swarmMs: 60_000,
+    swarmMs: 90_000,
     doorsMs: 60_000,
   },
 } as const satisfies Record<string, Sizes>;
@@ -164,6 +165,7 @@ const HABITS: readonly Habit[] = [
   "registers-twice",
   "none",
   "reloads",
+  "loses-connection",
 ];
 
 /** Payment outcomes dealt out in turn, so that every one appears even in a small crowd. */

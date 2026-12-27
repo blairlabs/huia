@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { PROFILES, planPeople } from "./cast.ts";
 
 const PAYMENT_PLANS = 8;
-const HABITS = 7;
+const HABITS = 8;
 
 describe("planPeople", () => {
   it("plans the same people and choices for the same seed", () => {

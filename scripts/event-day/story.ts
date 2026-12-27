@@ -35,7 +35,7 @@ import {
 import { randomFor } from "./random.ts";
 import { OVERSOLD_RULE, PAYMENT_RULES, SEAT_RULES, SWARM_RULES } from "./rules.ts";
 import type { RuleInfo } from "./rules.ts";
-import { letPaymentExpire, visit } from "./visitor.ts";
+import { letPaymentExpire, visit, waitAskedFor } from "./visitor.ts";
 import { contestedTasting, questionsChange } from "./organizerChanges.ts";
 import { carryOn, checkNow, openSeats } from "./scenes.ts";
 import type { StaffAccount } from "./services.ts";
@@ -121,7 +121,56 @@ const askForCodeInBrowser = Effect.fnUntraced(function* (
   });
 });
 
-/** Registers one person through the real pages: the form, the spam check, the emailed code and, for the dinner, the payment page. `formIsOpen` finishes once the form is on screen and partly filled in. */
+const RELOADED: RuleInfo = {
+  name: "Someone whose page reloads while they fetch their code can carry on",
+  severity: "major",
+  experience:
+    "A phone reloads the page after a look at the mail app. The code they were sent no longer works, the form is empty and they have to wait for another code.",
+};
+
+/** The phone drops the page while its owner looks for the code, so it loads again. They fill the form in once more. */
+const reloadAtCode = Effect.fnUntraced(function* (
+  world: World,
+  page: Page,
+  fillInAgain: Effect.Effect<void, StoryError>,
+  submit: string,
+) {
+  const codeStep = page.getByRole("button", { name: "Verify email" });
+
+  const canCarryOn = yield* inBrowser(world, "Reload while waiting for the code", async () => {
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+
+    return await codeStep.isVisible();
+  });
+
+  world.ledger.reached.add("a phone reloaded the page while waiting for the code");
+
+  if (canCarryOn) return;
+
+  yield* fillInAgain;
+
+  const refusal = page.getByText(/^Wait .+ before requesting another code$/).first();
+
+  const message = yield* inBrowser(world, "Ask for another code after a reload", async () => {
+    await page.getByRole("button", { name: submit }).click();
+    await codeStep.or(refusal).first().waitFor();
+
+    return (await codeStep.isVisible()) ? null : await refusal.innerText();
+  });
+
+  if (message === null) return;
+
+  world.violations.push({
+    rule: RELOADED,
+    found: `A visitor on a phone filled the form in again and was told: "${message}"`,
+  });
+  world.ledger.browserRefusals.shown += 1;
+  yield* Effect.sleep(waitAskedFor(message) + 1_000);
+  yield* askForCodeInBrowser(world, page, "conference", submit);
+});
+
+/** Registers one person through the real pages: the form, the spam check, the emailed code and, for the dinner, the payment page. `formIsOpen` finishes once the form is on screen and partly filled in. The visitor at the conference is on a phone, whose browser loads the page again after they looked up the code in their mail app. */
 const registerInBrowser = Effect.fnUntraced(function* (
   world: World,
   event: EventKey,
@@ -131,49 +180,77 @@ const registerInBrowser = Effect.fnUntraced(function* (
   const email = `${event}.browser@example.org`;
   const name = "Bea O'Browser";
   const answers = event === "fair" ? BROWSER_ANSWERS : {};
-  const page = yield* openBrowserPage(world, `Visitor in a browser at the ${event}`);
+  const isOnPhone = event === "conference";
 
-  yield* inBrowser(world, "Open the registration form", async () => {
-    await page.goto(`${world.services.appUrl}/events/${slug}`);
-    await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: "Register" }).click();
-    await page.getByRole("textbox", { name: "Full name" }).fill(name);
+  const page = yield* openBrowserPage(world, `Visitor in a browser at the ${event}`, undefined, {
+    isOnPhone,
   });
-  yield* formIsOpen;
-  yield* inBrowser(world, "Fill in the registration form", async () => {
-    await page.getByRole("textbox", { name: "Email" }).fill(email);
 
-    if (event === "fair") {
-      await page
-        .getByRole("textbox", { name: "Dietary requirements" })
-        .fill(BROWSER_ANSWERS["Dietary requirements"]);
-      await page.getByRole("combobox", { name: "Workshop" }).click();
-      await page.getByRole("option", { name: BROWSER_ANSWERS.Workshop }).click();
-    }
+  const fillIn = Effect.fnUntraced(function* (whenOpen: Effect.Effect<unknown>) {
+    yield* inBrowser(world, "Open the registration form", async () => {
+      await page.goto(`${world.services.appUrl}/events/${slug}`);
+      await page.waitForLoadState("networkidle");
+      await page.getByRole("button", { name: "Register" }).first().click();
+      await page.getByRole("textbox", { name: "Full name" }).fill(name);
+    });
+    yield* whenOpen;
+    yield* inBrowser(world, "Fill in the registration form", async () => {
+      await page.getByRole("textbox", { name: "Email" }).fill(email);
 
-    /** The spam check starts by itself once someone types in the form. */
-    await page.getByRole("checkbox", { name: "Verified" }).waitFor();
+      if (event === "fair") {
+        await page
+          .getByRole("textbox", { name: "Dietary requirements" })
+          .fill(BROWSER_ANSWERS["Dietary requirements"]);
+        await page.getByRole("combobox", { name: "Workshop" }).click();
+        await page.getByRole("option", { name: BROWSER_ANSWERS.Workshop }).click();
+      }
+
+      /** The spam check starts by itself once someone types in the form. */
+      await page.getByRole("checkbox", { name: "Verified" }).waitFor();
+    });
   });
-  yield* askForCodeInBrowser(
-    world,
-    page,
-    event,
-    event === "dinner" ? "Continue to payment" : "Complete registration",
-  );
+
+  const submit = event === "dinner" ? "Continue to payment" : "Complete registration";
+
+  yield* fillIn(formIsOpen);
+  yield* askForCodeInBrowser(world, page, event, submit);
+
+  if (isOnPhone) yield* reloadAtCode(world, page, fillIn(Effect.void), submit);
 
   const code = yield* waitFor("The browser visitor's verification email", () =>
-    world.inbox.find(
+    world.inbox.findLast(
       ({ to, subject }) => to === email && subject.endsWith(`verification code for ${eventName}`),
     ),
   );
 
-  const sessionId = yield* inBrowser(world, "Enter the emailed code and get a ticket", async () => {
-    let checkout: string | undefined;
+  const next = event === "dinner" ? `${world.services.stripeUrl}/checkout/**` : /\/t\/[\w-]+/;
+
+  const isFull = yield* inBrowser(world, "Enter the emailed code", async () => {
+    const full = page.getByText("This event is full").first();
 
     await typeCode(page, code.subject.slice(0, 6));
 
+    return await Promise.race([
+      page.waitForURL(next).then(() => false),
+      full.waitFor().then(() => true),
+    ]);
+  });
+
+  if (isFull) {
+    yield* inBrowser(world, "Join the waitlist in the form", async () => {
+      await page.getByRole("button", { name: "Join the waitlist" }).click();
+      await page.getByRole("heading", { name: `Thanks, ${name}.` }).waitFor();
+    });
+    world.ledger.waitlisted.push({ event, email });
+    world.ledger.outcomes.set(`${event}-browser`, { event, outcome: "joined the waitlist" });
+
+    return;
+  }
+
+  const sessionId = yield* inBrowser(world, "Get a ticket in the form", async () => {
+    let checkout: string | undefined;
+
     if (event === "dinner") {
-      await page.waitForURL(`${world.services.stripeUrl}/checkout/**`);
       checkout = lastSegment(page.url());
       await page.getByRole("button", { name: /^Pay/ }).first().click();
       await page
@@ -197,6 +274,9 @@ const registerInBrowser = Effect.fnUntraced(function* (
 
   world.ledger.tickets.push({ event, email, name, answers, accessToken, paidCents });
   world.ledger.outcomes.set(`${event}-browser`, { event, outcome: "registered" });
+
+  if (event === "dinner") world.ledger.reached.add("a real browser paid for a ticket");
+
   world.ledger.reached.add("a real browser registered while the crowd was registering");
   yield* note(world.ledger, `${email} registered through the real pages`);
 }, Effect.scoped);
@@ -306,7 +386,7 @@ const swarm: Scene = {
 
     const browsers = [
       registerInBrowser(world, "fair", opens.open),
-      Effect.andThen(opens.await, registerInBrowser(world, "dinner")),
+      registerInBrowser(world, "dinner"),
       Effect.andThen(
         opens.await,
         Effect.delay(registerInBrowser(world, "conference"), world.sizes.swarmMs * 0.4),
@@ -604,7 +684,7 @@ const scanWhileOffline = Effect.fnUntraced(function* (
   yield* Effect.all(
     [
       /** First in the list, so that it is ready before the scan is sent. */
-      helper.cutDuringNextScan.pipe(
+      helper.cutDuringNextRequest.pipe(
         Effect.andThen(Effect.sleep("4 seconds")),
         Effect.andThen(helper.restore),
       ),
@@ -871,7 +951,7 @@ const doorsOpen: Scene = {
 
     const expired = world.savedQrs.get("expired")?.ticket.accessToken;
 
-    const [onCamera, offline, mistaken, ...fair] = arriving("fair").filter(
+    const [onCamera, offline, mistaken, turnedAway, ...fair] = arriving("fair").filter(
       ({ accessToken }) => accessToken !== expired,
     );
 
@@ -881,7 +961,6 @@ const doorsOpen: Scene = {
 
     const dinner = arriving("dinner").filter((ticket) => ticket !== disputed);
     const conference = arriving("conference");
-    const [fairGoer] = fair;
 
     const guests = [...fair, ...dinner, ...conference.slice(1)].map((ticket, index): Guest => ({
       ticket,
@@ -894,10 +973,12 @@ const doorsOpen: Scene = {
       [
         runDoors(world, doors.slice(1), guests),
         mistaken ? carryOn(world)(correctMistake(world, problemDoor, mistaken)) : Effect.void,
-        leaver && fairGoer ? carryOn(world)(removeHelper(world, leaver, fairGoer)) : Effect.void,
+        leaver && turnedAway
+          ? carryOn(world)(removeHelper(world, leaver, turnedAway))
+          : Effect.void,
         offline ? carryOn(world)(scanWhileOffline(world, offlineDoor, offline)) : Effect.void,
         disputed ? carryOn(world)(scanDisputedTicket(world, problemDoor, disputed)) : Effect.void,
-        fairGoer ? carryOn(world)(scanWrongCodes(world, problemDoor, fairGoer)) : Effect.void,
+        turnedAway ? carryOn(world)(scanWrongCodes(world, problemDoor, turnedAway)) : Effect.void,
         onCamera ? scanInRealBrowser(world, onCamera) : Effect.void,
       ],
       { concurrency: "unbounded", discard: true },

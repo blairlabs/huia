@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { Data, Effect } from "effect";
 import type { Browser, BrowserContext, Page } from "playwright-core";
+import { VERIFICATION_CODE_PATH } from "./client.ts";
 import { timed } from "./ledger.ts";
 import { StoryError } from "./world.ts";
 import type { World } from "./world.ts";
@@ -70,7 +71,12 @@ function watch(world: Pick<World, "ledger">, who: string, context: BrowserContex
     if (message.type() !== "error") return;
 
     /** Being told to slow down is a refusal. Whether the page said so is a rule of its own. */
-    if (message.text().includes("status of 429")) world.ledger.browserRefusals.sent += 1;
+    const isRefusal =
+      message.text().includes("status of 429") ||
+      (message.text().includes("status of 400") &&
+        message.location().url.endsWith(VERIFICATION_CODE_PATH));
+
+    if (isRefusal) world.ledger.browserRefusals.sent += 1;
     else report(`console error: ${message.text().slice(0, 800)}`, message.page());
   });
   context.on("request", (request) => {
@@ -86,11 +92,14 @@ export const openBrowserPage = Effect.fn("openBrowserPage")(function* (
   world: Pick<World, "ledger" | "browser">,
   who: string,
   browser: Browser = world.browser,
+  { isOnPhone = false }: { readonly isOnPhone?: boolean } = {},
 ) {
   const context = yield* Effect.acquireRelease(
     Effect.promise(() =>
       browser.newContext({
-        viewport: { width: 1300, height: 1000 },
+        viewport: isOnPhone ? { width: 390, height: 844 } : { width: 1300, height: 1000 },
+        isMobile: isOnPhone,
+        hasTouch: isOnPhone,
         locale: "en-NZ",
         permissions: ["camera"],
         reducedMotion: "reduce",

@@ -13,8 +13,15 @@ import {
 } from "../emulators/stripe/config.ts";
 import { DISCOUNT_CODES, priceFor } from "./cast.ts";
 import type { Person } from "./cast.ts";
-import { attempt, openTab, requestCode, subscribe, unexpectedReply } from "./client.ts";
-import type { Broken, Refused } from "./client.ts";
+import {
+  attempt,
+  losableNetwork,
+  openTab,
+  requestCode,
+  subscribe,
+  unexpectedReply,
+} from "./client.ts";
+import type { Broken, LosableNetwork, Refused } from "./client.ts";
 import { causeOf, heldTickets, note, timed, workAround } from "./ledger.ts";
 import type { Outcome } from "./ledger.ts";
 import { randomFor } from "./random.ts";
@@ -44,7 +51,8 @@ const openEventPage = Effect.fnUntraced(function* (
   person: Person,
   submissionKey?: string,
 ) {
-  const client = yield* openTab(world);
+  const network = losableNetwork();
+  const client = yield* openTab(world, { webSocketConstructor: network.LosableWebSocket });
   const { slug } = world.events[person.event];
 
   const latest = yield* subscribe(world, client, api.events.queries.getPublic, {
@@ -56,8 +64,10 @@ const openEventPage = Effect.fnUntraced(function* (
     timed(world.ledger, "Load the event page"),
   );
 
-  return { client, page, readPage: latest };
+  return { client, page, readPage: latest, network };
 });
+
+type EventTab = Effect.Success<ReturnType<typeof openEventPage>>;
 
 type Answer = {
   readonly fieldId: string;
@@ -92,7 +102,7 @@ const answerQuestions = (page: PublicEvent, person: Person) =>
 type Verification = { readonly verificationCode: string; readonly verificationRequest: string };
 
 /** Reads how long a refusal asks someone to wait. A message that names no time is read as a minute. */
-function waitAskedFor(message: string): number {
+export function waitAskedFor(message: string): number {
   const seconds = /Wait (\d+) seconds?/.exec(message)?.[1];
 
   if (seconds !== undefined) return Number(seconds) * 1000;
@@ -245,9 +255,28 @@ export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (world: Worl
   };
 });
 
+/** The connection drops while the form is on its way and comes back a few seconds later. The page can't know whether it arrived. */
+const loseConnection = Effect.fnUntraced(function* (
+  world: World,
+  { cutDuringNextRequest, restore }: LosableNetwork,
+  submit: Effect.Effect<unknown, Refused | Broken>,
+) {
+  const cut = cutDuringNextRequest.pipe(
+    Effect.andThen(Effect.sleep("3 seconds")),
+    Effect.andThen(restore),
+  );
+
+  const unanswered = Effect.catchTag(submit, "Broken", (failure: Broken) =>
+    failure.message.includes("Connection lost") ? Effect.void : Effect.fail(failure),
+  );
+
+  yield* Effect.all([cut, unanswered], { concurrency: "unbounded", discard: true });
+  world.ledger.reached.add("someone lost their connection while sending the form");
+});
+
 const registerFree = Effect.fnUntraced(function* (
   world: World,
-  client: ConvexClient,
+  { client, network }: Pick<EventTab, "client" | "network">,
   page: PublicEvent,
   person: Person,
   verification: Verification,
@@ -267,6 +296,10 @@ const registerFree = Effect.fnUntraced(function* (
     } else {
       yield* reportProblem(world, `${person.id} got in with a wrong code: ${rejected.kind}`);
     }
+  }
+
+  if (person.habit === "loses-connection") {
+    yield* loseConnection(world, network, submit(verification.verificationCode));
   }
 
   const clicks = person.habit === "double-clicks" ? 2 : 1;
@@ -324,7 +357,7 @@ const visitFreeEvent = Effect.fnUntraced(function* (
   world: World,
   person: Person,
 ): Effect.fn.Return<Outcome, Refused | Broken | StoryError, Scope.Scope> {
-  const { client, page } = yield* openEventPage(world, person);
+  const { client, page, network } = yield* openEventPage(world, person);
 
   yield* Effect.sleep(person.fillsFormForMs);
 
@@ -332,7 +365,7 @@ const visitFreeEvent = Effect.fnUntraced(function* (
 
   if (!verification) return "gave up after being told to wait";
 
-  const answer = yield* registerFree(world, client, page, person, verification);
+  const answer = yield* registerFree(world, { client, network }, page, person, verification);
 
   if (answer === "full") {
     yield* waitInstead(world, person, { client, verification });

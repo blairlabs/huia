@@ -89,6 +89,55 @@ export function openTab(
   );
 }
 
+/** Nothing listens here, so a connection made while the network is down fails at once. */
+const NOWHERE = "ws://127.0.0.1:9";
+
+/** A connection to give a Convex client, and the switches that break and mend it. */
+export type LosableNetwork = {
+  readonly LosableWebSocket: typeof WebSocket;
+  readonly cutDuringNextRequest: Effect.Effect<void>;
+  readonly restore: Effect.Effect<void>;
+};
+
+/** Makes a connection that can be cut the moment the next mutation or action has been sent, before its answer can arrive. */
+export function losableNetwork(): LosableNetwork {
+  const live = new Set<WebSocket>();
+  let down = false;
+  let onRequestSent: (() => void) | undefined;
+
+  class LosableWebSocket extends WebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(down ? NOWHERE : url, protocols);
+      live.add(this);
+      this.addEventListener("close", () => live.delete(this));
+    }
+
+    override send(data: Parameters<WebSocket["send"]>[0]) {
+      super.send(data);
+
+      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A socket sends text or bytes, and Convex's messages are the text ones.
+      if (typeof data === "string" && /"type":"(?:Mutation|Action)"/.test(data)) onRequestSent?.();
+    }
+  }
+
+  return {
+    LosableWebSocket,
+    cutDuringNextRequest: Effect.callback<void>((resume) => {
+      onRequestSent = () => {
+        onRequestSent = undefined;
+        down = true;
+
+        for (const socket of live) socket.close();
+
+        resume(Effect.void);
+      };
+    }),
+    restore: Effect.sync(() => {
+      down = false;
+    }),
+  };
+}
+
 /** Keeps a query live, as `useQuery` does, and returns a function that reads its latest result. */
 export function subscribe<Query extends FunctionReference<"query">>(
   world: World,
@@ -121,7 +170,7 @@ export function subscribe<Query extends FunctionReference<"query">>(
 export const CAN_USE_SEPARATE_ADDRESSES = process.platform === "linux";
 
 /** Same value as `VERIFICATION_CODE_REQUEST_PATH`, whose module Node cannot load outside the app's bundler. */
-const VERIFICATION_CODE_PATH = "/api/verification-code";
+export const VERIFICATION_CODE_PATH = "/api/verification-code";
 
 const REPLY_TIMEOUT_MS = 60_000;
 

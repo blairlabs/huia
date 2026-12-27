@@ -392,32 +392,38 @@ function issueCode(t: TestConvexApp, eventSlug: string, email: string, altcha: s
   });
 }
 
-test("one Event takes 500 code requests at once, then 60 a minute", async () => {
+/** Uses up to `count` of an Event's submissions and returns how many it had. */
+async function useSubmissions(t: TestConvexApp, eventId: Id<"events">, count: number) {
+  return await t.run(async (ctx) => {
+    for (let index = 0; index < count; index += 1) {
+      if (Result.isFailure(await limitPublicSubmission(ctx, eventId))) return index;
+    }
+
+    return count;
+  });
+}
+
+test("each Event takes 500 code requests at once, then 60 a minute", async () => {
   const { t, event } = await setUp();
+  const otherSlug = itemAt(await eventSlugs(t, event.orgId, 1), 0);
 
-  async function submit(count: number) {
-    return await t.run(async (ctx) => {
-      for (let index = 0; index < count; index += 1) {
-        if (Result.isFailure(await limitPublicSubmission(ctx, event._id))) return index;
-      }
-
-      return count;
-    });
-  }
-
-  expect(await submit(501)).toBe(500);
+  expect(await useSubmissions(t, event._id, 501)).toBe(500);
   await expect(
     issueCode(t, event.slug, "one-more@example.com", await solvedAltcha()),
   ).rejects.toThrow(
     "Too many submissions for this event. Wait a minute, then try again. You may need to try more than once.",
   );
+  await expect(
+    issueCode(t, otherSlug, "other-event@example.com", await solvedAltcha()),
+  ).resolves.toMatchObject({ email: "other-event@example.com" });
 
-  vi.advanceTimersByTime(60_000);
-  expect(await submit(61)).toBe(60);
+  vi.advanceTimersByTime(60_500);
+  expect(await useSubmissions(t, event._id, 61)).toBe(60);
 });
 
-test("the deployment sends 1,000 codes at once, then 60 a minute", async () => {
+test("the deployment sends 1,000 codes at once across every Event, then 60 a minute", async () => {
   const { t, event } = await setUp();
+  const freshSlug = itemAt(await eventSlugs(t, event.orgId, 1), 0);
   let person = 0;
 
   async function issue(count: number) {
@@ -440,10 +446,10 @@ test("the deployment sends 1,000 codes at once, then 60 a minute", async () => {
 
   expect(await issue(1_001)).toBe(1_000);
   await expect(
-    issueCode(t, event.slug, "over-cap@example.com", await solvedAltcha()),
+    issueCode(t, freshSlug, "over-cap@example.com", await solvedAltcha()),
   ).rejects.toThrow("Too many codes are being sent right now");
 
-  vi.advanceTimersByTime(60_000);
+  vi.advanceTimersByTime(60_500);
   expect(await issue(61)).toBe(60);
 });
 
@@ -601,21 +607,16 @@ test("a flooding requester doesn't hold an Event's codes back from anyone else",
   const flooder = "192.0.2.88";
   let sent = 0;
 
-  async function floodUntilRefused() {
-    for (;;) {
-      try {
-        await sendCode(t, event.slug, `flood${sent}@example.com`, { requester: flooder });
-        sent += 1;
-      } catch (cause) {
-        if (cause instanceof Error && isRateLimitRefusal(cause)) return;
-
-        throw cause;
-      }
+  async function flood(count: number) {
+    for (let index = 0; index < count; index += 1) {
+      await sendCode(t, event.slug, `flood${sent}@example.com`, { requester: flooder });
+      sent += 1;
     }
   }
 
   for (let minute = 0; minute <= 3; minute += 1) {
-    await floodUntilRefused();
+    await flood(minute === 0 ? REQUESTER_BURST : 3);
+    await expect(flood(1)).rejects.toThrow("Too many codes were requested from your network");
     await expect(
       sendCode(t, event.slug, `neighbour${minute}@example.com`, { requester: "198.51.100.20" }),
     ).resolves.toMatchObject({ email: `neighbour${minute}@example.com` });
@@ -848,6 +849,7 @@ test("the sweep deletes expired codes and used challenge records", async () => {
 test("a refused code request spends no Event or requester tokens", async () => {
   const { t, event } = await setUp();
 
+  expect(await useSubmissions(t, event._id, 498)).toBe(498);
   await sendCode(t, event.slug, "ana@example.com");
 
   for (let attempt = 1; attempt < REQUESTER_BURST; attempt += 1) {

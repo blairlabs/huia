@@ -1,10 +1,8 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { Data, Deferred, Effect, Exit, Fiber, Match, Result } from "effect";
 import type { Scope } from "effect";
 import type * as ZxingReader from "zxing-wasm/reader";
-import { cameraFailureForName, scannerReducer } from "@/features/check-in/scanner-state";
-import type { ScannerEvent } from "@/features/check-in/scanner-state";
 import { QrDecoderError, applyWorkerResponse } from "@/features/check-in/qr-decoder-protocol";
 import type {
   PendingQrScan,
@@ -404,6 +402,12 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
   },
 );
 
+/** Expected failure when the browser has no camera capture API. */
+class CameraUnsupported extends Data.TaggedError("CameraUnsupported")<{
+  readonly operation: "startCamera";
+  readonly reason: "MediaDevicesUnavailable";
+}> {}
+
 /** Expected failure when the camera stream cannot start or play; `exceptionName` is the browser's `DOMException` name, or empty for any other error. */
 class CameraStartFailed extends Data.TaggedError("CameraStartFailed")<{
   readonly operation: "startCamera";
@@ -508,7 +512,7 @@ function nextVideoFrame({ frameApi }: CameraVideo): Effect.Effect<void> {
 }
 
 /** Expected ways the camera scanner stops before it is unmounted. */
-type CameraQrScannerFailure = CameraStartFailed | QrDecodersUnavailable;
+type CameraQrScannerFailure = CameraUnsupported | CameraStartFailed | QrDecodersUnavailable;
 
 /**
  * Opens the decoders, starts the camera and decodes its frames until interrupted. Each frame takes
@@ -521,11 +525,9 @@ type CameraQrScannerFailure = CameraStartFailed | QrDecodersUnavailable;
  */
 function runCameraQrScanner({
   videoRef,
-  onStreamStarted,
   scanHandler,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
-  onStreamStarted: () => void;
   scanHandler: () => (value: string) => void;
 }): Effect.Effect<void, CameraQrScannerFailure> {
   let reportedCaptureFailure = false;
@@ -582,6 +584,13 @@ function runCameraQrScanner({
 
   return Effect.scoped(
     Effect.gen(function* () {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        return yield* new CameraUnsupported({
+          operation: "startCamera",
+          reason: "MediaDevicesUnavailable",
+        });
+      }
+
       const cascade = yield* openQrDecoderCascade({
         worker: createWorkerQrDetector,
         mainThread: createMainThreadQrDetector,
@@ -594,8 +603,6 @@ function runCameraQrScanner({
       const camera = startCamera(videoRef).pipe(
         Effect.flatMap((started) => {
           if (!started) return Effect.void;
-
-          onStreamStarted();
 
           return Deferred.succeed(cameraStarted, started).pipe(Effect.andThen(Effect.never));
         }),
@@ -612,29 +619,56 @@ function runCameraQrScanner({
   );
 }
 
-function scannerEventForFailure(failure: CameraQrScannerFailure): ScannerEvent {
+function cameraFailureMessage(name: string): string {
+  switch (name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return "Camera access was denied. Use manual lookup instead.";
+
+    case "NotFoundError":
+    case "OverconstrainedError":
+      return "No usable camera was found. Use manual lookup instead.";
+
+    case "NotReadableError":
+      return "The camera is in use elsewhere or not responding. Use manual lookup instead.";
+
+    default:
+      return "The camera could not be started. Use manual lookup instead.";
+  }
+}
+
+type ScannerStatus =
+  | { kind: "working" }
+  | { kind: "unsupported" }
+  | { kind: "failed"; message: string };
+
+function statusForFailure(failure: CameraQrScannerFailure): ScannerStatus {
   return Match.valueTags(failure, {
-    CameraStartFailed: (cameraFailure): ScannerEvent => ({
-      type: "camera-failed",
-      failure: cameraFailureForName(cameraFailure.exceptionName),
+    CameraUnsupported: (): ScannerStatus => ({ kind: "unsupported" }),
+    CameraStartFailed: ({ exceptionName }): ScannerStatus => ({
+      kind: "failed",
+      message: cameraFailureMessage(exceptionName),
     }),
-    QrDecodersUnavailable: (unavailable): ScannerEvent => {
-      switch (unavailable.reason) {
+    QrDecodersUnavailable: ({ reason }): ScannerStatus => {
+      switch (reason) {
         case "NoneSupported":
-          return { type: "camera-unsupported" };
+          return { kind: "unsupported" };
         case "AllFailed":
-          return { type: "decoder-failed" };
+          return {
+            kind: "failed",
+            message: "QR code decoding couldn't start. Use manual lookup instead.",
+          };
         default:
-          return casesHandled(unavailable.reason);
+          return casesHandled(reason);
       }
     },
   });
 }
 
-/** Attach a camera stream (preferring the rear camera) to `videoRef` and report support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within 2500 ms. */
+/** Attaches a camera stream (preferring the rear camera) to `videoRef` and reports support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within 2500 ms. */
 export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [state, dispatch] = useReducer(scannerReducer, { kind: "starting" });
+  const [status, setStatus] = useState<ScannerStatus>({ kind: "working" });
   const lastScanRef = useRef<{ value: string; at: number } | null>(null);
   const onScanRef = useRef(onScan);
 
@@ -643,12 +677,6 @@ export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void
   }, [onScan]);
 
   useEffect(() => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      dispatch({ type: "camera-unsupported" });
-
-      return;
-    }
-
     function shouldEmitScan(value: string) {
       const now = Date.now();
       const lastScan = lastScanRef.current;
@@ -667,7 +695,6 @@ export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void
 
     const scanner = runCameraQrScanner({
       videoRef,
-      onStreamStarted: () => dispatch({ type: "stream-started" }),
       scanHandler: () => {
         const handleScan = onScanRef.current;
 
@@ -677,15 +704,11 @@ export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void
       },
     });
 
-    async function scanUntilUnmounted() {
-      const outcome = await runClientEffect(
-        Effect.raceFirst(scanner, untilAborted(unmounted.signal)),
-      );
-
-      if (Result.isFailure(outcome)) dispatch(scannerEventForFailure(outcome.failure));
-    }
-
-    void scanUntilUnmounted();
+    void runClientEffect(
+      Effect.raceFirst(untilAborted(unmounted.signal), scanner).pipe(
+        Effect.catch((cause) => Effect.sync(() => setStatus(statusForFailure(cause)))),
+      ),
+    );
 
     return () => {
       unmounted.abort();
@@ -695,8 +718,8 @@ export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void
   }, []);
 
   return {
-    error: "message" in state ? state.message : null,
-    supported: state.kind !== "unsupported",
+    supported: status.kind !== "unsupported",
+    error: status.kind === "failed" ? status.message : null,
     videoRef,
   };
 }

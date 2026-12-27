@@ -1,4 +1,10 @@
 import { Data, Result } from "effect";
+import { normalizeCsvHeader } from "@/lib/csv";
+import type { ParsedCsv } from "@/lib/csv";
+import type { ParticipantField } from "@/features/participants/participant-types";
+import { casesHandled } from "@/shared/defects";
+import type { ParticipantAnswerInput } from "@/shared/participant-answers";
+import { activeParticipantFieldOptions, optionLabelKey } from "@/shared/participant-fields";
 
 /** Maximum number of rows an update by Registration ID import may change. */
 export const ID_IMPORT_LIMIT = 500;
@@ -36,4 +42,129 @@ export function checkParticipantImportLimit(
   }
 
   return Result.succeed(true);
+}
+
+type ImportField = Pick<
+  ParticipantField,
+  "_id" | "key" | "label" | "type" | "required" | "options"
+>;
+
+/** Column index, as a string, chosen for each import target: `registrationId`, `name`, `email` or a Participant Field; blank when none is. */
+export type MappingState = Record<string, string>;
+
+/** Key of a Participant Field in `MappingState`. */
+export function targetForField(field: ImportField) {
+  return `field:${field._id}`;
+}
+
+function headerValue(row: string[], indexValue: string | undefined) {
+  if (!indexValue) return "";
+  const index = Number(indexValue);
+
+  if (!Number.isInteger(index)) return "";
+
+  return row[index] ?? "";
+}
+
+function checkboxValue(raw: string): ParticipantAnswerInput {
+  const value = raw.trim().toLowerCase();
+
+  if (["1", "true", "yes", "y", "checked"].includes(value)) return true;
+
+  if (["", "0", "false", "no", "n", "unchecked"].includes(value)) return false;
+
+  return raw.trim();
+}
+
+function answerValue(
+  field: ImportField,
+  raw: string,
+  phoneCountry: string,
+): ParticipantAnswerInput {
+  switch (field.type) {
+    case "checkbox":
+      return checkboxValue(raw);
+    case "phone":
+      return { country: phoneCountry, text: raw.trim() };
+    case "select": {
+      const label = raw.trim();
+
+      if (label === "") return null;
+
+      const option = activeParticipantFieldOptions(field.options).find(
+        (candidate) => optionLabelKey(candidate.label) === optionLabelKey(label),
+      );
+
+      return option ? { optionId: option.id, label: option.label } : { unmatchedLabel: label };
+    }
+
+    case "text":
+    case "textarea":
+      return raw.trim();
+    default:
+      return casesHandled(field.type);
+  }
+}
+
+/** Match a file's columns to the Registration ID, name, email and Participant Fields by header. */
+export function autoMappings(headers: string[], fields: ImportField[]) {
+  const normalized = headers.map(normalizeCsvHeader);
+
+  function findHeader(candidates: string[]) {
+    const index = normalized.findIndex((header) => candidates.includes(header));
+
+    return index === -1 ? "" : String(index);
+  }
+
+  const mappings: MappingState = {};
+
+  mappings.registrationId = findHeader(["registrationid"]);
+  mappings.name = findHeader(["name", "fullname", "attendeename", "participantname"]);
+  mappings.email = findHeader(["email", "emailaddress", "attendeeemail", "participantemail"]);
+
+  for (const field of fields) {
+    mappings[targetForField(field)] = findHeader([
+      normalizeCsvHeader(field.label),
+      normalizeCsvHeader(field.key),
+    ]);
+  }
+
+  return mappings;
+}
+
+/** Report whether the mapped columns are enough to import: a Registration ID, or a name, email and every required field. */
+export function mappingComplete(mappings: MappingState, fields: ImportField[]) {
+  if (mappings.registrationId) return true;
+
+  if (!mappings.name || !mappings.email) return false;
+
+  return fields.every((field) => !field.required || Boolean(mappings[targetForField(field)]));
+}
+
+/** Read each CSV row into the person and answers the import mutations take, leaving out unmapped fields. */
+export function buildRows(
+  csv: ParsedCsv,
+  mappings: MappingState,
+  fields: ImportField[],
+  phoneCountry: string,
+) {
+  return csv.rows.map((row, index) => {
+    const answers = fields.reduce<Record<string, ParticipantAnswerInput>>((acc, field) => {
+      const mappedHeader = mappings[targetForField(field)];
+
+      if (mappedHeader) {
+        acc[field._id] = answerValue(field, headerValue(row, mappedHeader), phoneCountry);
+      }
+
+      return acc;
+    }, {});
+
+    return {
+      rowNumber: index + 2,
+      registrationId: headerValue(row, mappings.registrationId),
+      attendeeName: headerValue(row, mappings.name),
+      attendeeEmail: headerValue(row, mappings.email),
+      answers,
+    };
+  });
 }

@@ -1,5 +1,4 @@
 /// <reference types="node" />
-import { homedir } from "node:os";
 import path from "node:path";
 import { Console, Data, Effect, Layer, Result } from "effect";
 import { Command } from "effect/cli";
@@ -11,22 +10,42 @@ import { ROOT, readConvexTarget } from "./lib/convex.ts";
 import { ConvexCli, convexCliLayer, ensureLocalDeployment } from "./lib/convexCli.ts";
 import { isRecord } from "./lib/json.ts";
 import { acquireMachineLock } from "./lib/machineLock.ts";
+import { runCommand } from "./lib/runCommand.ts";
 
 class LocalDatabaseError extends Data.TaggedError("LocalDatabaseError")<{
-  readonly operation: "localBackend" | "seedDatabase";
-  readonly reason: "CloudTarget" | "InvalidOutput";
+  readonly operation: "waitForTurn" | "localBackend" | "seedDatabase";
+  readonly reason: "NoGitDirectory" | "CloudTarget" | "InvalidOutput";
   readonly message: string;
   readonly cause?: unknown;
 }> {}
 
-/** In the home directory because some agents get a temporary directory of their own, where other checkouts would not see the lock. */
-const LOCK = path.join(homedir(), ".huia-local-database.lock");
-
 const PUSH_ARGS = ["--push", "--typecheck", "disable"];
 
-/** Waits for other checkouts' database commands to finish. Two backends starting at once can pick the same port, and one checkout then talks to the other's backend, which refuses its key. */
-const waitForTurn = acquireMachineLock(LOCK, ROOT, (holder) => {
-  console.log(`Waiting for the database command in ${holder.label} (pid ${holder.pid}) to finish.`);
+/**
+ * Waits for database commands in the repository's other worktrees to finish. Two backends starting at once can pick the same port, and one worktree then talks to the other's backend, which refuses its key.
+ *
+ * The lock is in the Git directory all worktrees share, because some agents get a temporary directory of their own.
+ */
+const waitForTurn = Effect.gen(function* () {
+  const { code, stdout, stderr } = yield* runCommand(
+    "git",
+    ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    { cwd: ROOT },
+  );
+
+  if (code !== 0) {
+    return yield* new LocalDatabaseError({
+      operation: "waitForTurn",
+      reason: "NoGitDirectory",
+      message: `The Git directory of ${ROOT} could not be found. ${stderr.trim()}`,
+    });
+  }
+
+  yield* acquireMachineLock(path.join(stdout.trim(), "huia-database.lock"), ROOT, (holder) => {
+    console.log(
+      `Waiting for the database command in ${holder.label} (pid ${holder.pid}) to finish.`,
+    );
+  });
 });
 
 /**
@@ -106,6 +125,7 @@ runScript(
       ConvexLocalConfigError: exitWith(1),
       ConvexCommandError: exitWith(1),
       PortProbeError: exitWith(1),
+      CommandSpawnError: exitWith(1),
       LockReadError: exitWith(1),
       LockWriteError: exitWith(1),
       StripeEmulatorResetError: exitWith(1),

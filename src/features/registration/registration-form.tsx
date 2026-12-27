@@ -568,7 +568,7 @@ export function RegistrationForm({
 
         <AnimatedHeight>
           <Stack gap={3} hidden={step.kind !== "details"}>
-            <AltchaWidget ref={altchaRef} form={formId} />
+            <AltchaWidget ref={altchaRef} form={formId} start="on-mount" />
             <form.AppForm>
               <form.SubmitButton
                 form={formId}

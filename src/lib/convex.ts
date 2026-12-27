@@ -1,5 +1,6 @@
 import { ConvexReactClient } from "convex/react";
 import { Result } from "effect";
+import { flushSync } from "react-dom";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { parseJson } from "@/shared/json";
@@ -22,30 +23,40 @@ function tokenUserId(token: string): string | undefined {
 
 /**
  * Convex client of a page that belongs to one person: the first who signs in. Every token passes
- * through here, so when one arrives for somebody else the page reloads as theirs, and nothing it
- * held for the first person is left. Convex gets no answer meanwhile, so it signs in nobody while
- * the page is going. A new session of the same person changes nothing.
+ * through here, so when one arrives for somebody else Convex gets none, which signs the page out.
+ * Once what only the first person may see has left the screen, the page reloads as the next one's.
+ * If that reload never happens, the page still works signed out. A new session of the same person
+ * changes nothing.
  */
 class OnePersonConvexClient extends ConvexReactClient {
   private userId: string | undefined;
+  private isSomebodyElse = false;
+  private tokenRequests = 0;
 
-  override setAuth(...[fetchToken, ...listeners]: Parameters<ConvexReactClient["setAuth"]>) {
+  override setAuth(
+    ...[fetchToken, onChange, onRefreshChange]: Parameters<ConvexReactClient["setAuth"]>
+  ) {
     super.setAuth(
       async (options) => {
+        this.tokenRequests += 1;
+        const request = this.tokenRequests;
         const token = await fetchToken(options);
         const userId = token ? tokenUserId(token) : undefined;
+        const isOutdated = request !== this.tokenRequests;
 
-        if (userId === undefined) return token;
+        if (userId === undefined || isOutdated) return token;
 
         this.userId ??= userId;
+        this.isSomebodyElse = userId !== this.userId;
 
-        if (userId === this.userId) return token;
-
-        window.location.reload();
-
-        return await new Promise<never>(() => {});
+        return this.isSomebodyElse ? null : token;
       },
-      ...listeners,
+      (isAuthenticated) => {
+        flushSync(() => onChange?.(isAuthenticated));
+
+        if (this.isSomebodyElse) window.location.reload();
+      },
+      onRefreshChange,
     );
   }
 }

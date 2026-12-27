@@ -29,7 +29,7 @@ const clientMessage = z.discriminatedUnion("type", [
       ]),
     ),
   }),
-  z.object({ type: z.literal("Mutation") }),
+  z.object({ type: z.literal("Mutation"), udfPath: z.string() }),
   z.object({ type: z.literal("Event") }),
 ]);
 
@@ -50,11 +50,14 @@ function encodedTimestamp(timestamp: number) {
 export function fakeConvexServer(answer: (query: Query, session: ServerSession) => Value) {
   const connections = new Set<Connection>();
   const signedIn: ServerSession[] = [];
+  const mutations: { udfPath: string; session: ServerSession }[] = [];
 
   const server = {
     isDown: false,
     /** The sessions the server was told to sign in, in order. */
     signedIn,
+    /** The mutations the server received, in order, and the session each came from. It answers none. */
+    mutations,
     drop() {
       server.isDown = true;
 
@@ -113,8 +116,10 @@ export function fakeConvexServer(answer: (query: Query, session: ServerSession) 
 
       switch (message.type) {
         case "Connect":
-        case "Mutation":
         case "Event":
+          break;
+        case "Mutation":
+          server.mutations.push({ udfPath: message.udfPath, session: this.session });
           break;
         case "Authenticate":
           this.session = message.value

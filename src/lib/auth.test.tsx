@@ -36,6 +36,9 @@ let sessionReads: number;
 let sessionServer: Promise<void>;
 let tokenLifetimeSeconds: number;
 
+/** Holds back the tokens of the sessions it names, each until its promise resolves. */
+let heldTokens: Map<string, Promise<void>>;
+
 const session = (id: string, expiresAt = "2030-01-01T00:00:00.000Z") => ({ id, expiresAt });
 
 /** The user a session such as `ana-1` belongs to. */
@@ -68,12 +71,17 @@ beforeEach(() => {
   sessionReads = 0;
   sessionServer = Promise.resolve();
   tokenLifetimeSeconds = 900;
+  heldTokens = new Map();
 
   vi.stubGlobal("fetch", async (input: string | URL | Request) => {
     const url = input instanceof Request ? input.url : String(input);
 
     if (url.includes("/convex/token")) {
-      return Response.json({ token: browserSession && convexToken(browserSession.id) });
+      const token = browserSession && convexToken(browserSession.id);
+
+      await heldTokens.get(browserSession?.id ?? "");
+
+      return Response.json({ token });
     }
 
     if (url.includes("/sign-out")) {
@@ -166,8 +174,13 @@ async function openPage(pageConvexToken: PageConvexToken = {}) {
     }),
   });
 
-  const reload = vi.spyOn(window.location, "reload").mockReturnValue();
   const container = document.createElement("div");
+  let shownAtReload: string | undefined;
+
+  const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {
+    shownAtReload = container.textContent;
+  });
+
   const texts: string[] = [];
 
   const observer = new MutationObserver(() => {
@@ -196,7 +209,15 @@ async function openPage(pageConvexToken: PageConvexToken = {}) {
   const shows = (text: string) =>
     vi.waitUntil(() => container.textContent === text, { interval: 1, timeout: 3000 });
 
-  return { authClient, queryClient, reload, server, shows, texts };
+  return {
+    authClient,
+    queryClient,
+    reload,
+    server,
+    shownAtReload: () => shownAtReload,
+    shows,
+    texts,
+  };
 }
 
 const signedInText = (sessionId: string) =>
@@ -231,14 +252,15 @@ const settled = () =>
     setTimeout(resolve, 50);
   });
 
-const PERSON_CHANGES: [string, (page: Page) => Promise<void> | void][] = [
+/** Each way the browser's account changes, and how long the page's Convex token lasts, if that matters. Convex renews a token 10 seconds before it expires. */
+const PERSON_CHANGES: [string, (page: Page) => Promise<void> | void, number?][] = [
   ["another tab switches account", () => changeInAnotherTab("ben-1")],
   [
     "another tab switches account while the live connection is down",
     async ({ server, shows }) => {
       server.drop();
       changeInAnotherTab("ben-1");
-      await shows("WrenfieldLoading");
+      await shows("WrenfieldSigned out");
       server.restore();
     },
   ],
@@ -258,9 +280,21 @@ const PERSON_CHANGES: [string, (page: Page) => Promise<void> | void][] = [
       server.rejectToken();
     },
   ],
+  [
+    "a scheduled token renewal brings somebody else's token",
+    () => {
+      browserSession = session("ben-1");
+    },
+    10.2,
+  ],
 ];
 
-const RELOADED_FOR_BEN = { reloads: 1, signedInAsBen: false, showedBen: false };
+const RELOADED_FOR_BEN = {
+  reloads: 1,
+  shownAtReload: "WrenfieldSigned out",
+  signedInAsBen: false,
+  showedBen: false,
+};
 
 /** What the page did by the time it reloaded, once it had time to do more. */
 async function afterReload(page: Page) {
@@ -269,29 +303,24 @@ async function afterReload(page: Page) {
 
   return {
     reloads: page.reload.mock.calls.length,
+    shownAtReload: page.shownAtReload(),
     signedInAsBen: page.server.signedIn.includes("ben-1"),
     showedBen: page.texts.join().includes("ben"),
   };
 }
 
-test.each(PERSON_CHANGES)("when %s, the page reloads as theirs", async (_change, changePerson) => {
-  const page = await openPage();
-  await page.shows(signedInText("ana-1"));
+test.each(PERSON_CHANGES)(
+  "when %s, the page reloads as theirs",
+  async (_change, changePerson, tokenLifetime = 900) => {
+    tokenLifetimeSeconds = tokenLifetime;
+    const page = await openPage();
+    await page.shows(signedInText("ana-1"));
 
-  await changePerson(page);
+    await changePerson(page);
 
-  await expect(afterReload(page)).resolves.toEqual(RELOADED_FOR_BEN);
-});
-
-test("when a scheduled token renewal brings somebody else's token, the page reloads as theirs", async () => {
-  tokenLifetimeSeconds = 10.2;
-  const page = await openPage();
-  await page.shows(signedInText("ana-1"));
-
-  browserSession = session("ben-1");
-
-  await expect(afterReload(page)).resolves.toEqual(RELOADED_FOR_BEN);
-});
+    await expect(afterReload(page)).resolves.toEqual(RELOADED_FOR_BEN);
+  },
+);
 
 test("when the account changed since the server made the page's own token, the page reloads", async () => {
   const answered = Promise.withResolvers<void>();
@@ -304,6 +333,57 @@ test("when the account changed since the server made the page's own token, the p
 
   await expect(afterReload(page)).resolves.toEqual(RELOADED_FOR_BEN);
 });
+
+test.each(PERSON_CHANGES)(
+  "when %s and the page fails to reload, it goes on signed out",
+  async (_change, changePerson, tokenLifetime = 900) => {
+    tokenLifetimeSeconds = tokenLifetime;
+    const page = await openPage();
+    await page.shows(signedInText("ana-1"));
+    await changePerson(page);
+    await page.shows("WrenfieldSigned out");
+    const before = page.server.mutations.length;
+
+    page.server.drop();
+    page.server.restore();
+    await vi.waitUntil(() => page.server.mutations.length > before, { interval: 1, timeout: 3000 });
+
+    expect(page.server.mutations.slice(before)).toEqual([
+      { udfPath: "users:ensureCurrent", session: null },
+    ]);
+
+    await expect(page.queryClient.query(previousPageQuery)).resolves.toEqual({
+      email: "null@example.com",
+    });
+  },
+);
+
+test.each([
+  ["before", ["ben-1", "ana-1"]],
+  ["after", ["ana-1", "ben-1"]],
+])(
+  "a token the page no longer wants, arriving just %s the one it does, is not taken for a change of person",
+  async (_order, arrivals) => {
+    const released = new Map(arrivals.map((id) => [id, Promise.withResolvers<void>()]));
+    heldTokens = new Map([...released].map(([id, { promise }]) => [id, promise]));
+    browserSession = null;
+    const page = await openPage();
+    await page.shows("WrenfieldSigned out");
+
+    changeInAnotherTab("ben-1");
+    await vi.waitUntil(() => tokenRequests === 1, { interval: 1 });
+    changeInAnotherTab("ana-1");
+    await vi.waitUntil(() => tokenRequests === 2, { interval: 1 });
+
+    for (const id of arrivals) {
+      released.get(id)?.resolve();
+      await settled();
+    }
+
+    await page.shows(signedInText("ana-1"));
+    expect(page.reload).not.toHaveBeenCalled();
+  },
+);
 
 const SAME_PERSON: [string, string, (page: Page) => Promise<void> | void][] = [
   [

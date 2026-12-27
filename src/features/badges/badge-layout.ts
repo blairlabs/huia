@@ -17,6 +17,7 @@ import {
   resolveBadgeFontWeight,
 } from "@/features/badges/badge-text-metrics";
 import type {
+  BadgeFontRun,
   BadgeTextMeasurer,
   BadgeTextMetrics,
   BadgeTextRequest,
@@ -56,6 +57,7 @@ export type BadgePlacedImage = {
 export type BadgeText = BadgeTextStyle & {
   key: string;
   text: string;
+  fontRuns: BadgeFontRun[];
   color: string;
   baselineY: number;
   lineTopY: number;
@@ -84,6 +86,7 @@ type PlacedSponsorLogos = { logos: BadgePlacedImage[]; top: number };
 type PreparedLine = {
   key: string;
   text: string;
+  fontRuns: BadgeFontRun[];
   style: BadgeTextStyle;
   color: string;
   metrics: BadgeTextMetrics;
@@ -195,6 +198,7 @@ function prepareLines(
       {
         key: `${line.id}:${line.order}`,
         text,
+        fontRuns: measure.fontRuns(text, style),
         style,
         color: line.textColor || DEFAULT_LINE_TEXT_COLOR,
         metrics,
@@ -240,6 +244,7 @@ function placeTextBlock(
     return {
       key: line.key,
       text: line.text,
+      fontRuns: line.fontRuns,
       fontFamily: line.style.fontFamily,
       fontWeight: line.style.fontWeight,
       fontSizePt: line.style.fontSizePt,

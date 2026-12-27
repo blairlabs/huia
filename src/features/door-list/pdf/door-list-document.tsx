@@ -1,7 +1,9 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { Id } from "@/convex/_generated/dataModel";
-import { doorListFontFamily } from "@/features/door-list/pdf/door-list-font-family";
+import { PdfText } from "@/features/badges/pdf/pdf-text";
+import type { DoorListFonts } from "@/features/door-list/pdf/door-list-fonts";
 import { TICKET_RESTRICTION_LABELS } from "@/features/tickets/ticket-restriction-labels";
+import { DEFAULT_BADGE_FONT_FAMILY } from "@/shared/badge-config";
 import { mmToPt } from "@/shared/badge-geometry";
 import {
   DOOR_LIST_PAGE_WIDTH_MM,
@@ -47,6 +49,9 @@ export type DoorListPdfDocumentProps = {
   includeEmail: boolean;
   participants: DoorListPdfParticipant[];
 };
+
+/** Document inputs plus the fonts loaded for their text. */
+export type DoorListPdfDocumentPropsWithFonts = DoorListPdfDocumentProps & { fonts: DoorListFonts };
 
 const COLORS = {
   ink: "#18181b",
@@ -221,29 +226,32 @@ const styles = StyleSheet.create({
   },
 });
 
-/** A react-pdf `Text` holding one string, in the font stack that string needs. */
+/** One drawable string, in only the fonts that string needs. */
 function DoorListText({
+  fonts,
   children,
   style,
   hyphenationPenalty,
 }: {
+  fonts: DoorListFonts;
   children: string;
   style?: (typeof styles)[keyof typeof styles];
   hyphenationPenalty?: number;
 }) {
   return (
-    <Text
+    <PdfText
+      runs={fonts.fontRuns(children)}
+      style={style}
       hyphenationPenalty={hyphenationPenalty}
-      style={[{ fontFamily: doorListFontFamily(children) }, style]}
-    >
-      {children}
-    </Text>
+    />
   );
 }
 
 function DoorListRestrictionBadge({
+  fonts,
   restriction,
 }: {
+  fonts: DoorListFonts;
   restriction: DoorListPdfParticipant["ticketRestriction"];
 }) {
   if (!restriction) return null;
@@ -255,7 +263,7 @@ function DoorListRestrictionBadge({
         restriction.kind === "void" ? styles.voidBadge : styles.suspendedBadge,
       ]}
     >
-      <DoorListText style={styles.restrictionText}>
+      <DoorListText fonts={fonts} style={styles.restrictionText}>
         {TICKET_RESTRICTION_LABELS[restriction.kind]}
       </DoorListText>
     </View>
@@ -263,9 +271,11 @@ function DoorListRestrictionBadge({
 }
 
 function DoorListNameCell({
+  fonts,
   participant,
   widthMm,
 }: {
+  fonts: DoorListFonts;
   participant: DoorListPdfParticipant;
   widthMm: number;
 }) {
@@ -281,21 +291,27 @@ function DoorListNameCell({
   return (
     <View style={[styles.cell, { width: mmToPt(widthMm) }]}>
       <View style={inline ? styles.nameInline : styles.nameStacked}>
-        <DoorListText hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.nameText}>
+        <DoorListText
+          fonts={fonts}
+          hyphenationPenalty={NO_BREAKS_INSIDE_WORDS}
+          style={styles.nameText}
+        >
           {wrapDoorListCellText(participant.attendeeName, widthMm)}
         </DoorListText>
-        <DoorListRestrictionBadge restriction={restriction} />
+        <DoorListRestrictionBadge fonts={fonts} restriction={restriction} />
       </View>
     </View>
   );
 }
 
 function FlexibleCell({
+  fonts,
   header,
   divider = true,
   widthMm,
   children,
 }: {
+  fonts: DoorListFonts;
   header?: boolean;
   divider?: boolean;
   widthMm: number;
@@ -304,6 +320,7 @@ function FlexibleCell({
   return (
     <View style={[styles.cell, divider ? styles.columnDivider : {}, { width: mmToPt(widthMm) }]}>
       <DoorListText
+        fonts={fonts}
         hyphenationPenalty={NO_BREAKS_INSIDE_WORDS}
         style={header ? styles.headerText : styles.bodyText}
       >
@@ -314,10 +331,12 @@ function FlexibleCell({
 }
 
 function SessionCell({
+  fonts,
   widthMm,
   header,
   label,
 }: {
+  fonts: DoorListFonts;
   widthMm: number;
   header?: boolean;
   label?: string;
@@ -327,7 +346,11 @@ function SessionCell({
       style={[styles.cell, styles.columnDivider, styles.sessionCell, { width: mmToPt(widthMm) }]}
     >
       {header ? (
-        <DoorListText hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.sessionHeaderText}>
+        <DoorListText
+          fonts={fonts}
+          hyphenationPenalty={NO_BREAKS_INSIDE_WORDS}
+          style={styles.sessionHeaderText}
+        >
           {wrapDoorListCellText(label ?? "", widthMm)}
         </DoorListText>
       ) : (
@@ -344,15 +367,34 @@ function SessionCell({
  * Rows and appendix notes are direct page children: the paginator cannot split a column tens of thousands of points
  * tall (https://github.com/diegomura/react-pdf/issues/3611).
  */
-export function DoorListPdfDocument({
-  eventName,
-  eventDates,
-  generatedAt,
-  sessions,
-  fields,
-  includeEmail,
-  participants,
-}: DoorListPdfDocumentProps) {
+export function DoorListPdfDocument({ fonts, ...props }: DoorListPdfDocumentPropsWithFonts) {
+  const { includeEmail } = props;
+  const eventName = fonts.drawableText(props.eventName);
+  const eventDates = fonts.drawableText(props.eventDates);
+  const generatedAt = fonts.drawableText(props.generatedAt);
+
+  const sessions = props.sessions.map((session) => ({
+    ...session,
+    name: fonts.drawableText(session.name),
+  }));
+
+  const fields = props.fields.map((field) => ({
+    ...field,
+    label: fonts.drawableText(field.label),
+  }));
+
+  const participants = props.participants.map((participant) => ({
+    ...participant,
+    attendeeName: fonts.drawableText(participant.attendeeName),
+    attendeeEmail: fonts.drawableText(participant.attendeeEmail),
+  }));
+
+  function answerText(participant: DoorListPdfParticipant, field: DoorListPdfField): string {
+    return fonts.drawableText(
+      formatDoorListAnswer(participant.fieldValues[field._id]?.value, field.options),
+    );
+  }
+
   const layout = doorListLayout({
     sessionNames: sessions.map((session) => session.name),
     includeEmail,
@@ -371,7 +413,7 @@ export function DoorListPdfDocument({
 
   const appendixNotes = participants.flatMap((participant) =>
     fields.flatMap((field) => {
-      const answer = formatDoorListAnswer(participant.fieldValues[field._id]?.value, field.options);
+      const answer = answerText(participant, field);
 
       return doorListAnswerNeedsAppendix(answer, columnWidths.fieldMm)
         ? [{ key: `${participant._id}:${field._id}`, participant, field, answer }]
@@ -386,37 +428,40 @@ export function DoorListPdfDocument({
 
     if (noteNumber) return `See note ${noteNumber}`;
 
-    return formatDoorListAnswer(participant.fieldValues[field._id]?.value, field.options);
+    return answerText(participant, field);
   }
 
   const header = (
     <View>
       <View style={styles.pageHeader}>
-        <DoorListText hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.eventName}>
+        <DoorListText
+          fonts={fonts}
+          hyphenationPenalty={NO_BREAKS_INSIDE_WORDS}
+          style={styles.eventName}
+        >
           {eventName}
         </DoorListText>
-        <DoorListText style={styles.participantCount}>
+        <DoorListText fonts={fonts} style={styles.participantCount}>
           {`${participants.length} ${participantLabel}`}
         </DoorListText>
       </View>
       {numberedSessions ? (
         <View style={styles.sessionKey}>
           {sessions.map((session, index) => (
-            <Text
-              key={session.id}
-              style={{ fontFamily: doorListFontFamily(`${index + 1} ${session.name}`) }}
-            >
-              <Text style={styles.sessionKeyNumber}>{index + 1}</Text> {session.name}
+            <Text key={session.id} style={{ fontFamily: DEFAULT_BADGE_FONT_FAMILY }}>
+              <Text style={styles.sessionKeyNumber}>{index + 1}</Text>{" "}
+              <DoorListText fonts={fonts}>{session.name}</DoorListText>
             </Text>
           ))}
         </View>
       ) : null}
       <View style={styles.tableHeader}>
-        <FlexibleCell header divider={false} widthMm={columnWidths.nameMm}>
+        <FlexibleCell fonts={fonts} header divider={false} widthMm={columnWidths.nameMm}>
           Name
         </FlexibleCell>
         {sessions.map((session, index) => (
           <SessionCell
+            fonts={fonts}
             key={session.id}
             header
             widthMm={layout.sessionMm}
@@ -424,12 +469,12 @@ export function DoorListPdfDocument({
           />
         ))}
         {includeEmail ? (
-          <FlexibleCell header widthMm={columnWidths.emailMm}>
+          <FlexibleCell fonts={fonts} header widthMm={columnWidths.emailMm}>
             Email
           </FlexibleCell>
         ) : null}
         {fields.map((field) => (
-          <FlexibleCell key={field._id} header widthMm={columnWidths.fieldMm}>
+          <FlexibleCell fonts={fonts} key={field._id} header widthMm={columnWidths.fieldMm}>
             {field.label}
           </FlexibleCell>
         ))}
@@ -438,7 +483,7 @@ export function DoorListPdfDocument({
   );
 
   return (
-    <Document title={eventName}>
+    <Document title={props.eventName}>
       <Page
         size="A4"
         orientation={layout.orientation}
@@ -449,30 +494,38 @@ export function DoorListPdfDocument({
             {children}
             <View style={styles.pageFooter}>
               <View style={styles.footerDetails}>
-                <DoorListText>{eventDates}</DoorListText>
-                <DoorListText>{`Generated ${generatedAt}`}</DoorListText>
+                <DoorListText fonts={fonts}>{eventDates}</DoorListText>
+                <DoorListText fonts={fonts}>{`Generated ${generatedAt}`}</DoorListText>
               </View>
-              <DoorListText>{`Page ${pageNumber ?? 1} of ${totalPages ?? 1}`}</DoorListText>
+              <DoorListText
+                fonts={fonts}
+              >{`Page ${pageNumber ?? 1} of ${totalPages ?? 1}`}</DoorListText>
             </View>
           </>
         )}
       >
         {participants.length === 0 ? (
-          <DoorListText style={styles.emptyState}>No participants are registered.</DoorListText>
+          <DoorListText fonts={fonts} style={styles.emptyState}>
+            No participants are registered.
+          </DoorListText>
         ) : (
           participants.map((participant) => (
             <View key={participant._id} style={styles.row} wrap={false}>
-              <DoorListNameCell participant={participant} widthMm={columnWidths.nameMm} />
+              <DoorListNameCell
+                fonts={fonts}
+                participant={participant}
+                widthMm={columnWidths.nameMm}
+              />
               {sessions.map((session) => (
-                <SessionCell key={session.id} widthMm={layout.sessionMm} />
+                <SessionCell fonts={fonts} key={session.id} widthMm={layout.sessionMm} />
               ))}
               {includeEmail ? (
-                <FlexibleCell widthMm={columnWidths.emailMm}>
+                <FlexibleCell fonts={fonts} widthMm={columnWidths.emailMm}>
                   {participant.attendeeEmail}
                 </FlexibleCell>
               ) : null}
               {fields.map((field) => (
-                <FlexibleCell key={field._id} widthMm={columnWidths.fieldMm}>
+                <FlexibleCell fonts={fonts} key={field._id} widthMm={columnWidths.fieldMm}>
                   {answerForCell(participant, field)}
                 </FlexibleCell>
               ))}
@@ -481,22 +534,25 @@ export function DoorListPdfDocument({
         )}
 
         {appendixNotes.length > 0 ? (
-          <DoorListText style={styles.appendixTitle}>Long answers</DoorListText>
+          <DoorListText fonts={fonts} style={styles.appendixTitle}>
+            Long answers
+          </DoorListText>
         ) : null}
         {appendixNotes.map((note, index) => (
           <View key={note.key} style={index === 0 ? {} : styles.appendixItem}>
             <View style={styles.appendixLabel}>
-              <Text
-                style={[
-                  { fontFamily: doorListFontFamily(note.participant.attendeeName) },
-                  styles.appendixParticipant,
-                ]}
-              >
-                {index + 1}. {note.participant.attendeeName}
-              </Text>
-              <DoorListText style={styles.appendixField}>{note.field.label}</DoorListText>
+              <DoorListText fonts={fonts} style={styles.appendixParticipant}>
+                {`${index + 1}. ${note.participant.attendeeName}`}
+              </DoorListText>
+              <DoorListText fonts={fonts} style={styles.appendixField}>
+                {note.field.label}
+              </DoorListText>
             </View>
-            <DoorListText hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.bodyText}>
+            <DoorListText
+              fonts={fonts}
+              hyphenationPenalty={NO_BREAKS_INSIDE_WORDS}
+              style={styles.bodyText}
+            >
               {wrapDoorListCellText(note.answer, DOOR_LIST_PAGE_WIDTH_MM[layout.orientation])}
             </DoorListText>
           </View>

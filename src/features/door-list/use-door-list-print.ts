@@ -4,7 +4,7 @@ import type { ConvexReactClient } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
-import type { PdfRendererError } from "@/lib/pdf-renderer";
+import type { DoorListPdfGenerationError } from "@/features/door-list/pdf/generate-door-list-pdf";
 import { Clock, Effect, Match, Result } from "effect";
 import { printPdfBlob } from "@/lib/print-pdf";
 import type { DoorListPdfField } from "@/features/door-list/pdf/door-list-document";
@@ -36,7 +36,7 @@ const doorListPdf = Effect.fnUntraced(function* (
   event: Doc<"events">,
   timeZone: string,
   { includeEmail, fields }: { includeEmail: boolean; fields: DoorListPdfField[] },
-): Effect.fn.Return<Blob, ExportFetchRefused | PdfRendererError> {
+): Effect.fn.Return<Blob, ExportFetchRefused | DoorListPdfGenerationError> {
   const fieldIds = fields.map((field) => field._id);
   const participants: DoorListRegistration[] = [];
 
@@ -105,6 +105,7 @@ export function useDoorListPrint(event: Doc<"events">) {
             return toast.error(
               Match.valueTags(handedOff.failure, {
                 ExportFetchRefused: (refused) => getUserErrorMessage(refused.cause, fallback),
+                BadgeFontError: () => fallback,
                 PdfRendererError: () => fallback,
                 PdfPrintError: () => fallback,
               }),

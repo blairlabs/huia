@@ -1,6 +1,6 @@
-import { Image, Text, View } from "@react-pdf/renderer";
+import { Image, View } from "@react-pdf/renderer";
+import { PdfText } from "@/features/badges/pdf/pdf-text";
 import type { BadgeLayout, Rect } from "@/features/badges/badge-layout";
-import { badgeFontFamiliesPdf } from "@/features/badges/badge-font-css";
 
 function absolute(rect: Rect) {
   return {
@@ -31,22 +31,20 @@ export function BadgePdf({ layout, rect }: { layout: BadgeLayout; rect: Rect }) 
       ))}
 
       {layout.texts.map((text) => (
-        <Text
+        <PdfText
           key={text.key}
+          runs={text.fontRuns}
           style={{
             position: "absolute",
             left: 0,
             top: text.lineTopY,
             width: layout.widthPt,
             textAlign: "center",
-            fontFamily: badgeFontFamiliesPdf(text.fontFamily),
             fontWeight: text.fontWeight,
             fontSize: text.fontSizePt,
             color: text.color,
           }}
-        >
-          {text.text}
-        </Text>
+        />
       ))}
     </View>
   );

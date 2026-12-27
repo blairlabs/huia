@@ -122,25 +122,32 @@ describe("badge layout", () => {
     }),
   );
 
-  it.effect("drops characters no badge font can draw so the PDF never prints a missing glyph", () =>
+  it.effect("prints one placeholder for each run of characters no badge font can draw", () =>
     Effect.gen(function* () {
       const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
-      const { layout } = yield* layoutFor(config, NO_BRANDING, person("Zoë 🎉 Smith"));
+      const { layout } = yield* layoutFor(config, NO_BRANDING, person("Zoë नमस्ते Smith"));
 
-      expect(itemAt(layout.texts, 0).text).toBe("Zoë Smith");
+      expect(itemAt(layout.texts, 0).text).toBe("Zoë [?] Smith");
     }),
   );
 
-  it.effect("drops a whole emoji sequence and keeps accents typed as combining marks", () =>
-    Effect.gen(function* () {
-      const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
-      const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
-      const thumbsUp = "\u{1F44D}\u{1F3FD}";
-      const name = `Rene\u0301e ${family}${thumbsUp} Lee`;
-      const { layout } = yield* layoutFor(config, NO_BRANDING, person(name));
+  it.effect(
+    "draws a whole emoji sequence in one font and keeps accents typed as combining marks",
+    () =>
+      Effect.gen(function* () {
+        const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
+        const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+        const thumbsUp = "\u{1F44D}\u{1F3FD}";
+        const keycap = "1\uFE0F\u20E3";
+        const name = `Rene\u0301e ${family}${thumbsUp}${keycap} Lee`;
+        const { layout } = yield* layoutFor(config, NO_BRANDING, person(name));
 
-      expect(itemAt(layout.texts, 0).text).toBe("Renée Lee");
-    }),
+        expect(itemAt(layout.texts, 0).fontRuns).toEqual([
+          { family: "Geist", text: "Renée " },
+          { family: "Noto Emoji", text: `${family}${thumbsUp}${keycap}` },
+          { family: "Geist", text: " Lee" },
+        ]);
+      }),
   );
 
   it.effect("collapses whitespace and soft hyphens the way react-pdf lays out a single line", () =>
@@ -152,21 +159,25 @@ describe("badge layout", () => {
     }),
   );
 
-  it.effect("only downloads the CJK or Arabic fonts for text in that script", () =>
+  it.effect("only downloads a fallback font for text that needs it", () =>
     Effect.gen(function* () {
-      expect((yield* fontsLoadedFor("Zoë 🎉 Smith")).some((src) => src.includes("noto-sans"))).toBe(
-        false,
-      );
-      expect(
-        (yield* fontsLoadedFor("山田太郎")).filter((src) => src.includes("noto-sans")),
-      ).toHaveLength(1);
+      const latin = yield* fontsLoadedFor("Zoë O’Connor");
 
-      const arabic = yield* fontsLoadedFor("محمد");
+      for (const [text, file] of [
+        ["Zoë Иван", "geist-cyrillic-400"],
+        ["Zoë Γιώργος", "noto-sans-greek-400"],
+        ["Zoë สมชาย", "noto-sans-thai-thai"],
+        ["Zoë דוד", "noto-sans-hebrew-hebrew"],
+        ["Zoë Nguyễn", "geist-vietnamese-400"],
+        ["Zoë 🎉", "noto-emoji-emoji"],
+        ["山田太郎", "noto-sans-sc"],
+        ["ㄅㄆㄇ", "noto-sans-sc"],
+        ["محمد", "noto-sans-arabic"],
+      ] as const) {
+        const added = (yield* fontsLoadedFor(text)).filter((src) => !latin.includes(src));
 
-      expect(arabic.filter((src) => src.includes("noto-sans-arabic"))).toHaveLength(1);
-      expect(arabic.filter((src) => src.includes("noto-sans-sc"))).toHaveLength(0);
-      expect(arabic.filter((src) => src.includes("noto-sans-jp"))).toHaveLength(0);
-      expect(arabic.filter((src) => src.includes("noto-sans-kr"))).toHaveLength(0);
+        expect(added).toEqual([expect.stringContaining(file)]);
+      }
     }),
   );
 

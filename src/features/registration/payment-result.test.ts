@@ -40,28 +40,21 @@ describe("payment result machine", () => {
     expect(result.outcome).toEqual({ kind: "completed-emailed" });
   });
 
-  it("stays pending while the payment is still being confirmed", () => {
-    expect(run([{ type: "status-received", status: { status: "pending" } }]).outcome).toEqual({
-      kind: "pending",
-    });
-  });
-
-  it("keeps a pending payment pending after timeout", () => {
-    const result = run([
-      { type: "status-received", status: { status: "pending" } },
-      { type: "timed-out" },
-    ]);
-
-    expect(result.outcome).toEqual({ kind: "pending" });
-  });
-
-  it("keeps a late pending status pending", () => {
-    const result = run([
-      { type: "timed-out" },
-      { type: "status-received", status: { status: "pending" } },
-    ]);
-
-    expect(result.outcome).toEqual({ kind: "pending" });
+  it.each<[string, PaymentResultEvent[]]>([
+    [
+      "while the payment is being confirmed",
+      [{ type: "status-received", status: { status: "pending" } }],
+    ],
+    [
+      "after the timeout",
+      [{ type: "status-received", status: { status: "pending" } }, { type: "timed-out" }],
+    ],
+    [
+      "when the status arrives late",
+      [{ type: "timed-out" }, { type: "status-received", status: { status: "pending" } }],
+    ],
+  ])("stays pending %s", (_when, events) => {
+    expect(run(events).outcome).toEqual({ kind: "pending" });
   });
 
   it.each<[string, CheckoutStatus, PaymentResultState["outcome"]]>([

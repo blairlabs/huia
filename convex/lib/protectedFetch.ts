@@ -230,15 +230,3 @@ export const protectedFetchLayer = Layer.effect(
   ProtectedFetch,
   makeProtectedFetch(fetchProtectedHttpsResource),
 );
-
-/** `ProtectedFetch` Layer that serves one OAuth client metadata document and answers 404 for any other URL, with no network. */
-export const protectedFetchTestLayer = Layer.effect(
-  ProtectedFetch,
-  makeProtectedFetch((input) => {
-    const { url } = new Request(input);
-
-    return url === "https://client.example/oauth/client.json"
-      ? Response.json({ client_id: url })
-      : new Response(null, { status: 404 });
-  }),
-);

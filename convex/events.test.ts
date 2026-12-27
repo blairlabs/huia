@@ -109,42 +109,33 @@ test("a label with coordinates persists both", async () => {
   expect(updated?.longitude).toBe(TOWN_HALL.longitude);
 });
 
-test("one coordinate without the other is rejected", async () => {
+test.each([
+  {
+    name: "one coordinate without the other",
+    input: { location: "Town Hall", latitude: TOWN_HALL.latitude },
+    message: "A map pin needs both a latitude and a longitude",
+  },
+  {
+    name: "an out-of-range latitude",
+    input: { location: "Town Hall", latitude: 91, longitude: TOWN_HALL.longitude },
+    message: "Enter a valid latitude and longitude",
+  },
+  {
+    name: "a map pin with a blank label",
+    input: { location: "   ", latitude: TOWN_HALL.latitude, longitude: TOWN_HALL.longitude },
+    message: "Add a location name for the map pin",
+  },
+  {
+    name: "a location label over the character cap",
+    input: { location: "a".repeat(201) },
+    message: "Location must be 200 characters or fewer",
+  },
+])("$name is rejected", async ({ input, message }) => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
-    asAdmin.mutation(api.events.edit.update, {
-      eventId: event._id,
-      location: "Town Hall",
-      latitude: TOWN_HALL.latitude,
-    }),
-  ).rejects.toThrow("A map pin needs both a latitude and a longitude");
-});
-
-test("out-of-range coordinates are rejected", async () => {
-  const { event, asAdmin } = await setUpEvent();
-
-  await expect(
-    asAdmin.mutation(api.events.edit.update, {
-      eventId: event._id,
-      location: "Town Hall",
-      latitude: 91,
-      longitude: TOWN_HALL.longitude,
-    }),
-  ).rejects.toThrow("Enter a valid latitude and longitude");
-});
-
-test("coordinates with an empty label are rejected", async () => {
-  const { event, asAdmin } = await setUpEvent();
-
-  await expect(
-    asAdmin.mutation(api.events.edit.update, {
-      eventId: event._id,
-      location: "   ",
-      latitude: TOWN_HALL.latitude,
-      longitude: TOWN_HALL.longitude,
-    }),
-  ).rejects.toThrow("Add a location name for the map pin");
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, ...input }),
+  ).rejects.toThrow(message);
 });
 
 test("coordinates without any location label are rejected when location is omitted", async () => {
@@ -190,17 +181,6 @@ test("a same-label update without coordinates keeps the coordinates", async () =
   expect(updated?.location).toBe("Town Hall");
   expect(updated?.latitude).toBe(TOWN_HALL.latitude);
   expect(updated?.longitude).toBe(TOWN_HALL.longitude);
-});
-
-test("a location label over the character cap is rejected", async () => {
-  const { event, asAdmin } = await setUpEvent();
-
-  await expect(
-    asAdmin.mutation(api.events.edit.update, {
-      eventId: event._id,
-      location: "a".repeat(201),
-    }),
-  ).rejects.toThrow("Location must be 200 characters or fewer");
 });
 
 test("a name is trimmed before it is saved", async () => {

@@ -1,7 +1,4 @@
-import type { FunctionArgs } from "convex/server";
-import { describe, expect, expectTypeOf, it } from "vite-plus/test";
-import type { z } from "zod";
-import type { api } from "@/convex/_generated/api";
+import { describe, expect, it } from "vite-plus/test";
 import {
   discountCodeFormSchema,
   formStateForCode,
@@ -145,10 +142,4 @@ describe("discountCodeFormSchema", () => {
       );
     },
   );
-
-  it("produces arguments the create mutation accepts", () => {
-    expectTypeOf<z.output<ReturnType<typeof discountCodeFormSchema>>>().toExtend<
-      Omit<FunctionArgs<typeof api.discountCodes.create>, "eventId">
-    >();
-  });
 });

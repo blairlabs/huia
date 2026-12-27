@@ -112,7 +112,8 @@ export function VerificationCodeStep({
           </OTPField>
           {error === null ? (
             <FieldDescription>
-              Enter the {VERIFICATION_CODE_LENGTH}-digit verification code.
+              Enter the {VERIFICATION_CODE_LENGTH}-digit code. If it doesn't arrive, check your spam
+              folder or use another email.
             </FieldDescription>
           ) : (
             <FieldError match role="alert">

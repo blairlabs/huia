@@ -1,4 +1,3 @@
-import type { Client } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
@@ -7,8 +6,8 @@ import {
   insertRegistration,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import type { ConnectedMcpClient } from "@/features/mcp/mcp-test-helper";
 import { MCP_CURSOR_INVALID_MESSAGE, mcpPageResult } from "@/features/mcp/mcp-tool-helpers";
-import { itemAt } from "@/shared/item-at-test-helper";
 
 const pageSchema = z.object({
   items: z.array(z.object({ id: z.string() })),
@@ -20,35 +19,25 @@ type Page = z.infer<typeof pageSchema>;
 
 type ToolArgs = Readonly<Record<string, string | number | boolean | null>>;
 
-const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
-
 const MAX_PAGES = 5;
 
-async function callPage(client: Client, name: string, args: ToolArgs): Promise<Page> {
-  const result = await client.callTool({ name, arguments: args });
-
-  expect(result.isError).not.toBe(true);
-
-  return pageSchema.parse(result.structuredContent);
+async function callPage(admin: ConnectedMcpClient, name: string, args: ToolArgs): Promise<Page> {
+  return pageSchema.parse(await admin.result(name, args));
 }
 
-async function callError(client: Client, name: string, args: ToolArgs): Promise<string> {
-  const result = await client.callTool({ name, arguments: args });
-
-  expect(result.isError).toBe(true);
-
-  return itemAt(textContentSchema.parse(result.content), 0).text;
-}
-
-async function pageThrough(client: Client, name: string, args: ToolArgs): Promise<Page[]> {
-  const pages = [await callPage(client, name, { ...args, limit: 1 })];
+async function pageThrough(
+  admin: ConnectedMcpClient,
+  name: string,
+  args: ToolArgs,
+): Promise<Page[]> {
+  const pages = [await callPage(admin, name, { ...args, limit: 1 })];
 
   while (pages.length < MAX_PAGES) {
     const cursor = pages.at(-1)?.nextCursor;
 
     if (!cursor) break;
 
-    pages.push(await callPage(client, name, { ...args, limit: 1, cursor }));
+    pages.push(await callPage(admin, name, { ...args, limit: 1, cursor }));
   }
 
   return pages;
@@ -137,36 +126,32 @@ async function seedPagingEvent() {
     return event._id;
   });
 
-  const connection = await helper.connect();
-
-  return { client: connection.client, close: connection.close, eventId };
+  return { admin: await helper.connect(), eventId };
 }
 
 describe("MCP pagination cursors", () => {
-  let client: Client;
+  let admin: ConnectedMcpClient;
   let eventId: string;
-  let close: () => Promise<void>;
 
   /** Every test here only reads, so one seeded Event serves them all. */
   beforeAll(async () => {
-    ({ client, close, eventId } = await seedPagingEvent());
+    ({ admin, eventId } = await seedPagingEvent());
   });
 
   afterAll(async () => {
-    await close();
-    vi.unstubAllEnvs();
+    await admin.close();
   });
 
   it("rejects a garbage cursor on list_participant_fields and list_registrations", async () => {
     for (const name of ["list_participant_fields", "list_registrations"]) {
-      expect(await callError(client, name, { eventId, cursor: "garbage" })).toBe(
+      expect(await admin.errorText(name, { eventId, cursor: "garbage" })).toBe(
         MCP_CURSOR_INVALID_MESSAGE,
       );
     }
   });
 
   it("rejects a cursor reused with a different order or includeArchived", async () => {
-    const ascPage = await callPage(client, "list_registrations", {
+    const ascPage = await callPage(admin, "list_registrations", {
       eventId,
       order: "asc",
       limit: 1,
@@ -175,7 +160,7 @@ describe("MCP pagination cursors", () => {
     expect(ascPage.nextCursor).not.toBeNull();
 
     expect(
-      await callError(client, "list_registrations", {
+      await admin.errorText("list_registrations", {
         eventId,
         order: "desc",
         limit: 1,
@@ -183,10 +168,10 @@ describe("MCP pagination cursors", () => {
       }),
     ).toBe(MCP_CURSOR_INVALID_MESSAGE);
 
-    const fieldsPage = await callPage(client, "list_participant_fields", { eventId, limit: 1 });
+    const fieldsPage = await callPage(admin, "list_participant_fields", { eventId, limit: 1 });
 
     expect(
-      await callError(client, "list_participant_fields", {
+      await admin.errorText("list_participant_fields", {
         eventId,
         includeArchived: false,
         limit: 1,
@@ -196,23 +181,23 @@ describe("MCP pagination cursors", () => {
   });
 
   it("rejects a tampered Convex cursor and a cursor from another tool", async () => {
-    const fieldsPage = await callPage(client, "list_participant_fields", { eventId, limit: 1 });
+    const fieldsPage = await callPage(admin, "list_participant_fields", { eventId, limit: 1 });
     const hash = fieldsPage.nextCursor?.split(".")[0];
 
     expect(
-      await callError(client, "list_participant_fields", {
+      await admin.errorText("list_participant_fields", {
         eventId,
         limit: 1,
         cursor: `${hash}.abc`,
       }),
     ).toBe(MCP_CURSOR_INVALID_MESSAGE);
 
-    const codesPage = await callPage(client, "list_discount_codes", { eventId, limit: 1 });
+    const codesPage = await callPage(admin, "list_discount_codes", { eventId, limit: 1 });
 
     expect(codesPage.nextCursor).not.toBeNull();
 
     expect(
-      await callError(client, "list_campaigns", {
+      await admin.errorText("list_campaigns", {
         eventId,
         limit: 1,
         cursor: codesPage.nextCursor,
@@ -221,9 +206,9 @@ describe("MCP pagination cursors", () => {
   });
 
   it("continues with a different limit or a default passed explicitly", async () => {
-    const firstPage = await callPage(client, "list_registrations", { eventId, limit: 1 });
+    const firstPage = await callPage(admin, "list_registrations", { eventId, limit: 1 });
 
-    const restPage = await callPage(client, "list_registrations", {
+    const restPage = await callPage(admin, "list_registrations", {
       eventId,
       sort: "registered",
       order: "desc",
@@ -237,7 +222,7 @@ describe("MCP pagination cursors", () => {
 
   it("pages through three items in exactly three pages", async () => {
     for (const name of ["list_registrations", "list_participant_fields", "list_waitlist"]) {
-      const pages = await pageThrough(client, name, { eventId });
+      const pages = await pageThrough(admin, name, { eventId });
 
       expect(pages.map((page) => page.items.length)).toEqual([1, 1, 1]);
       expect(new Set(pages.flatMap((page) => page.items.map((item) => item.id))).size).toBe(3);
@@ -248,7 +233,7 @@ describe("MCP pagination cursors", () => {
 
   it("ends a search with two matches on the second page", async () => {
     for (const name of ["search_registrations", "list_waitlist", "list_checkouts"]) {
-      const pages = await pageThrough(client, name, { eventId, query: "Sam" });
+      const pages = await pageThrough(admin, name, { eventId, query: "Sam" });
 
       expect(pages.map((page) => page.items.length)).toEqual([1, 1]);
       expect(pages.map((page) => page.isDone)).toEqual([false, true]);

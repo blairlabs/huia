@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
+import { convexQuery } from "@convex-dev/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -10,6 +12,7 @@ import {
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, onTestFinished, test, vi } from "vite-plus/test";
+import { api } from "@/convex/_generated/api";
 import {
   clearCheckoutAttempt,
   saveCheckoutAttempt,
@@ -74,6 +77,12 @@ test("the form stays pending until the cancellation finishes", async () => {
     ]),
   });
 
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { queryFn: () => new Promise(() => {}) } },
+  });
+
+  queryClient.setQueryData(convexQuery(api.organizations.getPublicPage, {}).queryKey, null);
+
   const convex = new ConvexReactClient("https://example.convex.cloud");
 
   const cancelling = Promise.withResolvers<{ kind: "released" }>();
@@ -92,9 +101,11 @@ test("the form stays pending until the cancellation finishes", async () => {
   act(() => {
     root.render(
       <RouterContextProvider router={router}>
-        <ConvexProvider client={convex}>
-          <ReturnedPage />
-        </ConvexProvider>
+        <QueryClientProvider client={queryClient}>
+          <ConvexProvider client={convex}>
+            <ReturnedPage />
+          </ConvexProvider>
+        </QueryClientProvider>
       </RouterContextProvider>,
     );
   });

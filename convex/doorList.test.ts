@@ -8,6 +8,7 @@ import {
   insertEvent,
   insertHelper,
   insertOrganization,
+  insertPaymentDispute,
   insertRegistration,
 } from "@/convex/test/huiaFixtures.testHelper";
 
@@ -74,12 +75,7 @@ async function seedDoorListEvent() {
       email: "bob@example.com",
     });
 
-    const disputeId = await ctx.db.insert("paymentDisputes", {
-      stripeDisputeId: "dp_test",
-      status: "needs_response",
-      amountCents: 1000,
-      updatedAt: Date.now(),
-    });
+    const { _id: disputeId } = await insertPaymentDispute(ctx);
 
     await ctx.db.patch("tickets", bob.ticket._id, {
       restriction: { kind: "suspended", disputeId },

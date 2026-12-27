@@ -1,48 +1,28 @@
-/// <reference types="vite/client" />
-import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { components } from "@/convex/_generated/api";
-import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
-import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import {
   ADMIN,
   APP_URL,
+  createMcpOAuthApp,
   fromClientIp,
-  MCP_TEST_ENV,
   signInAdmin,
 } from "@/convex/test/mcpOAuth.testHelper";
-
-const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
-
-const authModules = import.meta.glob("./betterAuth/**/*.ts");
 
 const VENUE_IP = "203.0.113.5";
 
 const countedPaths = z.object({ page: z.array(z.object({ key: z.string() })) });
 
 beforeEach(() => {
-  for (const [name, value] of Object.entries(MCP_TEST_ENV)) vi.stubEnv(name, value);
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-28T09:00:00.000Z"));
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllEnvs();
 });
-
-function setUp(): TestConvexApp {
-  const t = convexTest(schema, modules);
-
-  registerRateLimiter(t);
-  registerBetterAuth(t, authModules);
-
-  return t;
-}
 
 /** Sends a Better Auth request from the venue's address, all at one moment of the fake clock. */
 async function send(t: TestConvexApp, method: string, path: string, cookie = "") {
@@ -59,7 +39,7 @@ async function send(t: TestConvexApp, method: string, path: string, cookie = "")
 }
 
 test("a signed-in person keeps their session however many visitors share their address", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   await t.run(insertOrganization);
   const cookie = await signInAdmin(t);
 
@@ -101,7 +81,7 @@ const LIMITS: [string, string, string, number][] = [
 ];
 
 test.each(LIMITS)("%s is still limited per address", async (_name, method, path, allowed) => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   await t.run(insertOrganization);
 
   for (let request = 0; request < allowed; request += 1) {

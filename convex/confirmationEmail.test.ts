@@ -16,6 +16,7 @@ import schema from "@/convex/schema";
 import {
   insertEvent,
   insertOrganization,
+  insertPaymentDispute,
   insertRegistration,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
@@ -195,12 +196,7 @@ test("a suspended ticket's email has no calendar attachment", async () => {
   const { t, ticket, sendConfirmation } = await setUp({ startDate: NOV_18 });
 
   await t.run(async (ctx) => {
-    const disputeId = await ctx.db.insert("paymentDisputes", {
-      stripeDisputeId: "dp_test_1",
-      status: "needs_response",
-      amountCents: 2500,
-      updatedAt: Date.now(),
-    });
+    const { _id: disputeId } = await insertPaymentDispute(ctx);
 
     await ctx.db.patch("tickets", ticket._id, { restriction: { kind: "suspended", disputeId } });
   });

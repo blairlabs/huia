@@ -10,6 +10,7 @@ import { emailSuppressionAddress } from "@/convex/lib/emailSuppressions";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import {
   insertAdmin,
+  insertCampaign,
   insertEvent,
   insertOrganization,
   insertRegistration,
@@ -265,24 +266,11 @@ test("a campaign skips a suppressed participant without reporting a campaign fai
     const { user } = await insertAdmin(ctx, organization._id);
     const { registration } = await insertRegistration(ctx, { event, email: "ana@example.com" });
 
-    const insertedCampaignId = await ctx.db.insert("emailCampaigns", {
-      eventId: event._id,
-      subject: "Event update",
-      fields: [],
-      status: "sending",
+    const { _id: insertedCampaignId } = await insertCampaign(ctx, {
+      event,
       createdByUserId: user._id,
       recipientCount: 1,
       batchesStarted: 1,
-      updatedAt: Date.now(),
-    });
-
-    await ctx.db.insert("emailCampaignBodies", {
-      campaignId: insertedCampaignId,
-      eventId: event._id,
-      body: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
-      },
     });
 
     return {

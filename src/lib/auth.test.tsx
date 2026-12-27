@@ -15,6 +15,7 @@ import { api } from "@/convex/_generated/api";
 import { orgPageQuery } from "@/features/organization/queries";
 import { fakeConvexServer } from "@/lib/convex-server-test-helper";
 import { currentUserQuery } from "@/lib/convex-queries";
+import { endSessionStore } from "@/lib/end-session-store-test-helper";
 import type { PageConvexToken } from "@/lib/page-convex-token";
 import { asId } from "@/shared/ids";
 
@@ -200,6 +201,7 @@ async function openPage(pageConvexToken: PageConvexToken = {}) {
 
   onTestFinished(async () => {
     root.unmount();
+    await endSessionStore();
     observer.disconnect();
     await convex.close();
     reload.mockRestore();

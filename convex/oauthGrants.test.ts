@@ -1,20 +1,16 @@
 /// <reference types="vite/client" />
-import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
-import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api, components, internal } from "@/convex/_generated/api";
 import { api as betterAuthApi } from "@/convex/betterAuth/_generated/api";
 import authSchema from "@/convex/betterAuth/schema";
-import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import {
   APP_URL,
   CLIENT_METADATA,
   CONVEX_SITE_URL,
-  MCP_TEST_ENV,
   answerConsent,
   authorizationCode,
   authorizeQuery,
@@ -23,6 +19,7 @@ import {
   codeExchangeBody,
   connectAssistant,
   consentQuery,
+  createMcpOAuthApp,
   exchangeCode,
   fromClientIp,
   reauthorizationCode,
@@ -32,8 +29,6 @@ import {
   signInAdmin,
   tokenResponse,
 } from "@/convex/test/mcpOAuth.testHelper";
-
-const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 const authModules = import.meta.glob("./betterAuth/**/*.ts");
 
@@ -45,22 +40,9 @@ const liveRefreshTokens = z.object({
   page: z.array(z.object({ createdAt: z.number(), expiresAt: z.number() })),
 });
 
-beforeEach(() => {
-  for (const [name, value] of Object.entries(MCP_TEST_ENV)) vi.stubEnv(name, value);
-});
-
 afterEach(() => {
   vi.unstubAllEnvs();
 });
-
-function setUp(): TestConvexApp {
-  const t = convexTest(schema, modules);
-
-  registerRateLimiter(t);
-  registerBetterAuth(t, authModules);
-
-  return t;
-}
 
 function sessionCaller(t: TestConvexApp, accessToken: string) {
   return t.withIdentity({ issuer: CONVEX_SITE_URL, subject: claimsOf(accessToken).sub });
@@ -97,7 +79,7 @@ async function insertVerificationNoise(t: TestConvexApp) {
 }
 
 test("an access token lasts 15 minutes and its refresh token rotates and lasts 30 days", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { clientId, tokens } = await connectAssistant(t);
   const { iat, exp } = claimsOf(tokens.access_token);
 
@@ -124,7 +106,7 @@ test("an access token lasts 15 minutes and its refresh token rotates and lasts 3
 });
 
 test("a person sees each connected app on their account and revoking one stops it at once, which the app itself can't do", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { clientId, tokens, caller } = await connectAssistant(t, "read offline_access");
   const person = sessionCaller(t, tokens.access_token);
 
@@ -149,7 +131,7 @@ test("a person sees each connected app on their account and revoking one stops i
 });
 
 test("a token or authorization code from a revoked grant stays refused after the person connects the same app again", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { cookie, clientId, caller: revokedManage, tokens } = await connectAssistant(t);
   const pendingManageCode = await reauthorizationCode(t, cookie, clientId);
 
@@ -180,7 +162,7 @@ test("a token or authorization code from a revoked grant stays refused after the
 });
 
 test("connecting the app again with only read narrows the tokens it already holds", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { cookie, clientId, caller: earlierManage, tokens } = await connectAssistant(t);
 
   const narrower = authorizeQuery(clientId, "read offline_access");
@@ -208,7 +190,7 @@ test("connecting the app again with only read narrows the tokens it already hold
 });
 
 test("turning off AI assistants hides the OAuth server and revokes every connected app and unexchanged authorization code", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { cookie, clientId, tokens, caller } = await connectAssistant(t);
   const pendingCode = await reauthorizationCode(t, cookie, clientId);
 
@@ -255,7 +237,7 @@ test("turning off AI assistants hides the OAuth server and revokes every connect
 });
 
 test("a person whose Membership was revoked can't allow an AI assistant", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const cookie = await signInAdmin(t);
   const clientId = await registerClient(t);
   const oauthQuery = await consentQuery(t, cookie, clientId, "read");
@@ -279,7 +261,7 @@ test("a person whose Membership was revoked can't allow an AI assistant", async 
 });
 
 test("the consent page names the client, shows a verified host and https icon only for a CIMD client, and finds no missing client", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { tokens } = await connectAssistant(t);
   const person = sessionCaller(t, tokens.access_token);
   const userId = claimsOf(tokens.access_token).sub;
@@ -396,7 +378,7 @@ test("the consent page names the client, shows a verified host and https icon on
 });
 
 test("one address can register at most 20 clients an hour", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   await t.run(insertOrganization);
 
   const register = (ip: string) =>
@@ -415,7 +397,7 @@ test("one address can register at most 20 clients an hour", async () => {
 });
 
 test("environment variables switch off dynamic registration and client metadata documents", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   await t.run(insertOrganization);
 
   vi.stubEnv("MCP_DCR", "off");
@@ -436,7 +418,7 @@ test("environment variables switch off dynamic registration and client metadata 
 });
 
 test("revoking a person's Membership revokes all of their connected apps so re-granting Access requires reconnecting", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { caller: adaCaller, tokens: adaTokens } = await connectAssistant(t);
   const adaSession = sessionCaller(t, adaTokens.access_token);
 
@@ -521,7 +503,7 @@ test("revoking a person's Membership revokes all of their connected apps so re-g
 });
 
 test("revoking a Membership deletes the person's refresh tokens immediately even when verification has multiple pages", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { cookie, clientId, tokens: oldTokens } = await connectAssistant(t);
 
   await insertVerificationNoise(t);
@@ -564,7 +546,7 @@ test("a code issued under the revoked consent stays void even when the person re
   vi.useFakeTimers({ toFake: ["setTimeout"] });
 
   try {
-    const t = setUp();
+    const t = createMcpOAuthApp();
     const { cookie, clientId, tokens } = await connectAssistant(t);
     const staleCode = await reauthorizationCode(t, cookie, clientId);
 

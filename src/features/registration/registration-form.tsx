@@ -21,6 +21,7 @@ import { personEmailSchema, personNameSchema } from "@/shared/person";
 import {
   isSelectAnswer,
   participantAnswersSchema,
+  resolveAnswerString,
   validateParticipantAnswers,
 } from "@/shared/participant-answers";
 import { selectAnswerControl } from "@/features/participants/participant-form";
@@ -34,6 +35,8 @@ import {
 } from "@/features/registration/checkout-attempt";
 import { checkoutCancellationSettled } from "@/features/registration/use-checkout-cancellation";
 import { useRegistrationDraft } from "@/features/registration/use-registration-draft";
+import { useEarlyInput } from "@/features/registration/use-early-input";
+import { useOrgCountry } from "@/hooks/use-org-country";
 import { setDiscountCodeRefusal } from "@/features/registration/discount-code-refusal";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { WaitlistJoined } from "@/features/public-event/waitlist-joined";
@@ -407,6 +410,22 @@ export function RegistrationForm({
     },
   });
 
+  const orgCountry = useOrgCountry();
+
+  const formRef = useEarlyInput((name, value) => {
+    const question = fields.find(({ _id }) => name === `answers.${_id}`);
+    const answer = question ? resolveAnswerString(question, value, orgCountry) : value;
+
+    if (question?.type === "select" && !isSelectAnswer(answer)) return;
+
+    form.setFieldValue(
+      // SAFETY: The name comes from an input of this form, which is named after its field's path.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an element's name is only typed as a string
+      name as `answers.${string}`,
+      answer,
+    );
+  });
+
   function showOutcome(
     outcome: VerifiedOutcome,
     person: { name: string; email: string },
@@ -545,6 +564,7 @@ export function RegistrationForm({
         </Row>
 
         <form
+          ref={formRef}
           id={formId}
           noValidate
           aria-labelledby={headingId}

@@ -12,12 +12,17 @@ import { hydrateRoot } from "react-dom/client";
 import type { HydrationOptions } from "react-dom/client";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { fakeConvexServer } from "@/lib/convex-server-test-helper";
+import { endSessionStore } from "@/lib/end-session-store-test-helper";
 
 vi.stubEnv("VITE_APP_URL", "https://huia.example");
 
 vi.stubEnv("VITE_CONVEX_URL", "https://happy-animal-123.convex.cloud");
 
-/** What Convex answers to `udfPath`, with names ending in "before" or "after" a change to the data. */
+/**
+ * What Convex answers to `udfPath`, with names ending in "before" or "after" a change to the data.
+ * The event never fills up, because the waitlist form would load the spam check, which changes the
+ * register page's server HTML in a later case.
+ */
 function answer(udfPath: string, changed: boolean): Value {
   const when = changed ? "after" : "before";
 
@@ -36,7 +41,7 @@ function answer(udfPath: string, changed: boolean): Value {
     slug: "tech-night",
     status: "open",
     capacity: 10,
-    spotsRemaining: changed ? 0 : 1,
+    spotsRemaining: changed ? 2 : 1,
     ticketPriceCents: 0,
     startDate: Date.UTC(2027, 0, 15),
     imageUrl: null,
@@ -124,6 +129,7 @@ test.each([
   const heading = document.querySelector("h1");
   const { router, queryClient } = await pageRouter(false);
   onTestFinished(() => queryClient.clear());
+  onTestFinished(endSessionStore);
 
   await hydrate(router);
 

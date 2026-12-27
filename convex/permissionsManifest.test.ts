@@ -9,11 +9,11 @@ import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import {
   insertAdmin,
+  insertCampaign,
   insertEvent,
   insertHelper,
   insertOrganization,
   insertRegistration,
-  richTextDoc,
 } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { APP_URL } from "@/convex/test/mcpOAuth.testHelper";
@@ -553,21 +553,10 @@ async function setUpManifestFixture() {
       updatedAt: Date.now(),
     });
 
-    const campaignId = await ctx.db.insert("emailCampaigns", {
-      eventId: event._id,
-      subject: "Hello",
-      fields: [],
-      status: "sent",
+    const { _id: campaignId } = await insertCampaign(ctx, {
+      event,
       createdByUserId: admin.user._id,
-      recipientCount: 0,
-      batchesStarted: 0,
-      updatedAt: Date.now(),
-    });
-
-    await ctx.db.insert("emailCampaignBodies", {
-      campaignId,
-      eventId: event._id,
-      body: richTextDoc("Body"),
+      status: "sent",
     });
 
     const notificationId = await ctx.db.insert("notifications", {

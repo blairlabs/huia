@@ -116,12 +116,12 @@ function selectAnswerFromString(
  * Leave unmatched text for validation. Phone text uses an inferred international country when available,
  * otherwise the supplied country. Other strings and all non-string answers pass through unchanged.
  */
-export function resolveAnswerString(
+export function resolveAnswerString<Raw extends AnyParticipantAnswer>(
   field: Pick<AnswerFieldForValidation, "type" | "options">,
-  raw: AnyParticipantAnswer,
+  raw: Raw,
   country: string,
   keptOption: SelectAnswer | null = null,
-): AnyParticipantAnswer {
+): Raw | ParticipantAnswerInput {
   if (!Predicate.isString(raw)) return raw;
 
   switch (field.type) {

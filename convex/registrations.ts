@@ -114,6 +114,7 @@ import {
   findConflictingRegistration,
   confirmRegistration,
   importRowFieldValues,
+  deleteWaitlistEntryFor,
   insertRegistrationWithTicket,
   participantAnswersRejectionReason,
   registrationRejection,
@@ -918,6 +919,7 @@ export const importBatch = bulkMemberMutation({
 
     const created: CreatedRegistrationRow[] = [];
     const updated: UpdatedRegistrationRow[] = [];
+    let leftWaitlist = 0;
 
     for (const candidate of successfulCandidates) {
       if (candidate.reg) {
@@ -942,14 +944,18 @@ export const importBatch = bulkMemberMutation({
         continue;
       }
 
-      const { registrationId, ticketId } = await insertRegistrationWithTicket(ctx, {
-        event,
-        name: candidate.name,
-        email: candidate.email,
-        fieldValues: candidate.fieldValues,
-        sendConfirmationEmail: sendConfirmationEmails,
-      });
+      const { registrationId, ticketId, leftWaitlistCount } = await insertRegistrationWithTicket(
+        ctx,
+        {
+          event,
+          name: candidate.name,
+          email: candidate.email,
+          fieldValues: candidate.fieldValues,
+          sendConfirmationEmail: sendConfirmationEmails,
+        },
+      );
 
+      leftWaitlist += leftWaitlistCount;
       created.push({ rowNumber: candidate.rowNumber, registrationId, ticketId });
     }
 
@@ -966,7 +972,10 @@ export const importBatch = bulkMemberMutation({
       const latestEvent = countedEvent ?? event;
       const wasFull = await readIsEventFull(ctx, latestEvent);
 
-      await addRegistrationCounts(ctx, latestEvent._id, { registeredCount: created.length });
+      await addRegistrationCounts(ctx, latestEvent._id, {
+        registeredCount: created.length,
+        waitlistCount: -leftWaitlist,
+      });
       await applyFieldAnswerCountDeltas(ctx, fieldDeltas);
 
       await scheduleEventNotification(ctx, {
@@ -1167,6 +1176,12 @@ export const update = zMemberMutation({
       fieldValues,
       updatedAt: now,
     });
+
+    if (email !== reg.attendeeEmail && reg.capacityReleasedAt === undefined) {
+      await addRegistrationCounts(ctx, event._id, {
+        waitlistCount: -(await deleteWaitlistEntryFor(ctx, event._id, email)),
+      });
+    }
 
     await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
 

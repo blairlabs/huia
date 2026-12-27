@@ -37,9 +37,9 @@ export async function queueWaitlistEmails(
   event: Doc<"events">,
   reason: WaitlistEmailReason,
 ): Promise<void> {
-  if (event.waitlistCount === 0 || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) {
-    return;
-  }
+  const counted = await withRegistrationCounts(ctx, event);
+
+  if (counted.waitlistCount === 0 || !canEmailWaitlist(counted)) return;
 
   await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
     eventId: event._id,
@@ -47,15 +47,15 @@ export async function queueWaitlistEmails(
   });
 }
 
-/** Count Waitlist Entries eligible for notification (neither queued nor notified), falling back to `event.waitlistCount` if eligible entries exceed `countLimit`. */
+/** Count Waitlist Entries eligible for notification (neither queued nor notified), falling back to the whole Waitlist count if eligible entries exceed `countLimit`. */
 export async function countWaitlistEmailsToQueue(
   ctx: QueryCtx,
   event: Doc<"events">,
   countLimit = WAITLIST_EMAIL_COUNT_LIMIT,
 ): Promise<number> {
-  if (event.waitlistCount === 0 || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) {
-    return 0;
-  }
+  const counted = await withRegistrationCounts(ctx, event);
+
+  if (counted.waitlistCount === 0 || !canEmailWaitlist(counted)) return 0;
 
   const pending = await ctx.db
     .query("waitlistEntries")
@@ -64,5 +64,5 @@ export async function countWaitlistEmailsToQueue(
     )
     .take(countLimit + 1);
 
-  return pending.length > countLimit ? event.waitlistCount : pending.length;
+  return pending.length > countLimit ? counted.waitlistCount : pending.length;
 }

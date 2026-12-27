@@ -5,7 +5,7 @@ import {
   verifiedSubmissionAction,
   zMemberMutation,
 } from "@/convex/lib/functions";
-import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
+import { addRegistrationCounts, withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { z } from "zod";
@@ -366,8 +366,7 @@ export const completeJoin = zInternalMutation({
       updatedAt: now,
     });
 
-    const counts = { waitlistCount: event.waitlistCount + 1 };
-    await ctx.db.patch("events", event._id, counts);
+    await addRegistrationCounts(ctx, event._id, { waitlistCount: 1 });
     await consumeVerificationCode(ctx, check.verificationCodeId, {
       flow: "waitlist-join",
       entryId,
@@ -377,7 +376,7 @@ export const completeJoin = zInternalMutation({
     await scheduleEventNotification(ctx, {
       orgId: event.orgId,
       kind: "waitlist.joined",
-      event: { ...event, ...counts },
+      event,
       person: name,
       url: eventDashboardUrl(event._id, "waitlist"),
     });
@@ -608,20 +607,18 @@ export const importBatch = bulkMemberMutation({
     let queued = new Set<Id<"waitlistEntries">>();
 
     if (imported > 0) {
-      const counts = { waitlistCount: event.waitlistCount + imported };
-      await ctx.db.patch("events", event._id, counts);
-      const updated = { ...event, ...counts };
+      await addRegistrationCounts(ctx, event._id, { waitlistCount: imported });
 
       queued = await queueEntryEmails(
         ctx,
-        updated,
+        event,
         created.map((row) => row.waitlistEntryId),
         "registration-opened",
       );
       await scheduleEventNotification(ctx, {
         orgId: event.orgId,
         kind: "waitlist.imported",
-        event: updated,
+        event,
         count: imported,
         url: eventDashboardUrl(event._id, "waitlist"),
       });
@@ -683,16 +680,11 @@ export const remove = memberMutation({
     const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
     await ctx.db.delete("waitlistEntries", entryId);
 
-    const counts = {
-      waitlistCount: Math.max(0, event.waitlistCount - 1),
-      updatedAt: Date.now(),
-    };
-
-    await ctx.db.patch("events", event._id, counts);
+    await addRegistrationCounts(ctx, event._id, { waitlistCount: -1 });
     await scheduleEventNotification(ctx, {
       orgId: event.orgId,
       kind: "waitlist.entry_deleted",
-      event: { ...event, ...counts },
+      event,
       person: entry.name,
       url: eventDashboardUrl(event._id, "waitlist"),
     });
@@ -733,16 +725,11 @@ export const removeMany = bulkMemberMutation({
       await ctx.db.delete("waitlistEntries", entry._id);
     }
 
-    const counts = {
-      waitlistCount: Math.max(0, event.waitlistCount - entries.length),
-      updatedAt: Date.now(),
-    };
-
-    await ctx.db.patch("events", event._id, counts);
+    await addRegistrationCounts(ctx, event._id, { waitlistCount: -entries.length });
     await scheduleEventNotification(ctx, {
       orgId: event.orgId,
       kind: "waitlist.entry_deleted",
-      event: { ...event, ...counts },
+      event,
       person: entries.length === 1 ? firstEntry.name : undefined,
       count: entries.length,
       url: eventDashboardUrl(event._id, "waitlist"),

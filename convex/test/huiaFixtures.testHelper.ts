@@ -97,7 +97,6 @@ export async function insertEvent(
     checkInSessions,
     activeCheckInSessionId,
     lastDaySort: 0,
-    waitlistCount: 0,
     updatedAt: Date.now(),
   });
 

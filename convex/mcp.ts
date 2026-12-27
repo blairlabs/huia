@@ -154,7 +154,7 @@ export const getEvent = memberQuery({
       activeCheckInSessionId: event.activeCheckInSessionId,
       registeredCount: counted.registeredCount,
       checkedInCount: checkIns.checkedInCount,
-      waitlistCount: event.waitlistCount,
+      waitlistCount: counted.waitlistCount,
       heldCount: counted.heldCount,
       createdAt: event._creationTime,
       updatedAt: event.updatedAt,

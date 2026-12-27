@@ -8,7 +8,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
 import { readCheckInCounts } from "@/convex/lib/checkInCounts";
-import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
+import { addRegistrationCounts, readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 import {
   insertAdmin,
@@ -59,7 +59,7 @@ async function countsAsRead(ctx: QueryCtx, event: Doc<"events">): Promise<Counts
     readCheckInCounts(ctx, event._id),
   ]);
 
-  return { ...registrations, waitlistCount: event.waitlistCount, ...checkIns };
+  return { ...registrations, ...checkIns };
 }
 
 /** Recount an Event's counts from the source documents: Registrations, Checkouts, Waitlist Entries and Tickets. */
@@ -180,7 +180,7 @@ async function insertUncountedRegistration(
 }
 
 /**
- * An Event that existed before counts moved off it: its documents carry every count, and no count rows exist.
+ * An Event that existed before counts moved off it: its documents carry its seat and Check-in counts, and its only count row holds its Waitlist count.
  * Seats: 3 registered (2 checked in), 1 released and 1 held.
  */
 async function insertPreExistingEvent(
@@ -242,10 +242,11 @@ async function insertPreExistingEvent(
     registeredCount: 3,
     releasedRegistrationCount: 1,
     heldCount: 1,
-    waitlistCount: 1,
     checkedInCount: 2,
     checkInSessions: [{ id: sessionId, name: "Session 1", checkedInCount: 2 }],
   });
+
+  await addRegistrationCounts(ctx, event._id, { waitlistCount: 1 });
 
   const stored = await ctx.db.get("events", event._id);
 

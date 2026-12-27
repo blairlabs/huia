@@ -13,6 +13,7 @@ import {
   insertRegistration,
   eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -214,9 +215,9 @@ async function seedOriginal(t: TestApp) {
       releasedRegistrationCount: 1,
       registeredCount: 3,
       checkedInCount: 2,
-      waitlistCount: 1,
       heldCount: 5,
     });
+    await addRegistrationCounts(ctx, event._id, { waitlistCount: 1 });
 
     return { event, user, bannerStorageId, sponsorStorageId };
   });

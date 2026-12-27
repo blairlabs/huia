@@ -554,7 +554,7 @@ async function seedEvent(
     });
   }
 
-  await ctx.db.patch("events", eventId, { waitlistCount: fixture.waitlist?.length ?? 0 });
+  await addRegistrationCounts(ctx, eventId, { waitlistCount: fixture.waitlist?.length ?? 0 });
 
   for (const campaign of fixture.campaigns ?? []) {
     await insertCampaign(ctx, event, fields, registrations, campaign, organiser.userId);

@@ -100,7 +100,7 @@ test("Registrations, Seat holds and deletes keep counts exact without writing th
   expect(counts.stored).toEqual({ registeredCount: 1, heldCount: 0, releasedRegistrationCount: 0 });
   expect(counts.stored.registeredCount).toBe(counts.registered);
   expect(await t.query(api.events.queries.getPublic, { eventSlug: event.slug })).toMatchObject({
-    event: { spotsRemaining: 4 },
+    event: { isFull: false },
   });
 });
 

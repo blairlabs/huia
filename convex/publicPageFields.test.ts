@@ -11,6 +11,7 @@ import {
   insertRegistration,
   richTextDoc,
 } from "@/convex/test/huiaFixtures.testHelper";
+import { itemAt } from "@/shared/item-at-test-helper";
 import { TINY_PNG } from "@/shared/image-test-fixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -24,24 +25,38 @@ const SCHEDULE = {
 
 const EVENT_PAGE_EVENT_KEYS = [
   "_id",
-  "capacity",
   "contactEmail",
   "description",
   "endDate",
   "endTime",
   "imageSrcSet",
   "imageUrl",
+  "isFull",
   "latitude",
   "location",
   "longitude",
   "name",
   "slug",
-  "spotsRemaining",
   "startDate",
   "startTime",
   "status",
   "ticketPriceCents",
   "waitlistConfirmationText",
+];
+
+const EVENT_CARD_KEYS = [
+  "_id",
+  "endDate",
+  "endTime",
+  "excerpt",
+  "imageUrl",
+  "isFull",
+  "location",
+  "name",
+  "slug",
+  "startDate",
+  "startTime",
+  "ticketPriceCents",
 ];
 
 const EVENT_PAGE_ORG_KEYS = [
@@ -205,6 +220,22 @@ test("getPreview returns only the fields the event page uses", async () => {
   expect(sortedKeys(page)).toEqual(["event", "fields", "org"]);
   expect(sortedKeys(page?.event)).toEqual(EVENT_PAGE_EVENT_KEYS);
   expect(sortedKeys(page?.org)).toEqual(EVENT_PAGE_ORG_KEYS);
+});
+
+test("the public Event list and feed say whether an Event is full, not how many spots are left", async () => {
+  const { t } = await setUpFilledInEvent();
+
+  const list = await t.query(api.organizations.listPublicEvents, {
+    paginationOpts: { numItems: 10, cursor: null },
+    now: 0,
+  });
+
+  const feed = await t.query(api.organizations.getEventFeed, { now: 0 });
+
+  expect(sortedKeys(itemAt(list.page, 0))).toEqual([...EVENT_CARD_KEYS, "imageSrcSet"].toSorted());
+  expect(sortedKeys(itemAt(feed?.events ?? [], 0))).toEqual(
+    [...EVENT_CARD_KEYS, "publishedAt", "status"].toSorted(),
+  );
 });
 
 test("getPublicPage returns only the fields the organisation page uses", async () => {

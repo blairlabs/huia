@@ -2,7 +2,6 @@ import { useCallback, useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
-import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { Result } from "effect";
 import { toast, toastError } from "@/lib/toast";
@@ -19,6 +18,7 @@ import { ContentPage } from "@/components/content-page";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
+import { checkInSearchQuery } from "@/features/check-in/check-in-search-query";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
 import { DoorListButton } from "@/features/door-list/door-list-button";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
@@ -231,12 +231,7 @@ export function CheckInPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search.trim(), { wait: 250 });
 
-  const { data: matches } = useQuery(
-    convexQuery(
-      api.registrations.searchForCheckIn,
-      debouncedSearch ? { eventId, term: debouncedSearch } : "skip",
-    ),
-  );
+  const { data: matches } = useQuery(checkInSearchQuery(eventId, debouncedSearch));
 
   const checkInWithRollingQr = useMutation(api.tickets.checkInWithRollingQr);
   const checkInByTicketId = useMutation(api.tickets.checkInByTicketId);

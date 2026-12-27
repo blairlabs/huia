@@ -1,4 +1,3 @@
-import { listParticipantFields } from "@/convex/lib/participantFields";
 import { v, ConvexError } from "convex/values";
 import * as Result from "effect/Result";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -17,7 +16,7 @@ import { eventSchedule } from "@/shared/event-schedule";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { parseRollingTicketPayload, verifyTotp } from "@/convex/lib/totp";
 
-/** Fetch a Ticket's public view by access token, excluding admin-only Participant Fields and non-public Event slugs, or `null` if not found. */
+/** Fetch a Ticket's public view by access token, limited to the fields the Ticket page uses and without a non-public Event's slug, or `null` if not found. */
 export const getByAccessToken = ticketQuery({
   args: {},
   handler: async (ctx) => {
@@ -30,12 +29,6 @@ export const getByAccessToken = ticketQuery({
 
     if (!registration || !event || !org) return null;
 
-    const fields = await listParticipantFields(ctx, event._id);
-
-    const publicIds = new Set(
-      fields.filter((field) => field.filledBy !== "admin").map((field) => String(field._id)),
-    );
-
     const activeSession = getActiveCheckInSession(event);
     const activeCheckIn = ticketCheckInForSession(ticket.checkIns, activeSession.id);
 
@@ -43,10 +36,8 @@ export const getByAccessToken = ticketQuery({
 
     return {
       registration: {
-        ...registration,
-        fieldValues: Object.fromEntries(
-          Object.entries(registration.fieldValues).filter(([id]) => publicIds.has(id)),
-        ),
+        attendeeName: registration.attendeeName,
+        attendeeEmail: registration.attendeeEmail,
       },
       event: {
         name: event.name,

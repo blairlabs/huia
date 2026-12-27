@@ -16,6 +16,7 @@ import { readCheckInCounts, withoutStoredCheckInCounts } from "@/convex/lib/chec
 import { assertTablePageSize, emptyPage, paginateToExactEnd } from "@/convex/lib/tablePages";
 import schema from "@/convex/schema";
 import { eventStatus } from "@/convex/tables/events";
+import { eventSchedule } from "@/shared/event-schedule";
 import { deriveEventLifecycle } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview } from "@/convex/lib/images";
@@ -27,7 +28,7 @@ import { activeParticipantFieldOptions } from "@/shared/participant-fields";
 import { OVERVIEW_WORKING_SET_LIMIT, selectOverviewWorkingSet } from "@/convex/lib/orgOverview";
 import { sortOrderSchema } from "@/shared/table-page";
 import { todayInTimeZone } from "@/shared/time-zone";
-import { toPublicOrg } from "@/convex/organizations";
+import { toPublicEventOrg } from "@/convex/organizations";
 
 /** Lists up to the capped read limit of Events for the member's Organisation, excluding Drafts and `previewToken` unless `events:read-drafts` is granted, and without the Check-in counts the Event document stored before `eventCheckInCounts`. */
 export const listForOrg = memberQuery({
@@ -238,18 +239,21 @@ function withoutPreviewToken<T extends Pick<Doc<"events">, "previewToken">>(even
 }
 
 function toPublicEvent(event: Doc<"events">) {
-  const {
-    previewToken: _preview,
-    checkedInCount: _legacyCheckedInCount,
-    registeredCount: _legacyRegisteredCount,
-    heldCount: _legacyHeldCount,
-    releasedRegistrationCount: _legacyReleasedCount,
-    checkInSessions: _sessions,
-    activeCheckInSessionId: _active,
-    ...rest
-  } = event;
-
-  return rest;
+  return {
+    _id: event._id,
+    slug: event.slug,
+    name: event.name,
+    status: event.status,
+    description: event.description,
+    location: event.location,
+    latitude: event.latitude,
+    longitude: event.longitude,
+    ...eventSchedule(event),
+    contactEmail: event.contactEmail,
+    ticketPriceCents: event.ticketPriceCents,
+    capacity: event.capacity,
+    waitlistConfirmationText: event.waitlistConfirmationText,
+  };
 }
 
 function toPublicField(field: Doc<"participantFields">) {
@@ -285,7 +289,7 @@ async function publicEventPayload(
       spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
       ...(await publicEventImage(ctx, event)),
     },
-    org: await toPublicOrg(ctx, org),
+    org: await toPublicEventOrg(ctx, org),
     fields,
   };
 }

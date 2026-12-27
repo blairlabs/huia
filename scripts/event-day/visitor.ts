@@ -174,7 +174,7 @@ export const verifyEmail = Effect.fn("verifyEmail")(function* (world: World, per
   }
 });
 
-const joinWaitlist = Effect.fnUntraced(function* (
+export const joinWaitlist = Effect.fn("joinWaitlist")(function* (
   world: World,
   client: ConvexClient,
   person: Person,
@@ -247,12 +247,15 @@ export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (
   person: Person,
   saved?: Verification,
 ) {
-  const { client, page, readPage } = yield* openEventPage(world, person);
+  const { client, page, readPage, network } = yield* openEventPage(world, person);
   const verification = saved ?? (yield* verifyEmail(world, person));
 
   if (!verification) return undefined;
 
   return {
+    client,
+    network,
+    verification,
     page,
     readPage,
     submit: (shown: PublicEvent) => submitFreeForm(world, client, shown, person, verification),
@@ -260,8 +263,7 @@ export const fillInFreeForm = Effect.fn("fillInFreeForm")(function* (
 });
 
 /** The connection drops while the form is on its way and comes back a few seconds later. The page can't know whether it arrived. */
-const loseConnection = Effect.fnUntraced(function* (
-  world: World,
+export const loseConnection = Effect.fn("loseConnection")(function* (
   { cutDuringNextRequest, restore }: LosableNetwork,
   submit: Effect.Effect<unknown, Refused | Broken>,
 ) {
@@ -275,7 +277,6 @@ const loseConnection = Effect.fnUntraced(function* (
   );
 
   yield* Effect.all([cut, unanswered], { concurrency: "unbounded", discard: true });
-  world.ledger.reached.add("someone lost their connection while sending the form");
 });
 
 const registerFree = Effect.fnUntraced(function* (
@@ -303,7 +304,8 @@ const registerFree = Effect.fnUntraced(function* (
   }
 
   if (person.habit === "loses-connection") {
-    yield* loseConnection(world, network, submit(verification.verificationCode));
+    yield* loseConnection(network, submit(verification.verificationCode));
+    world.ledger.reached.add("someone lost their connection while sending the form");
   }
 
   const clicks = person.habit === "double-clicks" ? 2 : 1;
@@ -332,19 +334,25 @@ const registerFree = Effect.fnUntraced(function* (
   return first?.kind;
 });
 
-const askForTicketAgain = Effect.fnUntraced(function* (
+export const askForTicketAgain = Effect.fn("askForTicketAgain")(function* (
   world: World,
   client: ConvexClient,
   person: Person,
   verification: Verification,
+  /** Connection to lose while the first try is on its way. */
+  network?: LosableNetwork,
 ) {
-  const sent = yield* attempt(world.ledger, "Ask for the ticket email again", () =>
+  const ask = attempt(world.ledger, "Ask for the ticket email again", () =>
     client.action(api.registrations.resendTicketWithCode, {
       eventSlug: world.events[person.event].slug,
       email: person.typesEmailAs,
       ...verification,
     }),
   );
+
+  if (network) yield* loseConnection(network, ask);
+
+  const sent = yield* ask;
 
   if (sent.kind === "sent") {
     world.ledger.resends.push({ event: person.event, email: person.email });
@@ -402,7 +410,11 @@ const stripeSession = Schema.Struct({
 
 const parseStripeSession = Schema.decodeUnknownSync(stripeSession);
 
-const pressOnStripe = (world: World, sessionId: string, button: "pay" | "pay-delayed" | "expire") =>
+export const pressOnStripe = (
+  world: World,
+  sessionId: string,
+  button: "pay" | "pay-delayed" | "expire",
+) =>
   attempt(world.ledger, "Use the payment page", async () => {
     const reply = await fetch(`${world.services.stripeUrl}/checkout/${sessionId}/${button}`, {
       method: "POST",
@@ -426,7 +438,7 @@ const readStripeSession = (world: World, sessionId: string) =>
   });
 
 /** Sends Stripe's "payment finished" webhook the way Stripe does, `times` times at once with one event ID. */
-const sendPaymentWebhook = Effect.fnUntraced(function* (
+export const sendPaymentWebhook = Effect.fn("sendPaymentWebhook")(function* (
   world: World,
   sessionId: string,
   times: number,
@@ -474,10 +486,6 @@ const sendPaymentWebhook = Effect.fnUntraced(function* (
   if (statuses.some((status) => status !== 200)) {
     yield* reportProblem(world, `Huia never accepted the payment webhook for ${sessionId}`);
   }
-
-  world.ledger.reached.add(
-    times > 1 ? "a payment webhook arrived twice" : "a payment webhook arrived late",
-  );
 });
 
 /** Waits on the "payment successful" page until it shows the ticket, checking with Stripe as that page does. */
@@ -526,7 +534,7 @@ export const letPaymentExpire = Effect.fn("letPaymentExpire")(function* (
 }, Effect.scoped);
 
 /** Reads the ticket link from the confirmation email, for someone who closed the tab before seeing it. */
-const ticketFromEmail = (world: World, person: Person) =>
+export const ticketFromEmail = (world: World, person: Person) =>
   waitFor(`The confirmation email to ${person.id}`, () => {
     const subject = confirmationSubject(world.events[person.event].name);
     const email = world.inbox.find((mail) => mail.to === person.email && mail.subject === subject);
@@ -550,7 +558,7 @@ export const fillInPaidForm = Effect.fn("fillInPaidForm")(function* (
   person: Person,
   submissionKey: string = randomUUID(),
 ) {
-  const { client, page } = yield* openEventPage(world, person, submissionKey);
+  const { client, page, network } = yield* openEventPage(world, person, submissionKey);
 
   yield* Effect.sleep(person.fillsFormForMs);
 
@@ -560,6 +568,7 @@ export const fillInPaidForm = Effect.fn("fillInPaidForm")(function* (
 
   return {
     client,
+    network,
     page,
     submissionKey,
     verification,
@@ -641,6 +650,12 @@ const visitPaidEvent = Effect.fnUntraced(function* (
   if (!form) return "gave up after being told to wait";
 
   const { page, submissionKey, checkOut } = form;
+
+  if (person.habit === "loses-connection") {
+    yield* loseConnection(form.network, checkOut(DISCOUNTS[person.payment]));
+    world.ledger.reached.add("someone lost their connection on the way to the payment page");
+  }
+
   let answer = yield* checkOut(DISCOUNTS[person.payment]);
 
   if (answer.kind === "discount-code-rejected") {
@@ -707,6 +722,9 @@ const visitPaidEvent = Effect.fnUntraced(function* (
   if (isLate) yield* Effect.sleep(LATE_WEBHOOK_MS);
 
   yield* sendPaymentWebhook(world, sessionId, isLate ? 1 : 2);
+  world.ledger.reached.add(
+    isLate ? "a payment webhook arrived late" : "a payment webhook arrived twice",
+  );
   recordTicket(world, page, person, yield* ticketFromEmail(world, person), price);
 
   return "registered";

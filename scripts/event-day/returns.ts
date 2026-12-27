@@ -5,7 +5,16 @@ import type { Person } from "./cast.ts";
 import { attempt } from "./client.ts";
 import { eventIdOf, openHelper } from "./doors.ts";
 import { causeOf, note, workAround } from "./ledger.ts";
-import { fillInFreeForm, phoneAddress, recordTicket, verifyEmail, visit } from "./visitor.ts";
+import {
+  askForTicketAgain,
+  fillInFreeForm,
+  joinWaitlist,
+  loseConnection,
+  phoneAddress,
+  recordTicket,
+  verifyEmail,
+  visit,
+} from "./visitor.ts";
 import { StoryError, reportProblem } from "./world.ts";
 import type { Verification, World } from "./world.ts";
 
@@ -124,4 +133,48 @@ export const useSavedCodes = Effect.fn("useSavedCodes")(function* (world: World)
     yield* registerForConference(world, person);
     yield* note(world.ledger, `${person.id} registered with a new code after the first expired`);
   }
+}, Effect.scoped);
+
+/** Someone is told the fair is full and joins the waitlist, but their connection drops before the answer comes. They press the button again. */
+export const loseWaitlistAnswer = Effect.fn("loseWaitlistAnswer")(function* (world: World) {
+  const person = planGuest(world.seed, "fair", "Kahu");
+  const form = yield* fillInFreeForm(world, person);
+
+  if (!form) return yield* reportProblem(world, `${person.id} never got a verification code`);
+
+  const answer = yield* form.submit(form.page);
+
+  if (answer.kind !== "full") {
+    return yield* reportProblem(world, `${person.id} came to a full fair and got: ${answer.kind}`);
+  }
+
+  world.ledger.refusals.push({ step: "Register", message: "full", cause: "event is full" });
+
+  const join = joinWaitlist(world, form.client, person, form.verification);
+
+  yield* loseConnection(form.network, join);
+  yield* join;
+  world.ledger.outcomes.set(person.id, { event: "fair", outcome: "joined the waitlist" });
+  world.ledger.reached.add("someone lost their connection while joining the waitlist");
+}, Effect.scoped);
+
+/** Someone asks for their ticket email again, and their connection drops before the answer comes. They ask once more, which must not send it twice. */
+export const loseResendAnswer = Effect.fn("loseResendAnswer")(function* (world: World) {
+  const person = planGuest(world.seed, "conference", "Tia");
+
+  yield* registerForConference(world, person);
+
+  const onPhone = { ...person, address: phoneAddress(world, person) };
+  const form = yield* fillInFreeForm(world, onPhone);
+
+  if (!form) return yield* reportProblem(world, `${person.id} never got a verification code`);
+
+  const answer = yield* form.submit(form.page);
+
+  if (answer.kind !== "already-registered") {
+    return yield* reportProblem(world, `${person.id} registered twice and got: ${answer.kind}`);
+  }
+
+  yield* askForTicketAgain(world, form.client, onPhone, form.verification, form.network);
+  world.ledger.reached.add("someone lost their connection while asking for their ticket again");
 }, Effect.scoped);

@@ -752,7 +752,7 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
       const expected = {
         "Removed registration": ledger.removed.length,
         "Undid check-in": ledger.undone.length,
-        "Created event": Object.keys(events).length,
+        "Created event": Object.keys(events).length + ledger.passingEvents.length,
         "Created campaign": ledger.campaigns.length,
       };
 

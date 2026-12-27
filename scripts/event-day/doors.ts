@@ -540,19 +540,40 @@ const LOST_SCAN: RuleInfo = {
     "A helper scans someone in without a network, reloads the page because nothing happens, and never learns that the person was not checked in.",
 };
 
-/** Waits until the page holds a change it has not sent, such as a scan made offline. It asks the page itself, by checking whether the page would object to being closed. */
-async function waitForUnsentChange(page: Page): Promise<boolean> {
-  for (let tries = 0; tries < 50; tries += 1) {
-    const isUnsent = await page.evaluate(
-      () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
-    );
+/** Listens to the page's own QR code reader, which runs in a worker, so that a scan is known to have been read while nothing can reach Huia. */
+async function listenToQrReader(page: Page) {
+  const readers = await Promise.all(
+    page.workers().map(
+      async (worker) =>
+        await worker.evaluateHandle(() => {
+          const answer = globalThis.postMessage.bind(globalThis);
+          const read: string[] = [];
 
-    if (isUnsent) return true;
+          Object.assign(globalThis, {
+            postMessage: (message: { readonly value?: string | null }) => {
+              if (message.value) read.push(message.value);
 
-    await page.waitForTimeout(200);
-  }
+              answer(message);
+            },
+          });
 
-  return false;
+          return read;
+        }),
+    ),
+  );
+
+  /** Waits until the reader has read `payload`, for as long as a helper would hold the ticket up. */
+  return async (payload: string) => {
+    for (let tries = 0; tries < 50; tries += 1) {
+      const codes = await Promise.all(readers.map(async (read) => await read.jsonValue()));
+
+      if (codes.flat().includes(payload)) return true;
+
+      await page.waitForTimeout(200);
+    }
+
+    return false;
+  };
 }
 
 /** Scans a ticket without a network, reloads the page as a helper would when nothing happens, and opens it again once the network is back. */
@@ -565,7 +586,7 @@ export const reloadWithoutNetwork = Effect.fn("reloadWithoutNetwork")(function* 
 
   if (payload === null) return;
 
-  const { isUnsent, isWarned } = yield* inBrowser(
+  const { isRead, isWarned } = yield* inBrowser(
     world,
     "Reload the check-in page while offline",
     async () => {
@@ -573,26 +594,33 @@ export const reloadWithoutNetwork = Effect.fn("reloadWithoutNetwork")(function* 
 
       /** Chromium only asks before leaving a page that someone has touched. */
       await page.getByRole("textbox", { name: "Search participants" }).click();
+      /** On a phone the search is below the camera, and Chromium pauses a video that is off screen. */
+      await page.locator("video").scrollIntoViewIfNeeded();
       page.once("dialog", (dialog) => {
         warnings.push(dialog.type());
         void dialog.accept();
       });
+
+      const hasRead = await listenToQrReader(page);
+
       await setNetworkDown(true);
       await pointCameraAt(cameraFile, qrVideo(payload));
 
-      const scanned = await waitForUnsentChange(page);
+      const scanned = await hasRead(payload);
 
+      /** The page handles the code as soon as it is read. */
+      await page.waitForTimeout(500);
       await page.evaluate(() => window.location.reload()).catch(() => null);
       await page.waitForTimeout(2_000);
       await pointCameraAt(cameraFile, videoOf(blankFrame()));
       await setNetworkDown(false);
       await openEventPage(world, page, ticket.event, "/check-in");
 
-      return { isUnsent: scanned, isWarned: warnings.length > 0 };
+      return { isRead: scanned, isWarned: warnings.length > 0 };
     },
   );
 
-  if (!isUnsent) {
+  if (!isRead) {
     return yield* reportProblem(world, `${helper}'s camera never read the ticket shown offline`);
   }
 

@@ -394,6 +394,50 @@ export const exportParticipants = (world: World, page: Page, key: EventKey) =>
     );
   });
 
+/** Puts a table into the CSV form a spreadsheet saves. */
+export const csvOf = (rows: readonly (readonly string[])[]) =>
+  rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n");
+
+/**
+ * Imports a CSV file of participants through the dialog.
+ *
+ * @returns The dialog's own summary, such as "40 / 40 processed · 40 imported · 0 failed", and the rows it refused.
+ */
+export const importParticipants = (
+  world: World,
+  page: Page,
+  key: EventKey,
+  csv: string,
+  { sendsEmail }: { readonly sendsEmail: boolean },
+) =>
+  inBrowser(world, "Import participants", async () => {
+    await openEventPage(world, page, key, "/participants");
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Import" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Import participants" });
+
+    await dialog.getByLabel("CSV file").setInputFiles({
+      name: "participants.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv),
+    });
+
+    if (sendsEmail) await dialog.getByRole("checkbox", { name: /Send registration/ }).click();
+
+    await dialog.getByRole("button", { name: "Import", exact: true }).click();
+
+    const total = csv.split("\r\n").length - 1;
+    const summary = dialog.getByText(new RegExp(`^${total} / ${total} processed`));
+
+    await summary.waitFor({ timeout: 120_000 });
+
+    return {
+      summary: await summary.innerText(),
+      refused: await dialog.getByRole("row").filter({ hasNotText: "Reason" }).allInnerTexts(),
+    };
+  });
+
 /** Exports the organisation's audit log. */
 export const exportAuditLog = (world: World, page: Page) =>
   inBrowser(world, "Export the audit log", async () => {

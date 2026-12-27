@@ -77,6 +77,8 @@ export type Sizes = {
   readonly dinnerPeople: number;
   readonly dinnerSeats: number;
   readonly conferencePeople: number;
+  /** How many people the organiser adds to the conference from a spreadsheet during the rush. */
+  readonly importedPeople: number;
   readonly helpers: number;
   readonly cancellations: number;
   /** How long the first registrations take to pour in. */
@@ -95,6 +97,7 @@ export const PROFILES = {
     dinnerPeople: 14,
     dinnerSeats: 10,
     conferencePeople: 12,
+    importedPeople: 40,
     helpers: 3,
     cancellations: 3,
     swarmMs: 8_000,
@@ -107,6 +110,7 @@ export const PROFILES = {
     dinnerPeople: 60,
     dinnerSeats: 36,
     conferencePeople: 60,
+    importedPeople: 600,
     helpers: 6,
     cancellations: 10,
     swarmMs: 90_000,
@@ -143,7 +147,7 @@ const LAST_NAMES = ["Ngāta", "Walker", "O'Brien", "Okafor", "Tāne", "Müller",
 export const MARKUP_NAME = "<b>Bobby</b>";
 
 /** Names that real forms get and that often break something: other scripts, emoji, very long, and ones a spreadsheet or page could run. */
-const UNUSUAL_NAMES = [
+export const UNUSUAL_NAMES = [
   "李小龍",
   "محمد عبد الله",
   "Zoë 🎈 Fairweather",
@@ -264,14 +268,16 @@ export function planPeople(seed: string, sizes: Sizes): Person[] {
       const name = random.chance(ODD_NAME) ? random.pick(UNUSUAL_NAMES) : plainName;
       const email = `${id}${random.chance(0.15) ? "+tickets" : ""}@example.org`;
 
+      /** Someone at the dinner already has a payment to get right, so their form is filled in once. The first buyer loses their connection just as they press the button. */
+      const dinerHabit: Habit = turn === 0 ? "loses-connection" : "none";
+
       return {
         id,
         name,
         email,
         typesEmailAs: random.chance(0.15) ? ` ${email.toUpperCase()} ` : email,
         event,
-        /** Someone at the dinner already has a payment to get right, so their form is filled in once. */
-        habit: event === "dinner" ? "none" : (HABITS[turn % HABITS.length] ?? "none"),
+        habit: event === "dinner" ? dinerHabit : (HABITS[turn % HABITS.length] ?? "none"),
         payment: PAYMENTS[turn % PAYMENTS.length] ?? "pays",
         address: random.chance(ON_VENUE_WIFI)
           ? VENUE_WIFI

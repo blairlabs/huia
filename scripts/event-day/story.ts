@@ -47,7 +47,16 @@ import { OVERSOLD_RULE, PAYMENT_RULES, SEAT_RULES, SWARM_RULES } from "./rules.t
 import type { RuleInfo } from "./rules.ts";
 import { letPaymentExpire, visit, waitAskedFor } from "./visitor.ts";
 import { contestedTasting, questionsChange } from "./organizerChanges.ts";
-import { deleteAndReturn, registerForTwoEvents, saveCode, useSavedCodes } from "./returns.ts";
+import { deleteEventDuringPayment } from "./deletedEvent.ts";
+import { importDuringRush, importIntoFullFair, isImported } from "./imports.ts";
+import {
+  deleteAndReturn,
+  loseResendAnswer,
+  loseWaitlistAnswer,
+  registerForTwoEvents,
+  saveCode,
+  useSavedCodes,
+} from "./returns.ts";
 import { carryOn, checkNow, openSeats } from "./scenes.ts";
 import type { StaffAccount } from "./services.ts";
 import { StoryError, readTable, reportProblem, takeMoment, waitFor } from "./world.ts";
@@ -310,7 +319,16 @@ const registerInBrowser = Effect.fnUntraced(function* (
       return await Promise.race([
         page.waitForURL(next).then(() => false),
         full.waitFor().then(() => true),
-      ]);
+      ]).catch(async (cause: unknown) => {
+        const shown = await page.locator("main").innerText();
+
+        throw new StoryError({
+          operation: "enterCode",
+          reason: "TimedOut",
+          message: `The page still showed: ${shown.replaceAll("\n", " / ")}`,
+          cause,
+        });
+      });
     });
 
   const newestCode = waitFor("The browser visitor's next verification email", () =>
@@ -507,6 +525,8 @@ const swarm: Scene = {
           contestedTasting(world),
           exportDuringRush(world),
           registerForTwoEvents(world),
+          importDuringRush(world),
+          loseResendAnswer(world),
           world.sizes.codesExpire ? saveCode(world) : Effect.void,
           ...browsers,
         ].map(carryOn(world)),
@@ -522,6 +542,8 @@ const swarm: Scene = {
     if (heldTickets(world.ledger, "fair").length >= world.sizes.fairSeats) {
       yield* carryOn(world)(readFullEventPage(world, "fair"));
       world.ledger.reached.add("a late visitor saw that the fair is full");
+      yield* carryOn(world)(loseWaitlistAnswer(world));
+      yield* carryOn(world)(importIntoFullFair(world));
     }
   }, Effect.scoped),
 };
@@ -633,6 +655,7 @@ const paymentsFallThrough: Scene = {
       { concurrency: 3, discard: true },
     );
 
+    yield* Effect.forkScoped(carryOn(world)(deleteEventDuringPayment(world)));
     yield* openSeats(world, "dinner", "an expired payment", expire, Number.POSITIVE_INFINITY);
     yield* openSeats(world, "dinner", "a cancelled payment", cancel, Number.POSITIVE_INFINITY);
     yield* checkNow(world, "after payments fell through", PAYMENT_RULES);
@@ -966,7 +989,18 @@ const correctMistake = Effect.fnUntraced(function* (
     return yield* reportProblem(world, `A helper searched for "${name}" and didn't find them`);
   }
 
-  yield* undoCheckIn(world, helper, ticketId, { event, accessToken, readSession });
+  /** The network drops as they press Undo, and the page sends it again once it is back. */
+  yield* Effect.all(
+    [
+      helper.cutDuringNextRequest.pipe(
+        Effect.andThen(Effect.sleep("3 seconds")),
+        Effect.andThen(helper.restore),
+      ),
+      undoCheckIn(world, helper, ticketId, { event, accessToken, readSession }),
+    ],
+    { concurrency: "unbounded", discard: true },
+  );
+  world.ledger.reached.add("a helper lost the network while undoing a check-in");
   yield* checkInByName(world, helper, ticketId, { event, accessToken, readSession });
   world.ledger.reached.add("a helper undid a check-in and found the person by name");
 }, Effect.scoped);
@@ -1077,7 +1111,9 @@ const doorsOpen: Scene = {
     const noShows = new Set(world.people.filter(({ noShow }) => noShow).map(({ email }) => email));
 
     const arriving = (event: EventKey) =>
-      shuffledHolders(world, event, `doors ${event}`).filter(({ email }) => !noShows.has(email));
+      shuffledHolders(world, event, `doors ${event}`).filter(
+        ({ email }) => !noShows.has(email) && (!isImported(email) || email.includes("listed1@")),
+      );
 
     const expired = world.savedQrs.get("expired")?.ticket.accessToken;
 
@@ -1102,11 +1138,15 @@ const doorsOpen: Scene = {
     yield* Effect.all(
       [
         runDoors(world, doors.slice(1), guests),
-        mistaken ? carryOn(world)(correctMistake(world, problemDoor, mistaken)) : Effect.void,
         leaver && turnedAway
           ? carryOn(world)(removeHelper(world, leaver, turnedAway))
           : Effect.void,
-        offline ? carryOn(world)(scanWhileOffline(world, offlineDoor, offline)) : Effect.void,
+        /** One helper's network fails twice, and nobody else is in their queue. */
+        Effect.gen(function* () {
+          if (offline) yield* carryOn(world)(scanWhileOffline(world, offlineDoor, offline));
+
+          if (mistaken) yield* carryOn(world)(correctMistake(world, offlineDoor, mistaken));
+        }),
         disputed ? carryOn(world)(scanDisputedTicket(world, problemDoor, disputed)) : Effect.void,
         turnedAway ? carryOn(world)(scanWrongCodes(world, problemDoor, turnedAway)) : Effect.void,
         carryOn(world)(useSavedCodes(world)),

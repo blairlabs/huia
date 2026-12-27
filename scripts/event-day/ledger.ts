@@ -49,6 +49,12 @@ export const MOMENTS = [
   "someone paid in two tabs",
   "a phone reloaded the page while waiting for the code",
   "someone lost their connection while sending the form",
+  "someone lost their connection on the way to the payment page",
+  "someone lost their connection while joining the waitlist",
+  "someone lost their connection while asking for their ticket again",
+  "a helper lost the network while undoing a check-in",
+  "the organiser imported a list during the rush",
+  "the organiser deleted an event while people were paying",
   "a question was added while someone filled in the form",
   "one person signed up for two events in a row",
   "someone whose registration was deleted registered again",
@@ -158,6 +164,8 @@ export type Ledger = {
   readonly lostPayments: Set<string>;
   /** Times the simulation stepped around a limit a real person would have met, by what it did. */
   readonly workarounds: Map<string, number>;
+  /** Events created and deleted again inside one scene, which no other rule looks at. */
+  readonly passingEvents: string[];
   /** Registrations the organiser deleted. */
   readonly removed: HeldTicket[];
   readonly campaigns: {
@@ -199,6 +207,7 @@ export function newLedger(startedAt: number): Ledger {
     cancelledPayments: [],
     lostPayments: new Set(),
     workarounds: new Map(),
+    passingEvents: [],
     removed: [],
     campaigns: [],
     scans: [],

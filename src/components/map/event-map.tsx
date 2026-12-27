@@ -5,10 +5,10 @@ const VenueMap = lazy(() =>
   import("@/components/map/venue-map").then((module) => ({ default: module.VenueMap })),
 );
 
-/** Height of the public event page's sticky Register bar on a phone, which hides a map at the bottom of the screen. */
-const REGISTER_BAR_HEIGHT = 70;
+/** Share of the map that must be on screen before it downloads, so a sliver at the edge of the first screen doesn't count. */
+const VISIBLE_SHARE = 0.25;
 
-/** Renders a labelled map of an Event's Location, downloaded once it scrolls into view and kept from then on. Until then it is a tab stop, so keyboard focus brings it into view too. */
+/** Renders a labelled map of an Event's Location, downloaded once enough of it scrolls into view and kept from then on. Until then it is a tab stop, so keyboard focus brings it into view too. */
 export function EventMap({
   latitude,
   longitude,
@@ -20,12 +20,12 @@ export function EventMap({
   const watchUntilSeen = useCallback((section: HTMLElement) => {
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (!entries.some((entry) => entry.intersectionRatio >= VISIBLE_SHARE)) return;
 
         observer.disconnect();
         setSeen(true);
       },
-      { rootMargin: `0px 0px -${REGISTER_BAR_HEIGHT}px` },
+      { threshold: VISIBLE_SHARE },
     );
 
     observer.observe(section);

@@ -1,7 +1,7 @@
 import { it } from "@effect/vitest";
 import * as Arbitrary from "effect/Arbitrary";
 import { expect } from "vite-plus/test";
-import { personEmailSchema, personSchema } from "@/shared/person";
+import { personSchema } from "@/shared/person";
 import {
   oneOf,
   propertyOptions,
@@ -15,27 +15,18 @@ const outerSpace = Arbitrary.array(oneOf([" ", "\t", "\n", "\u00A0", "\u3000", "
 );
 
 it.prop(
-  "cleaning a name and email a second time changes nothing",
+  "a person is stored the same whatever outer spaces or email capitals they type, and cleaning again changes nothing",
   { name: storedName(typedText), email: typedEmail, before: outerSpace, after: outerSpace },
   ({ name, email, before, after }) => {
-    const cleaned = personSchema.parse({
-      name: before + name + after,
-      email: before + email + after,
-    });
+    const cleaned = personSchema.parse({ name, email });
 
-    expect(cleaned.name).toBe(name);
+    const variants = [email.toUpperCase(), email.toLowerCase()].map((variant) =>
+      personSchema.parse({ name: before + name + after, email: before + variant + after }),
+    );
+
+    expect(variants).toEqual([cleaned, cleaned]);
     expect(personSchema.parse(cleaned)).toEqual(cleaned);
-  },
-  propertyOptions(200),
-);
-
-it.prop(
-  "an email typed with other capitals or outer spaces is still one person's",
-  { email: typedEmail, before: outerSpace, after: outerSpace },
-  ({ email, before, after }) => {
-    const variants = [email.toUpperCase(), email.toLowerCase(), before + email + after];
-
-    expect(new Set(variants.map((variant) => personEmailSchema.parse(variant))).size).toBe(1);
+    expect(cleaned.name).toBe(name);
   },
   propertyOptions(200),
 );

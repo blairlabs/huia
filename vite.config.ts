@@ -847,7 +847,8 @@ const config = defineConfig({
         files: [
           "src/features/mcp/mcp-test-helper.ts",
           "src/features/mcp/**/*.test.ts",
-          "src/**/*.property.test.ts",
+          "src/features/participants/participant-csv.property.test.ts",
+          "src/features/participants/participant-form.property.test.ts",
         ],
         rules: {
           "no-restricted-imports": [

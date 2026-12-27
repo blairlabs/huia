@@ -10,7 +10,7 @@ import { renderTicketValidityEmail } from "@/convex/communications/emails/ticket
 import { renderVerificationCodeEmail } from "@/convex/communications/emails/verificationCode";
 import { renderWaitlistOpenEmail } from "@/convex/communications/emails/waitlistOpen";
 import { itemAt } from "@/shared/item-at-test-helper";
-import { endTask, propertyOptions, storedName, typedText } from "@/shared/typed-text-test-helper";
+import { propertyOptions, storedName, typedText } from "@/shared/typed-text-test-helper";
 
 type TypedDetails = { name: string; event: string; organization: string; answer: string };
 
@@ -99,6 +99,18 @@ function readEmail(html: string) {
   ]);
 
   return { previewMarkup, elements, text: body.textContent.replaceAll(/\r\n?/gu, "\n") };
+}
+
+/**
+ * Lets the memory of a case's parsed documents be freed before the next case.
+ *
+ * happy-dom holds documents through weak references, which JavaScript keeps alive until the current
+ * task ends, and a property test otherwise runs every case in one task.
+ */
+async function endTask(): Promise<void> {
+  await new Promise((resolve) => {
+    setTimeout(resolve);
+  });
 }
 
 let plainEmails: ReturnType<typeof readEmail>[] = [];

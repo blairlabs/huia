@@ -36,7 +36,7 @@ describe("an exported CSV", () => {
   );
 
   it.prop(
-    "never opens in a spreadsheet as a formula",
+    "is written with no cell a spreadsheet runs as a formula",
     [rowsOfText],
     ([rows]) => {
       const { data } = Papa.parse<string[]>(buildCsvTable(["First", "Second"], rows));

@@ -29,18 +29,6 @@ export function propertyOptions(runs: number): PropertyOptions {
   return { arbitrary: { runs, seed: FIXED_SEED } };
 }
 
-/**
- * Lets the memory of a case's parsed documents be freed before the next case.
- *
- * happy-dom holds documents through weak references, which JavaScript keeps alive until the current
- * task ends, and a property test otherwise runs every case in one task.
- */
-export async function endTask(): Promise<void> {
-  await new Promise((resolve) => {
-    setTimeout(resolve);
-  });
-}
-
 /** Generates one of `values`. */
 export function oneOf<const Value extends string | number | boolean>(
   values: readonly [Value, ...Value[]],

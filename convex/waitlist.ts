@@ -1006,11 +1006,13 @@ async function handOffWaitlistEmail(
 }
 
 /**
- * Hand off rendered Waitlist opening emails in one transaction, if the Event is still Open and not Full.
+ * Hand off rendered Waitlist opening emails in one transaction, if the Event is still Open.
+ *
+ * `waitlistOpenBatchData` checks that the Event is not Full just before the emails render. Checking again here would read the Registration counts, so every Registration during a send would conflict with it.
  *
  * An entry that was removed, changed or already emailed since it was queued is skipped, so a repeated call emails nobody twice. An email that cannot be queued fails only its own entry.
  *
- * @returns `stopped` when the Event has closed or filled, so the rest of the batch must not be sent.
+ * @returns `stopped` when the Event has closed, so the rest of the batch must not be sent.
  */
 export const queueWaitlistOpenEmails = internalMutation({
   args: {
@@ -1021,7 +1023,7 @@ export const queueWaitlistOpenEmails = internalMutation({
   handler: async (ctx, { eventId, notificationQueuedAt, emails }) => {
     const event = await ctx.db.get("events", eventId);
 
-    if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) {
+    if (!event || event.deletingAt !== undefined || !isOpenStatus(event.status)) {
       return { stopped: true };
     }
 

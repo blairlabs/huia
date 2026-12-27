@@ -242,8 +242,8 @@ test("closing the Event mid-send stops the emails and releases everyone not yet 
   ]);
 });
 
-test("an Event that fills mid-send stops the emails, and emails the rest when a spot opens", async () => {
-  const { t, event, identity } = await seedWaitlist(HAND_OFF_MAX_EMAILS + 5);
+test("an Event that fills mid-send stops after the emails already being rendered, and emails the rest when a spot opens", async () => {
+  const { t, event, identity } = await seedWaitlist(HAND_OFF_MAX_EMAILS * 2 + 5);
   const batch = await queueFirstBatch(t, event._id);
 
   const registrationId = await t.run(async (ctx) => {
@@ -253,17 +253,17 @@ test("an Event that fills mid-send stops the emails, and emails the rest when a 
   });
 
   await send(t, batch, async (name) => {
-    if (name === `Person ${HAND_OFF_MAX_EMAILS}`) {
+    if (name === `Person ${HAND_OFF_MAX_EMAILS + 2}`) {
       await t.run(async (ctx) => await ctx.db.patch("events", event._id, { capacity: 1 }));
     }
   });
 
-  expect(await sentTo(t)).toEqual(addresses(0, HAND_OFF_MAX_EMAILS));
+  expect(await sentTo(t)).toEqual(addresses(0, HAND_OFF_MAX_EMAILS * 2));
 
   await t.withIdentity(identity).mutation(api.registrations.remove, { registrationId });
   await finishJobs(t);
 
-  expect(await sentTo(t)).toEqual(addresses(0, HAND_OFF_MAX_EMAILS + 5));
+  expect(await sentTo(t)).toEqual(addresses(0, HAND_OFF_MAX_EMAILS * 2 + 5));
 });
 
 test("an entry removed or given a new email mid-send is not emailed at its old address", async () => {

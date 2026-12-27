@@ -12,6 +12,7 @@ import { hydrateRoot } from "react-dom/client";
 import type { HydrationOptions } from "react-dom/client";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { fakeConvexServer } from "@/lib/convex-server-test-helper";
+import { endSessionStore } from "@/lib/end-session-store-test-helper";
 
 vi.stubEnv("VITE_APP_URL", "https://huia.example");
 
@@ -128,6 +129,7 @@ test.each([
   const heading = document.querySelector("h1");
   const { router, queryClient } = await pageRouter(false);
   onTestFinished(() => queryClient.clear());
+  onTestFinished(endSessionStore);
 
   await hydrate(router);
 

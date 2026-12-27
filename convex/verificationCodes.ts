@@ -106,7 +106,9 @@ export const issue = internalMutation({
     if (Result.isFailure(submission)) {
       throw Match.valueTags(submission.failure, {
         PublicSubmissionRateLimitedError: () =>
-          new ConvexError("Too many submissions for this event. Please try again in a minute."),
+          new ConvexError(
+            "Too many submissions for this event. Wait a minute, then try again. You may need to try more than once.",
+          ),
       });
     }
 

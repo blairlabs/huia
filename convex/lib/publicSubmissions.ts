@@ -6,7 +6,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 
 const publicSubmissions = new RateLimiter(components.rateLimiter, {
-  eventSubmissions: { kind: "token bucket", rate: 20, period: MINUTE, capacity: 40 },
+  eventSubmissions: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 500 },
 });
 
 /** Failure returned when an Event's public submission rate limit is exhausted. */

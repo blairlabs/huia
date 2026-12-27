@@ -11,6 +11,7 @@ import {
   openBrowserPage,
   typeCode,
 } from "./browser.ts";
+import { MARKUP_NAME } from "./cast.ts";
 import type { EventKey, Person } from "./cast.ts";
 import { attempt, unexpectedReply } from "./client.ts";
 import {
@@ -253,7 +254,8 @@ const registerInBrowser = Effect.fnUntraced(function* (
 ) {
   const { slug, name: eventName } = world.events[event];
   const email = `${event}.browser@example.org`;
-  const name = "Bea O'Browser";
+  /** This visitor always gets into the fair, so the campaign always has a name to handle that looks like HTML. */
+  const name = event === "fair" ? `${MARKUP_NAME} & Sons` : "Bea O'Browser";
   const answers = event === "fair" ? BROWSER_ANSWERS : {};
   const isOnPhone = event === "conference";
 

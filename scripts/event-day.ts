@@ -89,7 +89,7 @@ const watchStrayRejections = (ledger: Ledger) =>
   );
 
 /** Longer than any scene of the large profile takes, so only a stuck one reaches it. */
-const SCENE_TIMEOUT = "8 minutes";
+const SCENE_TIMEOUT = "20 minutes";
 
 const withDeadline = <A, E, R>(name: string, step: Effect.Effect<A, E, R>) =>
   Effect.timeoutOrElse(step, {

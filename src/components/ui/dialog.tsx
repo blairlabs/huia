@@ -1,5 +1,3 @@
-"use client";
-
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
@@ -216,5 +214,3 @@ export function DialogPanel({
     </ScrollArea>
   );
 }
-
-export { DialogPrimitive };

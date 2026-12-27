@@ -2,7 +2,7 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 import type { VariantProps } from "class-variance-authority";
@@ -111,23 +111,5 @@ export function PaginationNext({
       <span className="max-sm:hidden">Next</span>
       <ChevronRightIcon className="sm:-me-1 rtl:rotate-180" />
     </PaginationLink>
-  );
-}
-
-/** Decorative ellipsis indicator representing omitted pages. */
-export function PaginationEllipsis({
-  className,
-  ...props
-}: React.ComponentProps<"span">): React.ReactElement {
-  return (
-    <span
-      aria-hidden
-      className={cn("flex min-w-7 justify-center", className)}
-      data-slot="pagination-ellipsis"
-      {...props}
-    >
-      <MoreHorizontalIcon className="size-5 sm:size-4" />
-      <span className="sr-only">More pages</span>
-    </span>
   );
 }

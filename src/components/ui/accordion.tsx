@@ -1,5 +1,3 @@
-"use client";
-
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
 import { ChevronDownIcon } from "lucide-react";
 import type React from "react";
@@ -66,5 +64,3 @@ export function AccordionPanel({
     </AccordionPrimitive.Panel>
   );
 }
-
-export { AccordionPrimitive };

@@ -85,5 +85,3 @@ export function ProgressValue({
     />
   );
 }
-
-export { ProgressPrimitive };

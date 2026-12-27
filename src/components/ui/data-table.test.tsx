@@ -61,7 +61,7 @@ function Harness({
 
   return (
     <section data-tick={tick}>
-      <DataTable table={table} />
+      <DataTable table={table} emptyState={null} afterRows={null} />
     </section>
   );
 }

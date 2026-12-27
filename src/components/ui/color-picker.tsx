@@ -1,10 +1,8 @@
-"use client";
-
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 import { Result } from "effect";
 import { PipetteIcon } from "lucide-react";
 import type * as React from "react";
-import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { Row } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +30,6 @@ import { reportUnexpectedError } from "@/lib/error-tracking";
 import { cn } from "@/lib/utils";
 import { HEX_COLOR, hexToRgb } from "@/shared/color";
 import { pickScreenColor } from "@/components/ui/eye-dropper";
-import { COLOR_PICKER_FALLBACK } from "@/shared/design-colors";
 
 type EyeDropperInstance = {
   open: () => Promise<{ sRGBHex: string }>;
@@ -56,10 +53,6 @@ const COLOR_FORMAT_OPTIONS: ReadonlyArray<{ label: string; value: ColorFormat }>
 
 const SIGNED_INTEGER = /^-?\d+$/;
 
-function isColorFormat(value: string | null): value is ColorFormat {
-  return value === "hex" || value === "rgb" || value === "hsl";
-}
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
@@ -69,7 +62,7 @@ function subscribeNoop(): () => void {
 }
 
 function getEyeDropperSupported(): boolean {
-  return typeof window !== "undefined" && Boolean(window.EyeDropper);
+  return Boolean(window.EyeDropper);
 }
 
 function getEyeDropperServerSnapshot(): boolean {
@@ -86,13 +79,11 @@ export type ColorPickerProps = {
   id?: string;
   value: string;
   onChange: (value: string) => void;
-  onBlur?: () => void;
   disabled?: boolean;
-  fallbackColor?: string;
-  swatchAriaLabel?: string;
-  hexAriaLabel?: string;
+  fallbackColor: string;
+  swatchAriaLabel: string;
+  hexAriaLabel: string;
   hexInputClassName?: string;
-  className?: string;
 };
 
 function ColorPickerArea({
@@ -465,16 +456,12 @@ export function ColorPicker({
   id,
   value,
   onChange,
-  onBlur,
   disabled,
-  fallbackColor = COLOR_PICKER_FALLBACK,
-  swatchAriaLabel = "Colour",
-  hexAriaLabel = "Colour hex code",
+  fallbackColor,
+  swatchAriaLabel,
+  hexAriaLabel,
   hexInputClassName,
-  className,
 }: ColorPickerProps) {
-  const generatedId = useId();
-  const fieldId = id ?? generatedId;
   const resolvedColor = colorPickerSwatchValue(value, fallbackColor);
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<ColorFormat>("hex");
@@ -555,8 +542,6 @@ export function ColorPicker({
     } else {
       setDraft(value);
     }
-
-    onBlur?.();
   }
 
   function handleHexKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -572,7 +557,7 @@ export function ColorPicker({
   async function handleEyeDropper() {
     const EyeDropperCtor = window.EyeDropper;
 
-    if (!EyeDropperCtor || disabled) return;
+    if (!EyeDropperCtor) return;
 
     const picked = await pickScreenColor(() => new EyeDropperCtor().open());
 
@@ -590,19 +575,17 @@ export function ColorPicker({
   }
 
   return (
-    <Row gap={2} className={className}>
+    <Row gap={2}>
       <Popover
         open={disabled ? false : open}
         onOpenChange={(nextOpen) => {
           if (disabled) return;
 
           setOpen(nextOpen);
-
-          if (!nextOpen) onBlur?.();
         }}
       >
         <PopoverTrigger
-          id={fieldId}
+          id={id}
           aria-label={swatchAriaLabel}
           disabled={disabled}
           data-slot="color-picker-trigger"
@@ -649,7 +632,7 @@ export function ColorPicker({
                 disabled={disabled}
                 items={COLOR_FORMAT_OPTIONS}
                 onValueChange={(nextFormat) => {
-                  if (isColorFormat(nextFormat)) setFormat(nextFormat);
+                  if (nextFormat) setFormat(nextFormat);
                 }}
                 value={format}
               >

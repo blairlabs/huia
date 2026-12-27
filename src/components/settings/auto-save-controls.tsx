@@ -269,9 +269,9 @@ export function AutoSaveColor({
   id?: string;
   value: string;
   disabled?: boolean;
-  fallbackColor?: string;
-  swatchAriaLabel?: string;
-  hexAriaLabel?: string;
+  fallbackColor: string;
+  swatchAriaLabel: string;
+  hexAriaLabel: string;
   renderPreview?: (draft: string) => ReactNode;
 }) {
   const { draft, change } = useDebouncedSave(value, { onSave, errorLabel });
@@ -291,8 +291,6 @@ export function AutoSaveColor({
     </div>
   );
 }
-
-const IMAGE_ACCEPT = "image/webp,image/png,image/jpeg";
 
 /**
  * Image upload and removal control bound to the auto-save context that prevents concurrent upload or remove operations.
@@ -345,7 +343,6 @@ export function AutoSaveImage({
 
   return (
     <UploadButton
-      accept={IMAGE_ACCEPT}
       maxBytes={maxBytes}
       busy={uploading}
       disabled={disabled || removing}

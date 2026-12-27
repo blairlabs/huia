@@ -2,41 +2,24 @@
 
 import { NumberField as NumberFieldPrimitive } from "@base-ui/react/number-field";
 import { MinusIcon, PlusIcon } from "lucide-react";
-import * as React from "react";
+import type * as React from "react";
 import { cn } from "@/lib/utils";
-import { Label } from "@/components/ui/label";
-import { shouldNeverHappen } from "@/shared/defects";
 
-/** Context sharing the enclosing `NumberField` element ID with `NumberFieldScrubArea`, or `null` outside a `NumberField`. */
-export const NumberFieldContext: React.Context<{
-  fieldId: string;
-} | null> = React.createContext<{
-  fieldId: string;
-} | null>(null);
-
-/** Root numeric input container generating a fallback `id` and applying `"sm"`, `"default"`, or `"lg"` sizing. */
+/** Root numeric input container applying `"sm"`, `"default"`, or `"lg"` sizing. */
 export function NumberField({
-  id,
   className,
   size = "default",
   ...props
 }: NumberFieldPrimitive.Root.Props & {
   size?: "sm" | "default" | "lg";
 }): React.ReactElement {
-  const generatedId = React.useId();
-  const fieldId = id ?? generatedId;
-  const contextValue = React.useMemo(() => ({ fieldId }), [fieldId]);
-
   return (
-    <NumberFieldContext.Provider value={contextValue}>
-      <NumberFieldPrimitive.Root
-        className={cn("flex w-full flex-col items-start gap-2", className)}
-        data-size={size}
-        data-slot="number-field"
-        id={fieldId}
-        {...props}
-      />
-    </NumberFieldContext.Provider>
+    <NumberFieldPrimitive.Root
+      className={cn("flex w-full flex-col items-start gap-2", className)}
+      data-size={size}
+      data-slot="number-field"
+      {...props}
+    />
   );
 }
 
@@ -111,59 +94,3 @@ export function NumberFieldInput({
     />
   );
 }
-
-/**
- * Horizontal pointer-scrubbing label for `NumberField` with a custom cursor.
- *
- * @throws {Error} If rendered outside `NumberField`.
- */
-export function NumberFieldScrubArea({
-  className,
-  label,
-  ...props
-}: NumberFieldPrimitive.ScrubArea.Props & {
-  label: string;
-}): React.ReactElement {
-  const context = React.useContext(NumberFieldContext);
-
-  if (!context) {
-    shouldNeverHappen(
-      "NumberFieldScrubArea must be used within a NumberField component for accessibility.",
-    );
-  }
-
-  return (
-    <NumberFieldPrimitive.ScrubArea
-      className={cn("flex cursor-ew-resize", className)}
-      data-slot="number-field-scrub-area"
-      {...props}
-    >
-      <Label className="cursor-ew-resize" htmlFor={context.fieldId}>
-        {label}
-      </Label>
-      <NumberFieldPrimitive.ScrubAreaCursor className="drop-shadow-[0_1px_1px_var(--cursor-shadow)] filter">
-        <CursorGrowIcon />
-      </NumberFieldPrimitive.ScrubAreaCursor>
-    </NumberFieldPrimitive.ScrubArea>
-  );
-}
-
-/** Decorative horizontal double-arrow cursor SVG rendered during `NumberFieldScrubArea` dragging. */
-export function CursorGrowIcon(props: React.ComponentProps<"svg">): React.ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      fill="var(--color-black)"
-      height="14"
-      stroke="var(--color-white)"
-      viewBox="0 0 24 14"
-      width="26"
-      xmlns="http://www.w3.org/2000/svg"
-      {...props}
-    >
-      <path d="M19.5 5.5L6.49737 5.51844V2L1 6.9999L6.5 12L6.49737 8.5L19.5 8.5V12L25 6.9999L19.5 2V5.5Z" />
-    </svg>
-  );
-}
-
-export { NumberFieldPrimitive };

@@ -23,20 +23,6 @@ export function Meter({
   );
 }
 
-/** Accessible text label associated with the enclosing `Meter`. */
-export function MeterLabel({
-  className,
-  ...props
-}: MeterPrimitive.Label.Props): React.ReactElement {
-  return (
-    <MeterPrimitive.Label
-      className={cn("font-medium text-foreground text-sm", className)}
-      data-slot="meter-label"
-      {...props}
-    />
-  );
-}
-
 /** Background track bar for `MeterIndicator`, supporting `"default"`, `"sm"`, and `"xs"` heights. */
 export function MeterTrack({
   className,
@@ -74,19 +60,3 @@ export function MeterIndicator({
     />
   );
 }
-
-/** Tabular numeric text readout displaying the current `Meter` value. */
-export function MeterValue({
-  className,
-  ...props
-}: MeterPrimitive.Value.Props): React.ReactElement {
-  return (
-    <MeterPrimitive.Value
-      className={cn("text-foreground text-sm tabular-nums", className)}
-      data-slot="meter-value"
-      {...props}
-    />
-  );
-}
-
-export { MeterPrimitive };

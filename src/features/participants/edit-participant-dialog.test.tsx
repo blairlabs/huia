@@ -138,11 +138,12 @@ test("saving sends only what this organiser changed, and an answer they emptied 
   expect(dialog.onOpenChange).toHaveBeenCalledWith(false);
 });
 
-test("an answer someone else changed is shown before a second save replaces it", async () => {
+test("an answer someone else changed is shown before a second save replaces it, and kept if this organiser puts theirs back", async () => {
   const error = vi.spyOn(toast, "error").mockReturnValue();
 
   const dialog = openDialog(
     { kind: "changedMeanwhile", stored: { answers: { [DIETARY]: "Allergic to nuts" } } },
+    { kind: "saved" },
     { kind: "saved" },
   );
 
@@ -166,6 +167,21 @@ test("an answer someone else changed is shown before a second save replaces it",
     expect.anything(),
   );
   expect(dialog.onOpenChange).toHaveBeenCalledWith(false);
+
+  dialog.type(DIETARY, "");
+  dialog.type("name", "Ana Tui");
+  await dialog.submit();
+
+  expect(dialog.save).toHaveBeenLastCalledWith(
+    expect.anything(),
+    {
+      registrationId: REG._id,
+      attendeeName: "Ana Tui",
+      answers: {},
+      replacing: { attendeeName: "Anna Tui", answers: {} },
+    },
+    expect.anything(),
+  );
 });
 
 test("only answers still shown and really changed are sent, with a question added meanwhile as unanswered", async () => {

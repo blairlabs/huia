@@ -201,11 +201,13 @@ export function EditParticipantDialog({
     defaultValues(reg, fields, sessions),
   );
 
-  const [shown, setShown] = useState(() => ({
+  const [opened] = useState(() => ({
     attendeeName: reg.attendeeName,
     attendeeEmail: reg.attendeeEmail,
     answers: storedAnswers(reg, fields),
   }));
+
+  const [shown, setShown] = useState(opened);
 
   return (
     <FormDialog<ParticipantFormValues>
@@ -227,26 +229,25 @@ export function EditParticipantDialog({
           parsed.sessionCheckIns,
         );
 
-        const nameChanged = parsed.attendeeName !== shown.attendeeName;
-        const emailChanged = parsed.attendeeEmail !== shown.attendeeEmail;
+        const nameChanged = parsed.attendeeName !== opened.attendeeName;
+        const emailChanged = parsed.attendeeEmail !== opened.attendeeEmail;
 
-        const changedAnswers = fields
-          .map(({ _id }) => ({
-            _id,
-            answer: parsed.answers[_id] ?? null,
-            replaced: shown.answers[_id] ?? null,
-          }))
-          .filter(({ answer, replaced }) => !sameAnswer(answer, replaced));
+        const changedFields = fields.filter(
+          ({ _id }) => !sameAnswer(parsed.answers[_id], opened.answers[_id]),
+        );
+
+        const answersFrom = <T,>(answers: Record<string, T>) =>
+          Object.fromEntries(changedFields.map(({ _id }) => [_id, answers[_id] ?? null]));
 
         const saved = await update({
           registrationId: reg._id,
           attendeeName: nameChanged ? parsed.attendeeName : undefined,
           attendeeEmail: emailChanged ? parsed.attendeeEmail : undefined,
-          answers: Object.fromEntries(changedAnswers.map(({ _id, answer }) => [_id, answer])),
+          answers: answersFrom(parsed.answers),
           replacing: {
             attendeeName: nameChanged ? shown.attendeeName : undefined,
             attendeeEmail: emailChanged ? shown.attendeeEmail : undefined,
-            answers: Object.fromEntries(changedAnswers.map(({ _id, replaced }) => [_id, replaced])),
+            answers: answersFrom(shown.answers),
           },
           sessionCheckIns: sessionUpdates,
         });

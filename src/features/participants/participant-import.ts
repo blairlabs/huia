@@ -69,9 +69,11 @@ function headerValue(row: string[], indexValue: string | undefined) {
 function checkboxValue(raw: string): ParticipantAnswerInput {
   const value = raw.trim().toLowerCase();
 
+  if (value === "") return null;
+
   if (["1", "true", "yes", "y", "checked"].includes(value)) return true;
 
-  if (["", "0", "false", "no", "n", "unchecked"].includes(value)) return false;
+  if (["0", "false", "no", "n", "unchecked"].includes(value)) return false;
 
   return raw.trim();
 }

@@ -122,11 +122,16 @@ export async function toPublicEventOrg(ctx: QueryCtx, org: Doc<"organizations">)
 
 /** Projects an organisation document into the fields the Organisation page and its feeds use: those of `toPublicEventOrg`, the defaulted Country, the public description and the logo's resolved URL. */
 export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
+  const [eventOrg, logoUrl] = await Promise.all([
+    toPublicEventOrg(ctx, org),
+    org.logoStorageId ? ctx.storage.getUrl(org.logoStorageId) : null,
+  ]);
+
   return {
-    ...(await toPublicEventOrg(ctx, org)),
+    ...eventOrg,
     country: orgCountry(org),
     publicDescription: org.publicDescription,
-    logoUrl: org.logoStorageId ? await ctx.storage.getUrl(org.logoStorageId) : null,
+    logoUrl,
   };
 }
 

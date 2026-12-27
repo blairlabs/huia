@@ -60,7 +60,7 @@ function sortedKeys(value: Value | undefined): string[] {
   return Object.keys(value ?? {}).toSorted();
 }
 
-/** Sets every optional Event and Organisation field, because an unset one is missing from a response whether or not the query returns it. */
+/** Fills in the optional Event and Organisation fields, both those the pages use and those they do not, because an unset field never appears in a response. */
 async function setUpFilledInEvent() {
   const t = convexTest(schema, modules);
 

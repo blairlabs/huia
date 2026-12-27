@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import { useHydrated } from "@tanstack/react-router";
 
 import { Button } from "@/components/ui/button";
 import type { TextButtonSize } from "@/components/ui/button";
@@ -12,7 +13,7 @@ type BaseSubmitButtonProps = Omit<ComponentProps<typeof Button>, "type" | "child
   icon?: ReactNode;
 };
 
-/** Submit button that disables while `pending` or `disabled`, swaps `icon` for a spinner when pending, and shows `pendingLabel` when provided. */
+/** Submit button that disables while `pending` or `disabled`, or until a server-rendered page can handle the form. Swaps `icon` for a spinner when pending, and shows `pendingLabel` when provided. */
 function BaseSubmitButton({
   children,
   disabled,
@@ -21,8 +22,10 @@ function BaseSubmitButton({
   icon,
   ...props
 }: BaseSubmitButtonProps) {
+  const hydrated = useHydrated();
+
   return (
-    <Button type="submit" disabled={pending || disabled} {...props}>
+    <Button type="submit" disabled={!hydrated || pending || disabled} {...props}>
       {icon && pending ? <Spinner /> : icon}
       {pending ? (pendingLabel ?? children) : children}
     </Button>

@@ -9,6 +9,7 @@ import { auditViaValidator } from "@/convex/tables/auditLog";
 import type { auditTargetValidator } from "@/convex/tables/auditLog";
 
 import type { auditFilterKind } from "@/shared/audit-log";
+import { searchableText } from "@/convex/lib/tablePages";
 import { findCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessions";
 import { answerHasValue, isSelectAnswer } from "@/shared/participant-answers";
 import { membershipRoleValidator } from "@/shared/permissions";
@@ -391,8 +392,10 @@ async function rememberAuditFilter(
   orgId: Id<"organizations">,
   kind: Infer<typeof auditFilterKind>,
   value: string,
-  label: string,
+  name: string,
 ) {
+  const label = searchableText(name);
+
   const existing = await ctx.db
     .query("auditLogFilterValues")
     .withIndex("by_org_and_kind_and_value_and_label", (q) =>
@@ -497,13 +500,15 @@ export async function appendAuditEntry(
       eventName,
       targets: paginatedTargets ? [] : targets,
       paginatedTargets: paginatedTargets ? true : undefined,
-      searchText: [
-        actor.actorName,
-        actor.via?.clientName,
-        action,
-        eventName,
-        ...(paginatedTargets ? [] : targets.map(({ label }) => label)),
-      ].join(" "),
+      searchText: searchableText(
+        [
+          actor.actorName,
+          actor.via?.clientName,
+          action,
+          eventName,
+          ...(paginatedTargets ? [] : targets.map(({ label }) => label)),
+        ].join(" "),
+      ),
     });
 
     entry = await ctx.db.get("auditLog", entryId);

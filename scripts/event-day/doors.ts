@@ -1,0 +1,282 @@
+/// <reference types="node" />
+import { writeFile } from "node:fs/promises";
+import type { ConvexClient } from "convex/browser";
+import { Effect, Result, Schema } from "effect";
+import type { Scope } from "effect";
+import type { Page } from "playwright-core";
+import { api } from "../../convex/_generated/api.js";
+import { encodeQrCode } from "../../src/lib/qr-encoding.ts";
+import { attempt, openTab, subscribe } from "./client.ts";
+import type { Broken, Refused } from "./client.ts";
+import { inBrowser } from "./browser.ts";
+import type { EventKey } from "./cast.ts";
+import { causeOf, note } from "./ledger.ts";
+import type { HeldTicket, Scan, ScanResult } from "./ledger.ts";
+import { openEventPage } from "./organizer.ts";
+import { reportProblem, waitFor } from "./world.ts";
+import type { StoryError, World } from "./world.ts";
+
+/** A helper at the door with their own signed-in connection. */
+export type Helper = {
+  readonly name: string;
+  readonly client: ConvexClient;
+  /** Drops this helper's connection and refuses new ones until `restore`. */
+  readonly cut: Effect.Effect<void>;
+  readonly restore: Effect.Effect<void>;
+};
+
+/** Nothing listens here, so a connection made while the network is down fails at once. */
+const NOWHERE = "ws://127.0.0.1:9";
+
+function losableNetwork() {
+  const live = new Set<WebSocket>();
+  let down = false;
+
+  class LosableWebSocket extends WebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(down ? NOWHERE : url, protocols);
+      live.add(this);
+      this.addEventListener("close", () => live.delete(this));
+    }
+  }
+
+  return {
+    LosableWebSocket,
+    cut: Effect.sync(() => {
+      down = true;
+
+      for (const socket of live) socket.close();
+    }),
+    restore: Effect.sync(() => {
+      down = false;
+    }),
+  };
+}
+
+const convexToken = Schema.Struct({ token: Schema.String });
+
+const parseConvexToken = Schema.decodeUnknownSync(convexToken);
+
+/** Opens a helper's check-in connection with the session of the browser `page` they signed in with, as the dashboard does. */
+export const openHelper = Effect.fn("openHelper")(function* (
+  world: World,
+  name: string,
+  page: Page,
+) {
+  const { LosableWebSocket, cut, restore } = losableNetwork();
+  const client = yield* openTab(world, { webSocketConstructor: LosableWebSocket });
+
+  client.setAuth(async () => {
+    const reply = await page.request.get(`${world.services.appUrl}/api/auth/convex/token`);
+
+    return reply.ok() ? parseConvexToken(await reply.json()).token : null;
+  });
+
+  const helper: Helper = { name, client, cut, restore };
+
+  return helper;
+});
+
+/** Opens a ticket page and keeps it open. `showQr` is what the person holds up when it is their turn. */
+export const openTicket = Effect.fn("openTicket")(function* (world: World, ticket: HeldTicket) {
+  const client = yield* openTab(world);
+  const { accessToken } = ticket;
+
+  const latest = yield* subscribe(world, client, api.tickets.getByAccessToken, { accessToken });
+
+  const page = yield* waitFor("Loading a ticket page", latest);
+
+  if (page === null) {
+    yield* reportProblem(world, `The ticket page of ${ticket.email} says the ticket is missing`);
+  }
+
+  return {
+    showQr: attempt(world.ledger, "Show the ticket QR code", async () => {
+      const { payload } = await client.action(api.ticketActions.issueRollingQrPayload, {
+        accessToken,
+      });
+
+      return payload;
+    }),
+    seeRestriction: (kind: "suspended" | "void") =>
+      waitFor(`${ticket.email}'s ticket page showing it is ${kind}`, () =>
+        latest()?.restriction === kind ? kind : undefined,
+      ),
+    /** Waits for the ticket page itself to say this person is in, as they would see it. */
+    seeCheckedIn: waitFor(
+      `${ticket.email}'s ticket page showing them as checked in`,
+      () => latest()?.checkedInAt ?? undefined,
+      10_000,
+    ),
+  };
+});
+
+/** The check-in session a helper's page shows: the ID a scan must quote, and its name for an event with several. */
+export type ShownSession = {
+  readonly id: string | undefined;
+  readonly name: string | null | undefined;
+};
+
+/** Follows the active session of an event on a helper's check-in page. */
+export const watchSession = Effect.fn("watchSession")(function* (
+  world: World,
+  helper: Helper,
+  event: EventKey,
+): Effect.fn.Return<() => ShownSession, StoryError, Scope.Scope> {
+  const eventId = eventIdOf(world, event);
+  const latest = yield* subscribe(world, helper.client, api.events.queries.getById, { eventId });
+
+  yield* waitFor(`${helper.name}'s check-in page`, () => latest() ?? undefined);
+
+  return () => {
+    const shown = latest();
+    const active = shown?.checkInSessions.find(({ id }) => id === shown.activeCheckInSessionId);
+
+    return { id: active?.id, name: world.events[event].sessions.length > 0 ? active?.name : null };
+  };
+});
+
+/** Reads the ID the dashboard gave `event`. */
+export function eventIdOf(world: World, event: EventKey) {
+  const id = world.eventIds.get(event);
+
+  if (id === undefined) throw new TypeError(`${event} has not been created yet`);
+
+  return id;
+}
+
+type ScanRequest = {
+  readonly event: EventKey;
+  readonly session: ShownSession;
+  readonly accessToken: string | null;
+  readonly payload: string;
+  readonly expected: Scan["expected"];
+  readonly step?: string;
+};
+
+/** Scans one QR code and writes down what the helper's screen said. */
+export const scan = Effect.fn("scan")(function* (
+  world: World,
+  helper: Helper,
+  { event, session, accessToken, payload, expected, step = "Scan a ticket" }: ScanRequest,
+): Effect.fn.Return<ScanResult, Broken> {
+  const result = yield* attempt(world.ledger, step, () =>
+    helper.client.mutation(api.tickets.checkInWithRollingQr, {
+      eventId: eventIdOf(world, event),
+      payload,
+      expectedSessionId: session.id,
+    }),
+  ).pipe(
+    Effect.map(({ alreadyCheckedIn }): ScanResult => ({
+      kind: alreadyCheckedIn ? "already checked in" : "checked in",
+    })),
+    Effect.catchTag("Refused", ({ message }) =>
+      Effect.succeed<ScanResult>({ kind: "refused", message }),
+    ),
+  );
+
+  world.ledger.scans.push({
+    event,
+    session: session.name ?? null,
+    accessToken,
+    helper: helper.name,
+    expected,
+    result,
+  });
+
+  return result;
+});
+
+/** Lets someone in: they show their code, a helper scans it, and both screens agree. */
+export const admit = Effect.fn("admit")(function* (
+  world: World,
+  helper: Helper,
+  readSession: () => ShownSession,
+  ticket: HeldTicket,
+): Effect.fn.Return<void, Refused | Broken | StoryError, Scope.Scope> {
+  const { showQr, seeCheckedIn } = yield* openTicket(world, ticket);
+
+  while (true) {
+    const payload: string | null = yield* showQr;
+
+    if (payload === null) {
+      return yield* reportProblem(world, `${ticket.email} has no QR code before being checked in`);
+    }
+
+    const result: ScanResult = yield* scan(world, helper, {
+      event: ticket.event,
+      session: readSession(),
+      accessToken: ticket.accessToken,
+      payload,
+      expected: ["checked in", "check-in session changed"],
+    });
+
+    /** The session changed while they were walking up, so the helper scans them again. */
+    if (result.kind === "refused" && causeOf(result.message) === "check-in session changed") {
+      continue;
+    }
+
+    if (result.kind !== "refused") yield* seeCheckedIn;
+
+    return;
+  }
+}, Effect.scoped);
+
+const FRAME = { width: 640, height: 480 } as const;
+
+/** Draws `text` as a QR code in a one-frame Y4M video, the format Chromium's fake camera plays. */
+export function qrVideo(text: string): Buffer {
+  const { modules } = Result.getOrThrow(encodeQrCode(text, "M"));
+  const quiet = 4;
+  const scale = Math.floor(FRAME.height / (modules.size + quiet * 2));
+  const left = Math.floor((FRAME.width - modules.size * scale) / 2);
+  const top = Math.floor((FRAME.height - modules.size * scale) / 2);
+  const light = Buffer.alloc(FRAME.width * FRAME.height, 235);
+
+  for (let y = 0; y < modules.size * scale; y += 1) {
+    for (let x = 0; x < modules.size * scale; x += 1) {
+      if (modules.get(Math.floor(y / scale), Math.floor(x / scale)))
+        light[(top + y) * FRAME.width + left + x] = 16;
+    }
+  }
+
+  const colour = Buffer.alloc((FRAME.width * FRAME.height) / 2, 128);
+
+  return Buffer.concat([
+    Buffer.from(`YUV4MPEG2 W${FRAME.width} H${FRAME.height} F10:1 Ip A1:1 C420jpeg\nFRAME\n`),
+    light,
+    colour,
+  ]);
+}
+
+/** Scans one ticket with the real check-in page and a camera pointed at its QR code. */
+export const scanWithCamera = Effect.fn("scanWithCamera")(function* (
+  world: World,
+  page: Page,
+  cameraFile: string,
+  ticket: HeldTicket,
+) {
+  const { showQr, seeCheckedIn } = yield* openTicket(world, ticket);
+  const payload = yield* showQr;
+
+  if (payload === null) {
+    return yield* reportProblem(world, `${ticket.email} has no QR code before being checked in`);
+  }
+
+  yield* inBrowser(world, "Scan a ticket with a camera", async () => {
+    await writeFile(cameraFile, qrVideo(payload));
+    await openEventPage(world, page, ticket.event, "/check-in");
+    await page.getByText("Checked in", { exact: true }).first().waitFor();
+  });
+  yield* seeCheckedIn;
+
+  world.ledger.scans.push({
+    event: ticket.event,
+    session: null,
+    accessToken: ticket.accessToken,
+    helper: "helper with a camera",
+    expected: ["checked in"],
+    result: { kind: "checked in" },
+  });
+  yield* note(world.ledger, `${ticket.email} was scanned by a real browser's camera`);
+}, Effect.scoped);

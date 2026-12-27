@@ -1,0 +1,313 @@
+/// <reference types="node" />
+import { randomBytes } from "node:crypto";
+import { homedir } from "node:os";
+import path from "node:path";
+import { Console, Data, Effect, FileSystem, Schedule } from "effect";
+import { HttpBody, HttpClient } from "effect/http";
+import {
+  STRIPE_EMULATOR_STATE_FILE_ENV,
+  STRIPE_EMULATOR_WEBHOOK_SITE_ENV,
+} from "../emulators/stripe/config.ts";
+import { CONVEX_BIN, ROOT, readConvexTarget } from "../lib/convex.ts";
+import { appService } from "../lib/devServices.ts";
+import { localAuthService } from "../lib/localAuth.ts";
+import { allocatePorts, portOf } from "../lib/ports.ts";
+import { acquireProcessGroup } from "../lib/processes.ts";
+import { runCommand } from "../lib/runCommand.ts";
+import { stripeEmulatorService } from "../lib/stripeEmulator.ts";
+import { LOOPBACK_HOST, loopbackUrl } from "../lib/urls.ts";
+
+const BINARIES = path.join(homedir(), ".cache/convex/binaries");
+
+/** Kept between runs, so only the first one waits for dependencies to be prepared. */
+const VITE_CACHE_DIR = path.join(ROOT, "node_modules/.vite-event-day");
+
+const INSTANCE = "huia-event-day";
+const READY_TIMEOUT = "1 minute";
+
+/** Failure returned when the simulation's own services cannot be started. */
+export class EventDayServiceError extends Data.TaggedError("EventDayServiceError")<{
+  readonly operation: "requireLocalTarget" | "findBackend" | "configureBackend" | "startServices";
+  readonly reason: "CloudTarget" | "BackendNotInstalled" | "CommandFailed" | "NotReady";
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+/** Someone who can sign in to the dashboard through the local sign-in issuer. */
+export type StaffAccount = {
+  readonly subject: string;
+  readonly email: string;
+  readonly givenName: string;
+  readonly familyName: string;
+};
+
+/** Where one run's private copy of Huia is listening. */
+export type EventDayServices = {
+  readonly appUrl: string;
+  readonly convexUrl: string;
+  readonly siteUrl: string;
+  readonly stripeUrl: string;
+  readonly stripeStateFile: string;
+  readonly adminKey: string;
+  readonly admin: { readonly email: string; readonly password: string };
+};
+
+/** The caller's environment without anything that could point the Convex CLI at another deployment. */
+function isolatedEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith("CONVEX_")),
+  );
+}
+
+const commandFailed = (what: string, output: string) =>
+  new EventDayServiceError({
+    operation: "configureBackend",
+    reason: "CommandFailed",
+    message: `${what} failed: ${output.trim().slice(-2_000) || "it printed nothing"}. Fix the cause and run the simulation again.`,
+  });
+
+const run = Effect.fnUntraced(function* (what: string, command: string, args: readonly string[]) {
+  const { code, stdout, stderr } = yield* runCommand(command, args, {
+    cwd: ROOT,
+    env: isolatedEnv(),
+  }).pipe(
+    Effect.catchTag("CommandSpawnError", ({ message }) =>
+      Effect.fail(commandFailed(what, message)),
+    ),
+  );
+
+  return code === 0 ? stdout : yield* commandFailed(what, `${stdout}\n${stderr}`);
+});
+
+/** Finds the newest Convex backend binary that `pnpm dev` has downloaded, so the simulation never downloads anything. */
+const findBackend = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const versions = yield* Effect.orElseSucceed(fs.readDirectory(BINARIES), () => []);
+  const newest = versions.toSorted((a, b) => a.localeCompare(b)).at(-1);
+
+  if (newest !== undefined) return path.join(BINARIES, newest, "convex-local-backend");
+
+  return yield* new EventDayServiceError({
+    operation: "findBackend",
+    reason: "BackendNotInstalled",
+    message: `No local Convex backend was found in ${BINARIES}. Run \`pnpm dev\` once to download it, then retry.`,
+  });
+});
+
+/** Refuses to run in a checkout that targets a cloud deployment, as `pnpm db:reset` does. */
+const requireLocalTarget = Effect.gen(function* () {
+  const target = yield* readConvexTarget();
+
+  if (target.kind === "local") return;
+
+  return yield* new EventDayServiceError({
+    operation: "requireLocalTarget",
+    reason: "CloudTarget",
+    message: `pnpm e2e:event-day only runs in a checkout set up for a local Convex backend; this one targets ${target.deployment}.`,
+  });
+});
+
+const waitUntilReady = (name: string, url: string) =>
+  HttpClient.get(url).pipe(
+    Effect.timeout("5 seconds"),
+    Effect.retry(Schedule.spaced("200 millis")),
+    Effect.timeout(READY_TIMEOUT),
+    Effect.catchTags({
+      TimeoutError: () => Effect.fail(notReady(name)),
+      HttpClientError: () => Effect.fail(notReady(name)),
+    }),
+  );
+
+const notReady = (name: string) =>
+  new EventDayServiceError({
+    operation: "startServices",
+    reason: "NotReady",
+    message: `${name} did not answer within a minute. Read the service log printed above, then retry.`,
+  });
+
+/**
+ * Starts a private copy of Huia: a Convex backend with an empty database, the sign-in issuer, the Stripe emulator and the app, each on a free port with its files in `directory`. Closing the scope stops them all.
+ *
+ * It never uses the backend or database that `pnpm dev` runs. Output goes to the surrounding `Console`.
+ *
+ * @returns The addresses and the first admin, and `stopped`, which finishes when a service exits early.
+ */
+export const startServices = Effect.fn("startServices")(function* (
+  directory: string,
+  staff: readonly StaffAccount[],
+) {
+  yield* requireLocalTarget;
+  const fs = yield* FileSystem.FileSystem;
+  const backend = yield* findBackend;
+  const file = (name: string) => path.join(directory, name);
+
+  const ports = yield* allocatePorts(
+    [
+      { name: "convex", preferredPort: 43_210 },
+      { name: "convexSite", preferredPort: 43_310 },
+      { name: appService.name, preferredPort: 43_410 },
+      { name: localAuthService.name, preferredPort: 43_510 },
+      { name: stripeEmulatorService.name, preferredPort: 43_610 },
+    ],
+    file("ports.json"),
+  );
+
+  const convexUrl = loopbackUrl(portOf(ports, "convex"));
+  const siteUrl = loopbackUrl(portOf(ports, "convexSite"));
+  const appUrl = appService.readyUrl(ports);
+  const secret = randomBytes(32).toString("hex");
+  const instance = ["--instance-name", INSTANCE, "--instance-secret", secret];
+  const stripeStateFile = file("stripe.json");
+  const group = yield* acquireProcessGroup();
+
+  yield* Effect.orDie(fs.makeDirectory(file("storage"), { recursive: true }));
+  yield* Effect.orDie(fs.writeFileString(file("staff.json"), JSON.stringify({ accounts: staff })));
+
+  yield* group.start({
+    name: "convex",
+    command: backend,
+    args: [
+      "--port",
+      String(portOf(ports, "convex")),
+      "--site-proxy-port",
+      String(portOf(ports, "convexSite")),
+      ...instance,
+      "--local-storage",
+      file("storage"),
+      "--disable-beacon",
+      file("db.sqlite3"),
+    ],
+    env: { ...isolatedEnv(), RUST_LOG: "off" },
+    cwd: directory,
+  });
+
+  const adminKey = (yield* run("Making the backend's admin key", backend, [
+    "keygen",
+    "admin-key",
+    ...instance,
+  ])).trim();
+
+  yield* waitUntilReady("The Convex backend", `${convexUrl}/version`);
+
+  const settings = {
+    ...appService.convexEnv?.(ports),
+    ...localAuthService.convexEnv?.(ports),
+    ...stripeEmulatorService.convexEnv?.(ports),
+  };
+
+  yield* HttpClient.post(`${convexUrl}/api/v1/update_environment_variables`, {
+    headers: { Authorization: `Convex ${adminKey}` },
+    body: HttpBody.jsonUnsafe({
+      changes: Object.entries(settings).map(([name, value]) => ({ name, value })),
+    }),
+  }).pipe(
+    Effect.filterOrFail(
+      ({ status }) => status === 200,
+      ({ status }) => commandFailed("Setting the backend's environment", `HTTP ${status}`),
+    ),
+    Effect.catchTag("HttpClientError", ({ message }) =>
+      Effect.fail(commandFailed("Setting the backend's environment", message)),
+    ),
+  );
+
+  const envFile = file("convex.env");
+  yield* Effect.orDie(
+    fs.writeFileString(
+      envFile,
+      `CONVEX_SELF_HOSTED_URL=${convexUrl}\nCONVEX_SELF_HOSTED_ADMIN_KEY=${adminKey}\n`,
+      { mode: 0o600 },
+    ),
+  );
+
+  const authProcess = localAuthService.process(ports);
+  const stripeProcess = stripeEmulatorService.process(ports);
+  const appProcess = appService.process(ports);
+
+  /** The issuer's own command, with its seed and key files moved into `directory`. */
+  const authArgs = authProcess.args.map((arg, index, args) => {
+    if (args[index - 1] === "--seed") return file("staff.json");
+
+    return args[index - 1] === "--key" ? file("auth-key.pem") : arg;
+  });
+
+  yield* group.start({
+    name: localAuthService.name,
+    command: authProcess.command,
+    args: authArgs,
+    env: { ...isolatedEnv(), ...authProcess.env },
+    cwd: ROOT,
+  });
+  yield* group.start({
+    name: stripeEmulatorService.name,
+    command: stripeProcess.command,
+    args: stripeProcess.args,
+    env: {
+      ...isolatedEnv(),
+      ...stripeProcess.env,
+      [STRIPE_EMULATOR_STATE_FILE_ENV]: stripeStateFile,
+      [STRIPE_EMULATOR_WEBHOOK_SITE_ENV]: siteUrl,
+    },
+    cwd: ROOT,
+  });
+  yield* group.start({
+    name: appService.name,
+    command: appProcess.command,
+    /** Visitors connect from several IPv4 loopback addresses, and `localhost` alone may mean only IPv6. */
+    args: [...appProcess.args, "--host", LOOPBACK_HOST],
+    env: {
+      ...isolatedEnv(),
+      ...appService.viteEnv?.(ports),
+      VITE_CONVEX_URL: convexUrl,
+      VITE_CONVEX_SITE_URL: siteUrl,
+      VITE_SENTRY_DSN: "",
+      HUIA_VITE_CACHE_DIR: VITE_CACHE_DIR,
+    },
+    cwd: ROOT,
+  });
+
+  const admin = { email: "ada@example.org", password: randomBytes(12).toString("hex") };
+
+  /** The documented first step of a self-hosted install: publish the functions, then create the first admin. */
+  const publish = Effect.gen(function* () {
+    const target = ["--env-file", envFile];
+
+    yield* run("Publishing the Convex functions", CONVEX_BIN, [
+      "deploy",
+      ...target,
+      "--codegen",
+      "disable",
+      "--typecheck",
+      "disable",
+      "-y",
+    ]);
+    yield* run("Creating the first admin", CONVEX_BIN, [
+      "run",
+      ...target,
+      "setup:createAdmin",
+      JSON.stringify({ ...admin, name: "Ada Admin" }),
+    ]);
+  });
+
+  yield* Effect.all(
+    [
+      publish,
+      waitUntilReady("The app", appUrl),
+      waitUntilReady("The sign-in issuer", localAuthService.readyUrl(ports)),
+      waitUntilReady("The Stripe emulator", stripeEmulatorService.readyUrl(ports)),
+    ],
+    { concurrency: "unbounded", discard: true },
+  );
+  yield* Console.log(`app ${appUrl}, Convex ${convexUrl}`);
+
+  const services: EventDayServices = {
+    appUrl,
+    convexUrl,
+    siteUrl,
+    stripeUrl: loopbackUrl(portOf(ports, stripeEmulatorService.name)),
+    stripeStateFile,
+    adminKey,
+    admin,
+  };
+
+  return { services, stopped: group.stopped };
+});

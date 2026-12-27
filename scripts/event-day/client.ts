@@ -1,0 +1,241 @@
+/// <reference types="node" />
+import { request } from "node:http";
+import { availableParallelism } from "node:os";
+import { ConvexClient } from "convex/browser";
+import { ConvexError } from "convex/values";
+import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
+import { solveChallenge } from "altcha-lib";
+import { deriveKey } from "altcha-lib/algorithms/pbkdf2";
+import { Data, Effect, Option, Queue, Schema } from "effect";
+import { api } from "../../convex/_generated/api.js";
+import { convexErrorMessage } from "../../shared/convex-error.ts";
+import { causeOf, timed } from "./ledger.ts";
+import type { Ledger } from "./ledger.ts";
+import type { EventDayServices } from "./services.ts";
+import type { World } from "./world.ts";
+
+/** Failure returned when the app turns someone away with a message, which `causeOf` can explain. */
+export class Refused extends Data.TaggedError("Refused")<{
+  readonly operation: string;
+  readonly reason: "Refused";
+  readonly message: string;
+}> {}
+
+/** Failure returned when the app breaks instead of answering, such as a server error. */
+export class Broken extends Data.TaggedError("Broken")<{
+  readonly operation: string;
+  readonly reason: "UnexpectedFailure";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Makes the failure for a reply whose status a page would not know what to do with. */
+export function unexpectedReply(operation: string, status: number, body = ""): Broken {
+  return new Broken({
+    operation,
+    reason: "UnexpectedFailure",
+    message: `${operation} broke: HTTP ${status} ${body.slice(0, 300)}`.trim(),
+    cause: undefined,
+  });
+}
+
+/** Runs one request a page would make, timing it as `step` and noting any refusal in the ledger. */
+export function attempt<A>(
+  ledger: Ledger,
+  step: string,
+  send: () => Promise<A>,
+): Effect.Effect<A, Refused | Broken> {
+  return Effect.tryPromise({
+    try: send,
+    catch: (cause) => {
+      const refusal = cause instanceof ConvexError ? convexErrorMessage(cause) : null;
+
+      if (cause instanceof Refused || cause instanceof Broken) return cause;
+
+      if (refusal !== null)
+        return new Refused({ operation: step, reason: "Refused", message: refusal });
+
+      const detail = cause instanceof Error ? cause.message : "unknown failure";
+
+      return new Broken({
+        operation: step,
+        reason: "UnexpectedFailure",
+        message: `${step} broke: ${detail}`,
+        cause,
+      });
+    },
+  }).pipe(
+    timed(ledger, step),
+    Effect.tapErrorTag("Refused", ({ message }) =>
+      Effect.sync(() => {
+        ledger.refusals.push({ step, message, cause: causeOf(message) });
+      }),
+    ),
+  );
+}
+
+/** Opens the live connection that an open tab keeps to Convex. Closing the scope closes the tab. */
+export function openTab(
+  world: Pick<World, "services">,
+  options?: ConstructorParameters<typeof ConvexClient>[1],
+) {
+  return Effect.acquireRelease(
+    Effect.sync(() => new ConvexClient(world.services.convexUrl, { logger: false, ...options })),
+    (client) => Effect.promise(() => client.close()),
+  );
+}
+
+/** Keeps a query live, as `useQuery` does, and returns a function that reads its latest result. */
+export function subscribe<Query extends FunctionReference<"query">>(
+  world: World,
+  client: ConvexClient,
+  query: Query,
+  args: FunctionArgs<Query>,
+) {
+  return Effect.acquireRelease(
+    Effect.sync(() => {
+      let latest: FunctionReturnType<Query> | undefined;
+
+      const stop = client.onUpdate(
+        query,
+        args,
+        (value) => {
+          latest = value;
+        },
+        (error) => {
+          world.ledger.problems.push(`A live query failed: ${error.message}`);
+        },
+      );
+
+      return { stop, latest: () => latest };
+    }),
+    ({ stop }) => Effect.sync(stop),
+  ).pipe(Effect.map(({ latest }) => latest));
+}
+
+/** Source addresses other than 127.0.0.1 only work on Linux, so elsewhere everyone shares one connection. */
+export const CAN_USE_SEPARATE_ADDRESSES = process.platform === "linux";
+
+/** Same value as `VERIFICATION_CODE_REQUEST_PATH`, whose module Node cannot load outside the app's bundler. */
+const VERIFICATION_CODE_PATH = "/api/verification-code";
+
+type Reply = { readonly status: number; readonly body: string };
+
+type CodeForm = { readonly eventSlug: string; readonly email: string; readonly altcha: string };
+
+function postFrom(address: string, url: string, origin: string, form: CodeForm): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const sent = request(
+      url.replace("//localhost", "//127.0.0.1"),
+      {
+        method: "POST",
+        localAddress: CAN_USE_SEPARATE_ADDRESSES ? address : undefined,
+        headers: { "content-type": "application/json", origin, host: new URL(origin).host },
+      },
+      (response) => {
+        let text = "";
+
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => (text += chunk));
+        response.on("end", () => resolve({ status: response.statusCode ?? 0, body: text }));
+      },
+    );
+
+    sent.on("error", reject);
+    sent.end(JSON.stringify(form));
+  });
+}
+
+/** One proof of work for each half of the machine's cores, so other work on it can go on. */
+const SOLVERS = Math.max(2, Math.floor(availableParallelism() / 2));
+
+/** Node solves each proof on its thread pool, whose size it reads the first time it is used. */
+process.env.UV_THREADPOOL_SIZE ??= String(SOLVERS + 2);
+
+/**
+ * Starts solving `count` "I'm not a robot" checks and returns a way to take the next solved one.
+ *
+ * Each real visitor's own phone does this work while they type. Here one machine stands in for all the phones, so it starts early; otherwise the swarm would arrive at the speed of this processor.
+ */
+export const solveSpamChecksAhead = Effect.fn("solveSpamChecksAhead")(function* (
+  services: EventDayServices,
+  ledger: Ledger,
+  count: number,
+) {
+  const solved = yield* Queue.unbounded<string>();
+  const client = yield* openTab({ services });
+
+  const solve = Effect.gen(function* () {
+    const challenge = yield* attempt(ledger, "Load the spam check", () =>
+      client.mutation(api.verificationCodes.altchaChallenge, {}),
+    );
+
+    const solution = yield* attempt(
+      ledger,
+      "Solve the spam check (one computer for the whole crowd)",
+      () => solveChallenge({ challenge, deriveKey }),
+    );
+
+    yield* Queue.offer(
+      solved,
+      Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"),
+    );
+  }).pipe(
+    Effect.catch(({ message }) =>
+      Effect.sync(() => {
+        ledger.problems.push(message);
+      }),
+    ),
+  );
+
+  yield* Effect.replicateEffect(solve, count, { concurrency: SOLVERS, discard: true }).pipe(
+    Effect.forkScoped,
+  );
+
+  /** Taking one starts another, so there are always enough for people who try again. */
+  const next = Effect.andThen(Effect.forkDetach(solve), Queue.take(solved));
+
+  return { next };
+});
+
+const decodeCodeAnswer = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Union([
+      Schema.Struct({ verificationRequest: Schema.String }),
+      Schema.Struct({ message: Schema.String }),
+    ]),
+  ),
+);
+
+/** Asks for a verification code through the app's own endpoint, from `address`. */
+export const requestCode = Effect.fn("requestCode")(function* (
+  world: World,
+  form: { readonly eventSlug: string; readonly email: string; readonly address: string },
+) {
+  const { appUrl } = world.services;
+  const altcha = yield* world.nextSpamCheck;
+
+  return yield* attempt(world.ledger, "Ask for a verification code", async () => {
+    const reply = await postFrom(form.address, `${appUrl}${VERIFICATION_CODE_PATH}`, appUrl, {
+      eventSlug: form.eventSlug,
+      email: form.email,
+      altcha,
+    });
+
+    const answer = decodeCodeAnswer(reply.body);
+
+    if (Option.isSome(answer)) {
+      if ("verificationRequest" in answer.value) return answer.value.verificationRequest;
+
+      if (reply.status < 500) {
+        throw new Refused({
+          operation: "Ask for a verification code",
+          reason: "Refused",
+          message: answer.value.message,
+        });
+      }
+    }
+
+    throw unexpectedReply("Ask for a verification code", reply.status, reply.body);
+  });
+});

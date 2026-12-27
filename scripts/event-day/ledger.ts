@@ -1,0 +1,169 @@
+import { Clock, Effect } from "effect";
+import type { EventKey } from "./cast.ts";
+
+/** How a person's attempt to register for an event ended, as they would tell it. */
+export type Outcome =
+  | "registered"
+  | "joined the waitlist"
+  | "abandoned the form"
+  | "gave up after being told to wait"
+  | "cancelled at payment"
+  | "let the payment expire"
+  | "stopped by an error";
+
+/** Why a person or helper was turned away. Each cause has one meaning, whatever the wording on screen. */
+export type RefusalCause =
+  | "event is full"
+  | "event is busy"
+  | "too many people registering at once"
+  | "too many codes from this network"
+  | "too many codes across Huia"
+  | "too many sign-ins from this network"
+  | "asked for another code too soon"
+  | "wrong verification code"
+  | "already registered"
+  | "discount code not recognised"
+  | "ticket for another event"
+  | "ticket QR code expired"
+  | "ticket QR code unreadable"
+  | "ticket suspended"
+  | "ticket void"
+  | "ticket deleted"
+  | "check-in session changed";
+
+/** What a helper's screen said after a scan. */
+export type ScanResult =
+  | { readonly kind: "checked in" }
+  | { readonly kind: "already checked in" }
+  | { readonly kind: "refused"; readonly message: string };
+
+/** One scan at the door. `expected` lists the results that would be right for this ticket at this moment. */
+export type Scan = {
+  readonly event: EventKey;
+  /** Session the helper was checking in, or `null` for an event with one session. */
+  readonly session: string | null;
+  readonly accessToken: string | null;
+  readonly helper: string;
+  readonly expected: readonly (ScanResult["kind"] | RefusalCause)[];
+  readonly result: ScanResult;
+};
+
+/** A registration someone was told they have. */
+export type HeldTicket = {
+  readonly event: EventKey;
+  readonly email: string;
+  readonly accessToken: string;
+  /** What Stripe charged, or `null` when no payment was asked for. */
+  readonly paidCents: number | null;
+};
+
+/** The simulation's own account of the day, written only from what people saw and did. */
+export type Ledger = {
+  readonly startedAt: number;
+  readonly outcomes: Map<string, { readonly event: EventKey; readonly outcome: Outcome }>;
+  readonly tickets: HeldTicket[];
+  /** Emails asked to be sent again, by someone who had already registered. */
+  readonly resends: { readonly event: EventKey; readonly email: string }[];
+  /** Every "you're on the waitlist" answer, in the order people received them. */
+  readonly waitlisted: { readonly event: EventKey; readonly email: string }[];
+  readonly payments: {
+    readonly event: EventKey;
+    readonly email: string;
+    readonly sessionId: string;
+    readonly cents: number;
+  }[];
+  /** Registrations the organiser deleted. */
+  readonly removed: HeldTicket[];
+  readonly campaigns: {
+    readonly event: EventKey;
+    readonly subject: string;
+    readonly to: readonly string[];
+  }[];
+  readonly scans: Scan[];
+  readonly refusals: {
+    readonly step: string;
+    readonly message: string;
+    readonly cause: RefusalCause | null;
+  }[];
+  /** Things that must never happen: page errors, unhandled failures and requests to the internet. */
+  readonly problems: string[];
+  readonly timings: Map<string, number[]>;
+  readonly timeline: { readonly at: number; readonly text: string }[];
+};
+
+/** Starts an empty ledger. */
+export function newLedger(startedAt: number): Ledger {
+  return {
+    startedAt,
+    outcomes: new Map(),
+    tickets: [],
+    resends: [],
+    waitlisted: [],
+    payments: [],
+    removed: [],
+    campaigns: [],
+    scans: [],
+    refusals: [],
+    problems: [],
+    timings: new Map(),
+    timeline: [],
+  };
+}
+
+const CAUSES: readonly (readonly [RegExp, RefusalCause])[] = [
+  [/^Too many submissions for this event\. Please try again in a minute\.$/, "event is busy"],
+  [/^Lots of people are registering right now, .+$/, "too many people registering at once"],
+  [/^We're very busy right now, .+$/, "too many people registering at once"],
+  [
+    /^Too many codes were requested from your network\. Wait .+ and try again\.$/,
+    "too many codes from this network",
+  ],
+  [
+    /^Too many codes are being sent right now\. Try again in a few minutes\.$/,
+    "too many codes across Huia",
+  ],
+  [/^Wait .+ before requesting another code$/, "asked for another code too soon"],
+  [/^That verification code is not correct$/, "wrong verification code"],
+  [/^This discount code is invalid or can't be used$/, "discount code not recognised"],
+  [/^Ticket is for another event$/, "ticket for another event"],
+  [/^Ticket QR code has expired$/, "ticket QR code expired"],
+  [/^Invalid ticket QR code$/, "ticket QR code unreadable"],
+  [/^Ticket suspended: .+$/, "ticket suspended"],
+  [/^Ticket void: .+$/, "ticket void"],
+  [/^Ticket not found$/, "ticket deleted"],
+  [/^The active check-in session is now ".+$/, "check-in session changed"],
+];
+
+/** Reads the cause from the words someone was shown, or `null` when the message explains nothing the simulation knows. */
+export function causeOf(message: string): RefusalCause | null {
+  return CAUSES.find(([pattern]) => pattern.test(message))?.[1] ?? null;
+}
+
+/** Adds a line to the timeline that is printed when the run fails. */
+export function note(ledger: Ledger, text: string): Effect.Effect<void> {
+  return Effect.map(Clock.currentTimeMillis, (at) => {
+    ledger.timeline.push({ at, text });
+  });
+}
+
+/** Records how long `effect` took as one more run of `step`, whether it succeeded or failed. */
+export function timed(ledger: Ledger, step: string) {
+  return <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.flatMap(Clock.currentTimeMillis, (startedAt) =>
+      Effect.ensuring(
+        effect,
+        Effect.map(Clock.currentTimeMillis, (endedAt) => {
+          ledger.timings.set(step, [...(ledger.timings.get(step) ?? []), endedAt - startedAt]);
+        }),
+      ),
+    );
+}
+
+/** Tickets people still hold for `event`: every one they were given, less those the organiser deleted. */
+export function heldTickets(ledger: Ledger, event: EventKey): HeldTicket[] {
+  const removed = new Set(ledger.removed.map(({ accessToken }) => accessToken));
+
+  return ledger.tickets.filter(
+    (ticket) => ticket.event === event && !removed.has(ticket.accessToken),
+  );
+}

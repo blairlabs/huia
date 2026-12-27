@@ -1253,7 +1253,7 @@ const effectLogFields = {
 
 const SDK_ADAPTERS = [
   { sdk: "stripe", owners: ["convex/checkouts/stripe.ts"] },
-  { sdk: "papaparse", owners: ["src/lib/csv.ts"] },
+  { sdk: "papaparse", owners: ["src/lib/csv.ts", "scripts/event-day/organizer.ts"] },
   { sdk: "fontkit", owners: ["src/features/badges/badge-text-metrics.ts"] },
   {
     sdk: "@react-pdf/renderer",
@@ -1262,7 +1262,7 @@ const SDK_ADAPTERS = [
   { sdk: "zxing-wasm", owners: ["src/features/check-in/", "scripts/bench-qr-decoder.ts"] },
   { sdk: "qrcode", owners: ["src/lib/qr-encoding.ts", "scripts/bench-qr-decoder.ts"] },
   { sdk: "altcha", owners: ["src/features/verification/altcha-widget.tsx"] },
-  { sdk: "altcha-lib", owners: ["convex/lib/altcha.ts"] },
+  { sdk: "altcha-lib", owners: ["convex/lib/altcha.ts", "scripts/event-day/client.ts"] },
 ];
 
 function staticModuleSource(node) {

@@ -5,7 +5,10 @@ import { NodeServices } from "@effect/platform-node";
 import { readLocalConvexSiteUrl } from "../../lib/convex.ts";
 import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
 import { STRIPE_WEBHOOK_PATH } from "../../../shared/stripe-webhook.ts";
-import { STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET } from "./config.ts";
+import {
+  STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET,
+  STRIPE_EMULATOR_WEBHOOK_SITE_URL,
+} from "./config.ts";
 import { nowSeconds, randomId } from "./http.ts";
 import type { Params } from "./http.ts";
 
@@ -67,9 +70,9 @@ export const makeCheckoutWebhooks = Effect.gen(function* () {
 
   const deliverWithRetries = Effect.fnUntraced(
     function* (type: string, payload: string) {
-      const siteUrl = yield* readLocalConvexSiteUrl().pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-      );
+      const siteUrl =
+        STRIPE_EMULATOR_WEBHOOK_SITE_URL ??
+        (yield* readLocalConvexSiteUrl().pipe(Effect.provideService(FileSystem.FileSystem, fs)));
 
       if (!siteUrl) {
         yield* Console.error(`webhook ${type} not delivered: no local Convex backend found`);

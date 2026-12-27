@@ -49,3 +49,11 @@ Read captured email at `/dev/mailbox` on the app's port. Without `RESEND_API_KEY
 ## Reset
 
 Run `pnpm db:reset` to empty the database, file storage and Stripe emulator state, then seed again. It refuses cloud deployments; never work around that refusal.
+
+## A whole event day
+
+`pnpm e2e:event-day` plays a full day against its own temporary copy of Huia: three events, a rush of registrations, payments, cancellations, a campaign, and scanning at the doors. It then compares the database, dashboard and exports with its own record of what each person did. It needs no `pnpm dev`, picks free ports and cleans up after itself.
+
+- `--profile large` runs a bigger crowd. `--people`, `--seats` and `--helpers` change the sizes.
+- `--seed <seed>` repeats the people and their choices. Timing still varies, so who gets the last seat can too.
+- To add a scenario, write a `Scene` in `scripts/event-day/story.ts` and add it to `STORY`. If it needs a new check, add a rule to `scripts/event-day/rules.ts` and a case to `rules.test.ts`.

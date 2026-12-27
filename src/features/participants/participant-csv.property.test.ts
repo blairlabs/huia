@@ -109,19 +109,6 @@ const question = Arbitrary.all({
   ]),
 }).pipe(Arbitrary.map(({ question: kind, ...rest }) => ({ ...rest, ...kind })));
 
-function lettersAndDigits(label: string) {
-  return label
-    .normalize("NFC")
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{M}\p{N}]/gu, "");
-}
-
-function haveDistinctWords(questions: readonly { label: string }[]) {
-  const labels = questions.filter(({ label }) => lettersAndDigits(label) !== "");
-
-  return new Set(labels.map(({ label }) => lettersAndDigits(label))).size === labels.length;
-}
-
 function areAccepted(questions: readonly (Question & { label: string; required: boolean })[]) {
   return (
     !answersExceedTotal(questions.map(({ answer }) => answer)) &&
@@ -135,7 +122,7 @@ function areAccepted(questions: readonly (Question & { label: string; required: 
 }
 
 const questionsWithAnswers = Arbitrary.array(question, { minLength: 1, maxLength: 4 }).pipe(
-  Arbitrary.filter((questions) => haveDistinctWords(questions) && areAccepted(questions)),
+  Arbitrary.filter(areAccepted),
 );
 
 function withoutBlankAnswers(row: CsvRegistration) {
@@ -240,10 +227,9 @@ it.effect.prop(
 
       const mappings = autoMappings(parsed.success.headers, before.fields);
       const rows = buildRows(parsed.success, mappings, before.fields, FALLBACK_COUNTRY);
-      const named = before.fields.filter(({ label }) => lettersAndDigits(label) !== "");
 
       expect(rows.map(({ answers: imported }) => Object.keys(imported))).toEqual([
-        expect.arrayContaining(named.map(({ _id }) => _id)),
+        before.fields.map(({ _id }) => _id),
       ]);
 
       const { failed } = withRegistrationId

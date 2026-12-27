@@ -108,33 +108,49 @@ function answerValue(
   }
 }
 
-/** Match a file's columns to the Registration ID, name, email and Participant Fields by header. An export puts its Participant Field columns last, so a field takes the last match: one labelled "Name" does not read the Participant's name. */
+/**
+ * Match a file's columns to the Registration ID, name, email and Participant Fields by header, giving each column to one target.
+ *
+ * An exact label wins over a similar one, and a label over a key. An export puts its Participant Field columns last and in order, so fields are matched from the last to the first, each taking the last free column.
+ */
 export function autoMappings(headers: string[], fields: ImportField[]) {
   const normalized = headers.map(normalizeCsvHeader);
-
-  function findHeader(candidates: string[]) {
-    const index = normalized.findIndex((header) => candidates.includes(header));
-
-    return index === -1 ? "" : String(index);
-  }
-
-  function findLastHeader(candidate: string) {
-    const index = candidate === "" ? -1 : normalized.lastIndexOf(candidate);
-
-    return index === -1 ? "" : String(index);
-  }
-
+  const taken = new Set<number>();
   const mappings: MappingState = {};
 
-  mappings.registrationId = findHeader(["registrationid"]);
-  mappings.name = findHeader(["name", "fullname", "attendeename", "participantname"]);
-  mappings.email = findHeader(["email", "emailaddress", "attendeeemail", "participantemail"]);
+  function assign(target: string, index: number) {
+    mappings[target] = index === -1 ? "" : String(index);
 
-  for (const field of fields) {
-    mappings[targetForField(field)] =
-      findLastHeader(normalizeCsvHeader(field.label)) ||
-      findLastHeader(normalizeCsvHeader(field.key));
+    if (index !== -1) taken.add(index);
   }
+
+  function assignPerson(target: string, candidates: string[]) {
+    assign(
+      target,
+      normalized.findIndex((header) => candidates.includes(header)),
+    );
+  }
+
+  function assignFields(columns: string[], headerFor: (field: ImportField) => string) {
+    for (const field of fields.toReversed()) {
+      const target = targetForField(field);
+      const wanted = headerFor(field);
+
+      if (mappings[target] || wanted === "") continue;
+
+      assign(
+        target,
+        columns.findLastIndex((column, index) => column === wanted && !taken.has(index)),
+      );
+    }
+  }
+
+  assignPerson("registrationId", ["registrationid"]);
+  assignPerson("name", ["name", "fullname", "attendeename", "participantname"]);
+  assignPerson("email", ["email", "emailaddress", "attendeeemail", "participantemail"]);
+  assignFields(headers, (field) => field.label);
+  assignFields(normalized, (field) => normalizeCsvHeader(field.label));
+  assignFields(normalized, (field) => normalizeCsvHeader(field.key));
 
   return mappings;
 }
@@ -148,7 +164,7 @@ export function mappingComplete(mappings: MappingState, fields: ImportField[]) {
   return fields.every((field) => !field.required || Boolean(mappings[targetForField(field)]));
 }
 
-/** Read each CSV row into the person and answers the import mutations take, leaving out unmapped fields. */
+/** Read each CSV row into the person and answers the import mutations take, leaving out unmapped fields and those whose cell a short row lacks, so that only an explicit blank clears an answer. */
 export function buildRows(
   csv: ParsedCsv,
   mappings: MappingState,
@@ -157,11 +173,10 @@ export function buildRows(
 ) {
   return csv.rows.map((row, index) => {
     const answers = fields.reduce<Record<string, ParticipantAnswerInput>>((acc, field) => {
-      const mappedHeader = mappings[targetForField(field)];
+      const column = mappings[targetForField(field)];
+      const cell = column ? row[Number(column)] : undefined;
 
-      if (mappedHeader) {
-        acc[field._id] = answerValue(field, headerValue(row, mappedHeader), phoneCountry);
-      }
+      if (cell !== undefined) acc[field._id] = answerValue(field, cell, phoneCountry);
 
       return acc;
     }, {});

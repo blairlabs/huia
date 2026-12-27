@@ -103,7 +103,7 @@ export function normalizeCsvHeader(value: string) {
 }
 
 /**
- * Parses a CSV `File` into `ParsedCsv`, skipping empty lines/rows and undoing `buildCsv`'s formula escaping in data cells.
+ * Parses a CSV `File` into `ParsedCsv`, skipping empty lines/rows and undoing `buildCsv`'s formula escaping.
  *
  * @returns The parsed CSV, or fails with `CsvUnreadable` when the browser cannot read the file, `CsvHeaderMissing` when the file has no header row (including an empty or whitespace-only file), or `CsvMalformed` when PapaParse reports a malformed row or file. A defect thrown while handling the parsed rows or a read failure rejects the promise.
  */
@@ -189,7 +189,7 @@ function parsedCsvResult(
   }
 
   const [rawHeaders, ...rows] = result.data;
-  const headers = (rawHeaders ?? []).map((header) => (header ?? "").trim());
+  const headers = (rawHeaders ?? []).map((header) => unescapeFormula((header ?? "").trim()));
 
   if (headers.every((header) => header === "")) {
     return Result.fail(

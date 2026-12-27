@@ -17,6 +17,11 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
+import {
+  clearCheckoutAttempt,
+  questionSnapshots,
+  saveRegistrationDraft,
+} from "@/features/registration/checkout-attempt";
 import { RegistrationForm } from "@/features/registration/registration-form";
 import { useEarlyInput } from "@/features/registration/use-early-input";
 import { asId } from "@/shared/ids";
@@ -205,6 +210,38 @@ test("details entered before the page is ready stay in the form and are sent wit
       unmatched: null,
     },
   });
+});
+
+test("details entered before the page is ready win over saved details, which fill in the rest", async () => {
+  saveRegistrationDraft(event.slug, {
+    attendeeName: "Saved name",
+    attendeeEmail: "saved@example.com",
+    answers: {
+      text: "Saved text",
+      textarea: "Saved long text",
+      select: earlyAnswers.select.sent,
+      checkbox: false,
+    },
+    discountCode: "",
+    questions: questionSnapshots(fields),
+  });
+
+  onTestFinished(() => clearCheckoutAttempt(event.slug));
+
+  const { page } = await registrationPage();
+  const container = addContainer(renderToString(page));
+  enterEarly(container, "attendeeName", "Mere Tane");
+  enterEarly(container, "answers.text", "Blue");
+  enterEarly(container, "answers.checkbox", true);
+
+  hydratePage(container, page);
+
+  expect(input(container, "attendeeName").value).toBe("Mere Tane");
+  expect(input(container, "answers.text").value).toBe("Blue");
+  expect(input(container, "answers.checkbox").checked).toBe(true);
+  expect(input(container, "attendeeEmail").value).toBe("saved@example.com");
+  expect(input(container, "answers.textarea").value).toBe("Saved long text");
+  expect(container.querySelector("#field-select")?.textContent).toBe("New Zealand");
 });
 
 test("a form nobody has touched stays empty and shows no errors", async () => {

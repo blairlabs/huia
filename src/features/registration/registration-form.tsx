@@ -357,6 +357,7 @@ export function RegistrationForm({
   const [attemptAnswers, setAttemptAnswers] = useState<Record<string, AnswerValue>>({});
   const isPaid = event.ticketPriceCents > 0;
   const draft = useRegistrationDraft(event.slug);
+  const [early, setEarly] = useState<Partial<RegistrationFormValues>>({});
   const restored = restoredAnswers(draft, fields);
   const keptAnswers = { ...restored, ...attemptAnswers };
 
@@ -381,8 +382,9 @@ export function RegistrationForm({
     defaultValues: {
       attendeeName: draft?.attendeeName ?? "",
       attendeeEmail: draft?.attendeeEmail ?? "",
-      answers: defaultAnswers,
       discountCode: draft?.discountCode ?? "",
+      ...early,
+      answers: { ...defaultAnswers, ...early.answers },
     } satisfies RegistrationFormValues,
     validators: { onSubmit: registrationSchema },
     listeners: revalidateAfterFailedSubmit,
@@ -418,11 +420,10 @@ export function RegistrationForm({
 
     if (question?.type === "select" && !isSelectAnswer(answer)) return;
 
-    form.setFieldValue(
-      // SAFETY: The name comes from an input of this form, which is named after its field's path.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an element's name is only typed as a string
-      name as `answers.${string}`,
-      answer,
+    setEarly((current) =>
+      question
+        ? { ...current, answers: { ...current.answers, [question._id]: answer } }
+        : { ...current, [name]: answer },
     );
   });
 

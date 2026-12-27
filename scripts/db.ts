@@ -8,7 +8,7 @@ import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { ROOT, readConvexTarget } from "./lib/convex.ts";
 import { ConvexCli, convexCliLayer, ensureLocalDeployment } from "./lib/convexCli.ts";
 import { isRecord } from "./lib/json.ts";
-import { acquireWorktreeLock } from "./lib/worktreeLock.ts";
+import { acquireRepoLock } from "./lib/repoLock.ts";
 
 class LocalDatabaseError extends Data.TaggedError("LocalDatabaseError")<{
   readonly operation: "localBackend" | "seedDatabase";
@@ -20,7 +20,7 @@ class LocalDatabaseError extends Data.TaggedError("LocalDatabaseError")<{
 const PUSH_ARGS = ["--push", "--typecheck", "disable"];
 
 /** Waits for database commands in the repository's other worktrees to finish. Two backends starting at once can pick the same port, and one worktree then talks to the other's backend, which refuses its key. */
-const waitForTurn = acquireWorktreeLock("huia-database", ROOT, (holder) => {
+const waitForTurn = acquireRepoLock("huia-database", ROOT, (holder) => {
   console.log(`Waiting for the database command in ${holder.label} (pid ${holder.pid}) to finish.`);
 });
 

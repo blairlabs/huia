@@ -17,7 +17,7 @@ import {
   positiveIntegerFromEnv,
   positiveNumberFromEnv,
 } from "./lib/stepBudget.ts";
-import { acquireWorktreeLock } from "./lib/worktreeLock.ts";
+import { acquireRepoLock } from "./lib/repoLock.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CODE = /\.[cm]?[jt]sx?$/u;
@@ -772,7 +772,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
     });
   }
 
-  yield* acquireWorktreeLock("huia-check-changed", ROOT, (holder) => {
+  yield* acquireRepoLock("huia-check-changed", ROOT, (holder) => {
     console.log(
       `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
     );

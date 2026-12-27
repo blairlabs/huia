@@ -12,13 +12,13 @@ export class GitDirectoryError extends Data.TaggedError("GitDirectoryError")<{
 }> {}
 
 /**
- * Takes the lock `name`, shared by every worktree of the repository at `root`, until the scope closes, calling `onWait` once if another worktree holds it.
+ * Takes the repository-wide lock `name` for the worktree at `root` until the scope closes, calling `onWait` once if another worktree holds it.
  *
  * The lock is in the Git directory the worktrees share. The temporary directory would not do, because some agents get one of their own.
  *
  * @returns Nothing once the lock is held, `CommandSpawnError` when Git cannot be started, `GitDirectoryError` when `root` is not in a repository, or the failures of `acquireMachineLock`.
  */
-export const acquireWorktreeLock = Effect.fn("acquireWorktreeLock")(function* (
+export const acquireRepoLock = Effect.fn("acquireRepoLock")(function* (
   name: string,
   root: string,
   onWait: (holder: LockHolder) => void,

@@ -3,7 +3,7 @@ import { useAction } from "convex/react";
 import { InfoIcon } from "lucide-react";
 import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
-import { useAppForm } from "@/components/forms/form";
+import { useTextForm } from "@/components/forms/text-form";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { toastError } from "@/lib/toast";
@@ -11,10 +11,8 @@ import { AnimatedHeight } from "@/components/animated-height";
 import { Button } from "@/components/ui/button";
 import { Fieldset } from "@/components/ui/fieldset";
 import { Popover, PopoverDescription, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
-import {
-  DEFAULT_FULL_WAITLIST_CONFIRMATION_TEXT,
-  DEFAULT_WAITLIST_CONFIRMATION_TEXT,
-} from "@/shared/events";
+import { WaitlistJoined } from "@/features/public-event/waitlist-joined";
+import type { WaitlistEmailTrigger } from "@/features/public-event/waitlist-joined";
 import { personSchema } from "@/shared/person";
 import { AltchaWidget } from "@/features/verification/altcha-widget";
 import { useVerificationCodeRequest } from "@/features/verification/use-verification-code-request";
@@ -32,43 +30,10 @@ type WaitlistFormState =
   | { kind: "not-allowlisted"; refusal: NotAllowlisted }
   | { kind: "joined"; name: string };
 
-type WaitlistEmailTrigger = "registration-opens" | "spot-opens";
-
-const waitlistCopy = {
-  "registration-opens": {
-    help: "We’ll email you when registration opens.",
-    confirmation: DEFAULT_WAITLIST_CONFIRMATION_TEXT,
-  },
-  "spot-opens": {
-    help: "We’ll email you if a spot opens.",
-    confirmation: DEFAULT_FULL_WAITLIST_CONFIRMATION_TEXT,
-  },
-} as const satisfies Record<WaitlistEmailTrigger, { help: string; confirmation: string }>;
-
-/**
- * Shows the waitlist confirmation for a named person, using `confirmationText` when non-blank and
- * otherwise the default copy for `emailTrigger`.
- */
-export function WaitlistJoined({
-  name,
-  emailTrigger,
-  confirmationText,
-}: {
-  name: string;
-  emailTrigger: WaitlistEmailTrigger;
-  confirmationText?: string;
-}) {
-  return (
-    <Stack gap={2} className="step-enter">
-      <Text variant="subheading" as="h2">
-        Thanks, {name}.
-      </Text>
-      <Text variant="muted">
-        {confirmationText?.trim() || waitlistCopy[emailTrigger].confirmation}
-      </Text>
-    </Stack>
-  );
-}
+const waitlistHelp = {
+  "registration-opens": "We’ll email you when registration opens.",
+  "spot-opens": "We’ll email you if a spot opens.",
+} as const satisfies Record<WaitlistEmailTrigger, string>;
 
 /**
  * Renders the public Waitlist form using a Verification code and checking the Allowlist when
@@ -83,13 +48,12 @@ export function WaitlistForm({
   emailTrigger: WaitlistEmailTrigger;
   confirmationText?: string;
 }) {
-  const copy = waitlistCopy[emailTrigger];
   const join = useAction(api.waitlist.join);
   const { altchaRef, requestCode } = useVerificationCodeRequest(event);
   const [formState, setFormState] = useState<WaitlistFormState>({ kind: "form" });
   const formId = useId();
 
-  const form = useAppForm({
+  const form = useTextForm({
     defaultValues: { name: "", email: "" },
     validators: { onSubmit: personSchema },
     onSubmit: async ({ value }) => {
@@ -155,7 +119,7 @@ export function WaitlistForm({
           </PopoverTrigger>
           <PopoverPopup aria-label="About the waitlist" side="top" tooltipStyle>
             <PopoverDescription className="text-xs text-popover-foreground">
-              {copy.help}
+              {waitlistHelp[emailTrigger]}
             </PopoverDescription>
           </PopoverPopup>
         </Popover>

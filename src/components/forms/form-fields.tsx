@@ -1,16 +1,11 @@
 import * as React from "react";
 import { Predicate } from "effect";
-import { getBy } from "@tanstack/react-form";
 
-import { useFieldState, useFormContext } from "@/components/forms/form-context";
-import { BaseSubmitButton } from "@/components/forms/submit-button";
+import { useFieldState } from "@/components/forms/form-context";
 import { FieldShell } from "@/components/forms/form-field-shell";
 import type { BaseFieldProps } from "@/components/forms/form-field-shell";
-import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import {
   Select,
   SelectPopup,
@@ -24,50 +19,6 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import type { PhoneAnswerInput } from "@/shared/phone";
 
 type FieldValue = string | boolean | null | PhoneAnswerInput;
-
-type TextFieldProps = BaseFieldProps & { endAddon?: React.ReactNode } & Omit<
-    React.ComponentProps<typeof Input>,
-    "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
-  >;
-
-/** Form text input bound to the active field context, with an optional inline-end addon. */
-function TextField({ label, description, required, id, endAddon, ...props }: TextFieldProps) {
-  const { field, isInvalid } = useFieldState<string>();
-  const fieldId = id ?? field.name;
-
-  const control = (
-    <Input
-      id={fieldId}
-      name={field.name}
-      value={field.state.value ?? ""}
-      onBlur={field.handleBlur}
-      onChange={(e) => field.handleChange(e.target.value)}
-      aria-invalid={isInvalid || undefined}
-      {...props}
-      unstyled={endAddon ? true : props.unstyled}
-    />
-  );
-
-  return (
-    <FieldShell
-      label={label}
-      description={description}
-      required={required}
-      htmlFor={fieldId}
-      isInvalid={isInvalid}
-      errors={field.state.meta.errors}
-    >
-      {endAddon ? (
-        <InputGroup>
-          {control}
-          <InputGroupAddon align="inline-end">{endAddon}</InputGroupAddon>
-        </InputGroup>
-      ) : (
-        control
-      )}
-    </FieldShell>
-  );
-}
 
 type PhoneFieldProps = BaseFieldProps & { disabled?: boolean };
 
@@ -242,57 +193,4 @@ function CheckboxField({ label, description, required, id, ...props }: CheckboxF
   );
 }
 
-type SubmitButtonProps = Omit<
-  React.ComponentProps<typeof BaseSubmitButton>,
-  "disabled" | "pending"
-> & {
-  pendingLabel?: string;
-  requireDirty?: boolean;
-  requireNonEmpty?: string[];
-};
-
-/**
- * Form submit button that subscribes to form state and disables while invalid, submitting,
- * missing required non-empty string paths, or pristine when `requireDirty` is true.
- */
-function SubmitButton({
-  children,
-  pendingLabel,
-  requireDirty = false,
-  requireNonEmpty,
-  ...props
-}: SubmitButtonProps) {
-  const form = useFormContext();
-
-  return (
-    <form.Subscribe
-      selector={(state) => ({
-        canSubmit: state.canSubmit,
-        dirtyRequirementMet: meetsDirtyRequirement(state, requireDirty),
-        isSubmitting: state.isSubmitting,
-        values: state.values,
-      })}
-    >
-      {({ canSubmit, dirtyRequirementMet, isSubmitting, values }) => {
-        const missing = (requireNonEmpty ?? []).some((path) => {
-          const value: unknown = getBy(values, path);
-
-          return !Predicate.isString(value) || value.trim() === "";
-        });
-
-        return (
-          <BaseSubmitButton
-            pending={isSubmitting}
-            disabled={!canSubmit || missing || !dirtyRequirementMet}
-            pendingLabel={pendingLabel}
-            {...props}
-          >
-            {children}
-          </BaseSubmitButton>
-        );
-      }}
-    </form.Subscribe>
-  );
-}
-
-export { CheckboxField, PhoneField, SelectField, SubmitButton, TextareaField, TextField };
+export { CheckboxField, PhoneField, SelectField, TextareaField };

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MouseEventHandler, Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
@@ -12,8 +12,11 @@ import { formatEventDates } from "@/lib/format";
 import { formatTicketPrice } from "@/shared/money";
 import { eventCalendarUid } from "@/shared/event-ics";
 import { AddToCalendarMenu } from "@/components/add-to-calendar-menu";
-import { RegistrationForm } from "@/features/registration/registration-form";
-import { WaitlistForm } from "@/features/public-event/waitlist-form";
+import {
+  LazyRegistrationForm,
+  LazyWaitlistForm,
+} from "@/features/public-event/lazy-registration-forms";
+import { preloadRegistrationForm } from "@/features/public-event/registration-form-loaders";
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { casesHandled } from "@/shared/defects";
@@ -47,6 +50,28 @@ function SpotsMeter({ event }: { event: PublicEvent["event"] }) {
   );
 }
 
+/**
+ * Renders the large Register button. Once it has hydrated, the Registration form starts downloading, so it
+ * downloads after the page's own code rather than competing with it.
+ */
+export function RegisterButton({
+  ref,
+  className,
+  onClick,
+}: {
+  ref?: Ref<HTMLButtonElement>;
+  className?: string;
+  onClick: MouseEventHandler<HTMLButtonElement>;
+}) {
+  useEffect(preloadRegistrationForm, []);
+
+  return (
+    <Button ref={ref} size="lg" className={className} onClick={onClick}>
+      Register
+    </Button>
+  );
+}
+
 function RegistrationStatus({ title, description }: { title: string; description: string }) {
   return (
     <Alert>
@@ -74,9 +99,7 @@ function RailAction({
       return (
         <>
           <SpotsMeter event={event} />
-          <Button ref={registerRef} size="lg" className="w-full" onClick={onRegister}>
-            Register
-          </Button>
+          <RegisterButton ref={registerRef} className="w-full" onClick={onRegister} />
         </>
       );
     case "preview":
@@ -92,7 +115,7 @@ function RailAction({
             title="This event is full"
             description={`Every spot for ${event.name} has been taken.`}
           />
-          <WaitlistForm
+          <LazyWaitlistForm
             event={eventSlug}
             emailTrigger="spot-opens"
             confirmationText={event.waitlistConfirmationText}
@@ -108,7 +131,7 @@ function RailAction({
       );
     case "waitlist-open":
       return (
-        <WaitlistForm
+        <LazyWaitlistForm
           event={eventSlug}
           emailTrigger="registration-opens"
           confirmationText={event.waitlistConfirmationText}
@@ -136,6 +159,7 @@ export function RegistrationRail({
   onRegister,
   onBack,
   onVerifyingChange,
+  onFormShown,
   registerRef,
   formRef,
 }: {
@@ -146,6 +170,7 @@ export function RegistrationRail({
   onRegister: MouseEventHandler<HTMLButtonElement>;
   onBack: MouseEventHandler<HTMLButtonElement>;
   onVerifyingChange: (verifying: boolean) => void;
+  onFormShown: () => void;
   registerRef: Ref<HTMLButtonElement>;
   formRef: Ref<HTMLDivElement>;
 }) {
@@ -198,11 +223,12 @@ export function RegistrationRail({
 
         {opened ? (
           <div ref={formRef} hidden={!registering} className={revealClassName}>
-            <RegistrationForm
+            <LazyRegistrationForm
               event={event}
               fields={data.fields}
               onBack={onBack}
               onVerifyingChange={onVerifyingChange}
+              onShown={onFormShown}
             />
           </div>
         ) : null}

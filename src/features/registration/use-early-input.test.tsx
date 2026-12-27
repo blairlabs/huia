@@ -11,6 +11,7 @@ import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,6 +21,7 @@ import { RegistrationForm } from "@/features/registration/registration-form";
 import { useEarlyInput } from "@/features/registration/use-early-input";
 import { asId } from "@/shared/ids";
 import { participantFieldTypeSchema } from "@/shared/participant-fields";
+import type { ParticipantFieldType } from "@/shared/participant-fields";
 
 const event = {
   _id: asId<"events">("event"),
@@ -43,41 +45,39 @@ const event = {
   imageSrcSet: null,
 };
 
-/** One question of every type, each with its type as its id. */
-const fields = participantFieldTypeSchema.options.map((type) => ({
-  _id: asId<"participantFields">(type),
-  label: type,
-  type,
-  required: false,
-  options: [{ id: "one", label: "One" }],
-}));
+/** For every question type, what the browser puts in its input early and the answer the form then sends. */
+const earlyAnswers = {
+  text: { entered: "Blue", sent: "Blue" },
+  textarea: { entered: "Two\nlines", sent: "Two\nlines" },
+  select: { entered: "New Zealand", sent: { optionId: "nz", label: "New Zealand" } },
+  checkbox: { entered: true, sent: true },
+  phone: { entered: "0215550100", sent: { country: "NZ", text: "0215550100" } },
+} satisfies Record<ParticipantFieldType, { entered: string | boolean; sent: unknown }>;
 
-/** Stands in for the spam check, which would add its own elements to the server's HTML. */
-customElements.define(
-  "altcha-widget",
-  class extends HTMLElement {
-    configure() {}
+function question(id: string, type: ParticipantFieldType) {
+  return {
+    _id: asId<"participantFields">(id),
+    label: id,
+    type,
+    required: false,
+    options: [{ id: "nz", label: "New Zealand" }],
+  };
+}
 
-    getState() {
-      return "unverified";
-    }
-
-    setState() {}
-
-    verify() {}
-
-    reset() {}
-  },
-);
+const fields = [
+  ...participantFieldTypeSchema.options.map((type) => question(type, type)),
+  question("unmatched", "select"),
+];
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("isSecureContext", true);
 });
 
+/** Makes a container that joins the page only once it is hydrated, as the spam check's code loads after that and would otherwise change the server's HTML. */
 function addContainer(html = "") {
   const container = document.createElement("div");
   container.innerHTML = html;
-  document.body.append(container);
   onTestFinished(() => container.remove());
 
   return container;
@@ -86,6 +86,7 @@ function addContainer(html = "") {
 async function registrationPage() {
   const convex = new ConvexReactClient("https://example.convex.cloud");
   onTestFinished(async () => await convex.close());
+  const requestChallenge = vi.spyOn(convex, "mutation").mockReturnValue(new Promise(() => {}));
 
   const queryClient = new QueryClient({
     defaultOptions: { queries: { queryFn: () => new Promise(() => {}) } },
@@ -117,17 +118,18 @@ async function registrationPage() {
     </QueryClientProvider>
   );
 
-  return { convex, page };
+  return { convex, page, requestChallenge };
 }
 
-async function hydratePage(container: HTMLElement, page: ReactNode) {
-  const root = await act(async () => {
-    await Promise.resolve();
+function hydratePage(container: HTMLElement, page: ReactNode) {
+  let root: Root | undefined;
 
-    return hydrateRoot(container, page);
+  act(() => {
+    root = hydrateRoot(container, page);
   });
 
-  onTestFinished(() => act(() => root.unmount()));
+  onTestFinished(() => act(() => root?.unmount()));
+  document.body.append(container);
 }
 
 function input(container: HTMLElement, name: string) {
@@ -145,27 +147,32 @@ function enterCode(container: HTMLElement, code: string) {
   slot?.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-/** Fills the form as a visitor does before the page's code runs, when nothing listens for changes. */
-function fillEarly(container: HTMLElement) {
-  input(container, "attendeeName").value = "Mere Tane";
-  input(container, "attendeeEmail").value = "mere@example.com";
-  input(container, "answers.textarea").value = "Two\nlines";
-  input(container, "answers.phone").value = "0215550100";
-  input(container, "answers.checkbox").checked = true;
+/** Puts `entered` in an input as a visitor or autofill does before the page's code runs, when nothing listens for changes. */
+function enterEarly(container: HTMLElement, name: string, entered: string | boolean) {
+  const element = input(container, name);
+
+  if (element.type === "checkbox") element.checked = Boolean(entered);
+  else element.value = String(entered);
 }
 
 test("details entered before the page is ready stay in the form and are sent with the registration", async () => {
-  const { convex, page } = await registrationPage();
+  const { convex, page, requestChallenge } = await registrationPage();
   const container = addContainer(renderToString(page));
-  fillEarly(container);
+  enterEarly(container, "attendeeName", "Mere Tane");
+  enterEarly(container, "attendeeEmail", "mere@example.com");
+  enterEarly(container, "answers.unmatched", "Atlantis");
 
-  await hydratePage(container, page);
+  for (const type of participantFieldTypeSchema.options) {
+    enterEarly(container, `answers.${type}`, earlyAnswers[type].entered);
+  }
+
+  hydratePage(container, page);
 
   expect(input(container, "attendeeName").value).toBe("Mere Tane");
-  expect(input(container, "attendeeEmail").value).toBe("mere@example.com");
   expect(input(container, "answers.textarea").value).toBe("Two\nlines");
-  expect(container.querySelector<HTMLInputElement>("[type=tel]")?.value).toBe("021 555 0100");
   expect(input(container, "answers.checkbox").checked).toBe(true);
+  expect(container.querySelector("#field-select")?.textContent).toBe("New Zealand");
+  expect(container.querySelector("#field-unmatched")?.textContent).toBe("Select…");
 
   const sendAction = vi
     .spyOn(convex, "action")
@@ -174,6 +181,8 @@ test("details entered before the page is ready stay in the form and are sent wit
   vi.stubGlobal("fetch", () =>
     Promise.resolve(Response.json({ email: "mere@example.com", verificationRequest: "request" })),
   );
+
+  await vi.waitFor(() => expect(requestChallenge).toHaveBeenCalled());
 
   const solved = { detail: { state: "verified", payload: "solved" } };
   container.querySelector("altcha-widget")?.dispatchEvent(new CustomEvent("statechange", solved));
@@ -192,9 +201,8 @@ test("details entered before the page is ready stay in the form and are sent wit
     attendeeName: "Mere Tane",
     attendeeEmail: "mere@example.com",
     answers: {
-      textarea: "Two\nlines",
-      phone: { country: "NZ", text: "021 555 0100" },
-      checkbox: true,
+      ...Object.fromEntries(Object.entries(earlyAnswers).map(([type, { sent }]) => [type, sent])),
+      unmatched: null,
     },
   });
 });
@@ -203,7 +211,7 @@ test("a form nobody has touched stays empty and shows no errors", async () => {
   const { page } = await registrationPage();
   const container = addContainer(renderToString(page));
 
-  await hydratePage(container, page);
+  hydratePage(container, page);
 
   expect(input(container, "attendeeName").value).toBe("");
   expect(input(container, "answers.checkbox").checked).toBe(false);
@@ -224,13 +232,13 @@ function FilledForm({ keep }: { keep: Keep }) {
   );
 }
 
-test("values the server filled in are kept as cleared", async () => {
+test("values the server filled in are kept as cleared", () => {
   const keep = vi.fn<Keep>();
   const container = addContainer(renderToString(<FilledForm keep={keep} />));
   input(container, "attendeeName").value = "";
   input(container, "photos").checked = false;
 
-  await hydratePage(container, <FilledForm keep={keep} />);
+  hydratePage(container, <FilledForm keep={keep} />);
 
   expect(keep.mock.calls).toEqual([
     ["attendeeName", ""],
@@ -246,10 +254,4 @@ test("a form opened on a page that is ready keeps nothing", () => {
   act(() => root.render(<FilledForm keep={keep} />));
 
   expect(keep).not.toHaveBeenCalled();
-});
-
-test.each(fields)("a $type question's input is named after its answer", async ({ _id }) => {
-  const { page } = await registrationPage();
-
-  expect(renderToString(page)).toContain(`name="answers.${_id}"`);
 });

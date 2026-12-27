@@ -303,12 +303,12 @@ function isAttachingCheckout(competing: Doc<"checkoutSessions">[], now: number):
   });
 }
 
-/** Competing Checkouts whose Stripe session has not been confirmed closed, so it could still take a payment. */
-function openCompetingSessions(
-  competing: Doc<"checkoutSessions">[],
+/** Checkouts about to be replaced whose Stripe session has not been confirmed closed, so it could still take a payment. */
+function openReplacedSessions(
+  replaced: Doc<"checkoutSessions">[],
   closedSessionIds: readonly string[],
 ) {
-  return competing.flatMap(({ _id, stripeSessionId }) =>
+  return replaced.flatMap(({ _id, stripeSessionId }) =>
     stripeSessionId && !closedSessionIds.includes(stripeSessionId)
       ? [{ checkoutId: _id, stripeSessionId }]
       : [],
@@ -430,12 +430,9 @@ function findReusableCheckout(
 async function expireSupersededAttempts(
   ctx: MutationCtx,
   attempts: Doc<"checkoutSessions">[],
-  reusableId: Id<"checkoutSessions"> | undefined,
   now: number,
 ): Promise<void> {
   for (const superseded of attempts) {
-    if (superseded._id === reusableId) continue;
-
     await applyCheckoutEventById(ctx, superseded._id, { type: "checkout-superseded", now });
   }
 }
@@ -458,7 +455,7 @@ async function chooseCheckoutAttempt(
   now: number,
 ): Promise<
   | { kind: "full" }
-  | { kind: "still-open"; open: ReturnType<typeof openCompetingSessions> }
+  | { kind: "still-open"; open: ReturnType<typeof openReplacedSessions> }
   | { kind: "chosen"; reusable?: Doc<"checkoutSessions"> }
 > {
   const reusable = findReusableCheckout(
@@ -473,11 +470,12 @@ async function chooseCheckoutAttempt(
     return { kind: "full" };
   }
 
-  const open = openCompetingSessions(attempts.competing, closedSessionIds);
+  const replaced = supersededAttempts(attempts).filter(({ _id }) => _id !== reusable?._id);
+  const open = openReplacedSessions(replaced, closedSessionIds);
 
   if (open.length > 0) return { kind: "still-open", open };
 
-  await expireSupersededAttempts(ctx, supersededAttempts(attempts), reusable?._id, now);
+  await expireSupersededAttempts(ctx, replaced, now);
 
   return { kind: "chosen", reusable };
 }
@@ -629,9 +627,10 @@ async function findCheckout(
  * limited. A replay of a used Verification code continues only for the same submission key and
  * details, skipping the Allowlist and never spending an attempt on the used code.
  *
- * When the email has open payments from other submissions, it uses the code, keeps their holds for
- * `REPLACEMENT_LEASE_MS` and returns `checkouts-to-close`. The caller closes those Stripe sessions and
- * calls again with their IDs in `closedSessionIds`, which moves the holds to the new Checkout at once.
+ * When the submission would replace open payments, from its own key or the same email, it uses the
+ * code, keeps their holds for `REPLACEMENT_LEASE_MS` and returns `checkouts-to-close`. The caller
+ * closes those Stripe sessions and calls again with their IDs in `closedSessionIds`, which moves the
+ * holds to the new Checkout at once.
  *
  * @returns `checkout-refused` with a reason when the Event is closed or free, another Checkout for the email is still opening or over the cap, or Stripe is not configured; nothing is written in that case.
  * @throws {ConvexError} When the submission key or Participant details are invalid, or when an exhausted Discount Code must roll back writes already made.
@@ -1034,24 +1033,21 @@ export const checkoutCancellation = v.union(
   nothingToCancel,
 );
 
-/** Finds what the submission key's newest Checkout has left to cancel: an open Stripe session, a payment already submitted, or nothing. */
+/** Finds what a Checkout has left to cancel: an open Stripe session, a payment already submitted, or nothing, also when the submission key did not open that Checkout. */
 export const cancellationTarget = internalQuery({
-  args: { submissionKey: v.string() },
+  args: { submissionKey: v.string(), checkoutId: v.string() },
   returns: v.union(
     v.object({ kind: v.literal("pending"), stripeSessionId: v.string() }),
     submittedPayment,
     nothingToCancel,
   ),
-  handler: async (ctx, { submissionKey }) => {
-    const checkout = isCheckoutAttemptKey(submissionKey)
-      ? await ctx.db
-          .query("checkoutSessions")
-          .withIndex("by_submission_key", (q) => q.eq("submissionKey", submissionKey))
-          .order("desc")
-          .first()
-      : null;
+  handler: async (ctx, { submissionKey, checkoutId }) => {
+    const id = ctx.db.normalizeId("checkoutSessions", checkoutId);
+    const checkout = id && (await ctx.db.get("checkoutSessions", id));
 
-    if (!checkout?.stripeSessionId) return { kind: "nothing-to-cancel" as const };
+    if (checkout?.submissionKey !== submissionKey || !checkout.stripeSessionId) {
+      return { kind: "nothing-to-cancel" as const };
+    }
 
     const { status, stripeSessionId } = checkout;
 

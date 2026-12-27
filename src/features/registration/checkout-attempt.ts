@@ -8,6 +8,7 @@ import type {
   CheckoutAttemptEvent,
   CheckoutAttempts,
 } from "@/features/registration/checkout-attempt-machine";
+import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { casesHandled } from "@/shared/defects";
 import { parseJson } from "@/shared/json";
 import { participantAnswersSchema } from "@/shared/participant-answers";
@@ -27,9 +28,10 @@ const registrationDraftSchema = z.object({
   attendeeEmail: z.string(),
   answers: participantAnswersSchema,
   discountCode: z.string(),
+  questions: z.record(z.string(), z.string()),
 });
 
-/** Registration form details kept in this tab while its visitor is on Stripe's payment page. */
+/** Registration form details kept in this tab while its visitor is on Stripe's payment page, with a snapshot of each question they answered. */
 export type RegistrationDraft = z.infer<typeof registrationDraftSchema>;
 
 function tabStorage(): Storage | null {
@@ -148,6 +150,25 @@ export function parseRegistrationDraft(stored: string | null): RegistrationDraft
   if (stored === null) return null;
 
   return registrationDraftSchema.safeParse(Result.getOrNull(parseJson(stored))).data ?? null;
+}
+
+/** Snapshot each question as the visitor saw it, keyed by field ID. */
+export function questionSnapshots(fields: PublicEvent["fields"]): Record<string, string> {
+  return Object.fromEntries(fields.map((field) => [field._id, JSON.stringify(field)]));
+}
+
+/** Return the draft's answers to questions that have not changed since they were answered, so nobody appears to agree to new wording. */
+export function restoredAnswers(
+  draft: RegistrationDraft | null,
+  fields: PublicEvent["fields"],
+): RegistrationDraft["answers"] {
+  const current = questionSnapshots(fields);
+
+  return Object.fromEntries(
+    Object.entries(draft?.answers ?? {}).filter(
+      ([id]) => current[id] !== undefined && current[id] === draft?.questions[id],
+    ),
+  );
 }
 
 /** Forget the Event's submission key and Registration details, remove their stored copies and notify subscribers. */

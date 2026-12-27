@@ -7,24 +7,26 @@ import { currentCheckoutAttempt } from "@/features/registration/checkout-attempt
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { clientRequest, runClientEffect } from "@/lib/run-client-effect";
 
-/** Search marker Stripe's cancel link puts on the registration page; it names no Checkout. */
-export type CheckoutReturn = "cancelled" | undefined;
+const MAY_SUBMIT = Promise.resolve(true);
+
+let cancellation: Promise<boolean> = MAY_SUBMIT;
+
+/** Waits for a cancellation this page started, and returns `false` when it opened a payment result instead of leaving the visitor on the form. */
+export async function checkoutCancellationSettled(): Promise<boolean> {
+  return await cancellation;
+}
 
 /**
- * Cancels this tab's Checkout when `checkoutReturn` says the visitor came back through Stripe's cancel link,
- * and opens the payment result when it was already paid. Removes the marker from the address first,
- * so reloading cannot cancel a later Checkout. A visitor whose tab opened no Checkout cancels nothing.
+ * Cancels the Checkout that Stripe's cancel link names, if this tab opened it, and opens the payment
+ * result when it was already paid. Removes the Checkout from the address first, so reloading does
+ * not cancel it again. A tab that did not open that Checkout cancels nothing.
  */
-export function useCheckoutCancellation(event: string, checkoutReturn: CheckoutReturn): void {
+export function useCheckoutCancellation(event: string, checkoutId: string | undefined): void {
   const cancelCheckout = useAction(api.checkouts.actions.cancelCheckout);
   const navigate = useNavigate();
   const started = useRef(false);
 
-  const cancelOnReturn = useEffectEvent(async () => {
-    if (checkoutReturn === undefined || started.current) return;
-
-    started.current = true;
-
+  async function cancelOnReturn(cancelledId: string): Promise<boolean> {
     const submissionKey = currentCheckoutAttempt(event);
 
     void navigate({
@@ -35,23 +37,38 @@ export function useCheckoutCancellation(event: string, checkoutReturn: CheckoutR
       resetScroll: false,
     });
 
-    if (submissionKey === null) return;
+    if (submissionKey === null) return true;
 
-    const cancelled = await runClientEffect(clientRequest(() => cancelCheckout({ submissionKey })));
+    const cancelled = await runClientEffect(
+      clientRequest(() => cancelCheckout({ submissionKey, checkoutId: cancelledId })),
+    );
 
-    if (Result.isFailure(cancelled)) return reportUnexpectedError(cancelled.failure.cause);
+    if (Result.isFailure(cancelled)) {
+      reportUnexpectedError(cancelled.failure.cause);
 
-    if (cancelled.success.kind === "payment-submitted") {
-      await navigate({
-        to: "/events/$event/success",
-        params: { event },
-        search: { cs: cancelled.success.stripeSessionId },
-        replace: true,
-      });
+      return true;
     }
+
+    if (cancelled.success.kind !== "payment-submitted") return true;
+
+    await navigate({
+      to: "/events/$event/success",
+      params: { event },
+      search: { cs: cancelled.success.stripeSessionId },
+      replace: true,
+    });
+
+    return false;
+  }
+
+  const startCancellation = useEffectEvent(() => {
+    if (checkoutId === undefined || started.current) return;
+
+    started.current = true;
+    cancellation = cancelOnReturn(checkoutId).finally(() => {
+      cancellation = MAY_SUBMIT;
+    });
   });
 
-  useEffect(() => {
-    void cancelOnReturn();
-  }, []);
+  useEffect(() => startCancellation(), []);
 }

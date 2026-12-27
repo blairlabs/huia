@@ -9,7 +9,7 @@ import { publicEventHead } from "@/features/public-event/public-event-seo";
 import { env } from "@/lib/env";
 
 const searchSchema = z.object({
-  checkout: z.literal("cancelled").optional().catch(undefined),
+  checkout: z.string().optional().catch(undefined),
 });
 
 /** Public page route for an Event that opens directly into the Registration or Waitlist form. */

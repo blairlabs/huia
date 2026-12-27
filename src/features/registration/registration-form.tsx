@@ -27,9 +27,12 @@ import { selectAnswerControl } from "@/features/participants/participant-form";
 import {
   clearCheckoutAttempt,
   currentCheckoutAttempt,
+  questionSnapshots,
+  restoredAnswers,
   saveCheckoutAttempt,
   saveRegistrationDraft,
 } from "@/features/registration/checkout-attempt";
+import { checkoutCancellationSettled } from "@/features/registration/use-checkout-cancellation";
 import { useRegistrationDraft } from "@/features/registration/use-registration-draft";
 import { setDiscountCodeRefusal } from "@/features/registration/discount-code-refusal";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
@@ -351,7 +354,8 @@ export function RegistrationForm({
   const [attemptAnswers, setAttemptAnswers] = useState<Record<string, AnswerValue>>({});
   const isPaid = event.ticketPriceCents > 0;
   const draft = useRegistrationDraft(event.slug);
-  const keptAnswers = { ...draft?.answers, ...attemptAnswers };
+  const restored = restoredAnswers(draft, fields);
+  const keptAnswers = { ...restored, ...attemptAnswers };
 
   const registrationSchema = z
     .object({
@@ -365,7 +369,7 @@ export function RegistrationForm({
     });
 
   const defaultAnswers = fields.reduce<Record<string, AnswerValue>>((answers, field) => {
-    answers[field._id] = draft?.answers[field._id] ?? (field.type === "checkbox" ? false : null);
+    answers[field._id] = restored[field._id] ?? (field.type === "checkbox" ? false : null);
 
     return answers;
   }, {});
@@ -381,6 +385,8 @@ export function RegistrationForm({
     listeners: revalidateAfterFailedSubmit,
     onSubmit: async ({ value }) => {
       const parsed = parseValidated(registrationSchema, value);
+
+      if (!(await checkoutCancellationSettled())) return;
 
       try {
         const sent = await requestCode(parsed.attendeeEmail);
@@ -467,7 +473,7 @@ export function RegistrationForm({
     if (isPaid) {
       const submissionKey = currentCheckoutAttempt(event.slug) ?? crypto.randomUUID();
       saveCheckoutAttempt(event.slug, submissionKey);
-      saveRegistrationDraft(event.slug, parsed);
+      saveRegistrationDraft(event.slug, { ...parsed, questions: questionSnapshots(fields) });
       setAttemptAnswers(payload.answers);
 
       const result = await createCheckout({

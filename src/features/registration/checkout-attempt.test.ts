@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { asId } from "@/shared/ids";
 
 const ATTEMPT_KEY = "00000000-0000-4000-8000-000000000000";
 const STORAGE_KEY = "huia:checkout-attempt:event-a";
@@ -140,6 +141,7 @@ describe("checkout attempt storage", () => {
       attendeeEmail: "ana@example.com",
       answers: { diet: { optionId: "vegan", label: "Vegan" }, updates: true, note: null },
       discountCode: "EARLYBIRD",
+      questions: { diet: "asked" },
     };
 
     (await loadCheckoutAttempt()).saveRegistrationDraft("event-a", draft);
@@ -152,6 +154,40 @@ describe("checkout attempt storage", () => {
 
     clearCheckoutAttempt("event-a");
     expect(items.size).toBe(0);
+  });
+
+  it("restores only answers whose question has not changed since they were given", async () => {
+    const { questionSnapshots, restoredAnswers } = await loadCheckoutAttempt();
+
+    const terms = {
+      _id: asId<"participantFields">("terms"),
+      label: "I agree to be photographed",
+      type: "checkbox" as const,
+      required: true,
+      options: [],
+    };
+
+    const diet = {
+      ...terms,
+      _id: asId<"participantFields">("diet"),
+      label: "Diet",
+      type: "text" as const,
+    };
+
+    const draft = {
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      answers: { terms: true, diet: "Vegan" },
+      discountCode: "",
+      questions: questionSnapshots([terms, diet]),
+    };
+
+    expect(restoredAnswers(draft, [diet, terms])).toEqual({ terms: true, diet: "Vegan" });
+    expect(restoredAnswers(draft, [{ ...terms, label: "I accept the new terms" }, diet])).toEqual({
+      diet: "Vegan",
+    });
+    expect(restoredAnswers(draft, [{ ...terms, required: false }])).toEqual({});
+    expect(restoredAnswers(null, [terms])).toEqual({});
   });
 
   it.each([null, "not json", '{"attendeeName":"Ana Ngata"}'])(

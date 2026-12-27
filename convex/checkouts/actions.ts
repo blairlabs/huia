@@ -214,7 +214,7 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
       custom_text: checkoutCustomText(prep.refundPolicyUrl),
       expires_at: prep.stripeExpiresAt,
       success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${eventUrl}/register?checkout=cancelled`,
+      cancel_url: `${eventUrl}/register?checkout=${prep.checkoutId}`,
     },
     prep.checkoutId,
   );
@@ -258,7 +258,7 @@ const CLOSE_CHECKOUT_FAILED_MESSAGE =
   "We could not confirm with Stripe that your earlier checkout is closed. Try again shortly.";
 
 /**
- * Closes the email's earlier Stripe sessions, stopping at one that was already paid or is settling.
+ * Closes the Stripe sessions a submission replaces, stopping at one that was already paid or is settling.
  *
  * @returns That payment's Ticket or success page, or `null` once Stripe reports every session expired.
  */
@@ -285,7 +285,7 @@ const closeEarlierCheckouts = Effect.fn("closeEarlierCheckouts")(function* (
 /**
  * Prepares a Checkout after checking the Verification code and Allowlist, returning a Ticket
  * access token immediately for free Registrations, a Stripe Checkout URL for paid ones, or a
- * rejection result. An open payment the same email started elsewhere is closed first and replaced.
+ * rejection result. An open payment that the submission replaces is closed first.
  *
  * @throws {ConvexError} When Stripe or `APP_URL` is not configured, Stripe cannot start the checkout or confirm the earlier one closed, the Checkout is refused, or its Stripe session can no longer be used.
  */
@@ -522,7 +522,7 @@ const closeCancelledSession = Effect.fnUntraced(function* (
 });
 
 /**
- * Cancels the newest Checkout opened with a submission key: expires its Stripe session, then
+ * Cancels a Checkout for the submission key that opened it: expires its Stripe session, then
  * releases its Seat hold only once Stripe reports the session expired. A session that was already
  * paid, or whose payment is still settling, keeps its seat.
  *
@@ -530,10 +530,10 @@ const closeCancelledSession = Effect.fnUntraced(function* (
  */
 export const runCheckoutCancellation: (
   ctx: ActionCtx,
-  args: { submissionKey: string },
+  args: { submissionKey: string; checkoutId: string },
 ) => Effect.Effect<CheckoutCancellation, never, StripeClient> = Effect.fn(
   "runCheckoutCancellation",
-)(function* (ctx: ActionCtx, args: { submissionKey: string }) {
+)(function* (ctx: ActionCtx, args: { submissionKey: string; checkoutId: string }) {
   const target = yield* Effect.promise(() =>
     ctx.runQuery(internal.checkouts.lifecycle.cancellationTarget, args),
   );
@@ -561,10 +561,11 @@ export const runCheckoutCancellation: (
 
 /**
  * Public action that runs `runCheckoutCancellation` for the browser tab that opened the Checkout.
- * The submission key is the only proof of ownership, so it must never appear in a URL.
+ * The submission key is the only proof of ownership, so it must never appear in a URL. The Checkout
+ * ID may: it names which Checkout the cancel link belongs to and cancels nothing without the key.
  */
 export const cancelCheckout = publicAction({
-  args: { submissionKey: v.string() },
+  args: { submissionKey: v.string(), checkoutId: v.string() },
   returns: checkoutCancellation,
   handler: async (ctx, args): Promise<CheckoutCancellation> =>
     await runConvexAction(

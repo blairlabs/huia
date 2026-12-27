@@ -51,6 +51,8 @@ The success page checks Stripe once when it opens with the payment still unconfi
 
 When someone presses Cancel on Stripe's payment page, Huia expires the Session and, once Stripe confirms it, frees the place and emails the Waitlist. Cancelling after paying opens the success page instead. If Stripe cannot be reached, the place stays held until the Checkout runs out.
 
+Submitting the form again, with corrected details or from a new tab, replaces an open Checkout for the same email. Huia first confirms with Stripe that the old Session is closed, and opens nothing new if it was paid or its payment is still settling. If Stripe cannot confirm, the person is asked to try again.
+
 ## Investigate a paid buyer without a Ticket
 
 1. Find the payment and Checkout Session in the correct Stripe environment.

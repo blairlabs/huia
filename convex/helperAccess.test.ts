@@ -8,6 +8,7 @@ import {
   insertEvent,
   insertHelper,
   insertOrganization,
+  insertPaymentDispute,
   insertRegistration,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { generateTotp, rollingTicketPayload } from "@/convex/lib/totp";
@@ -178,6 +179,100 @@ test("helpers only see non-draft events and never receive preview tokens", async
   expect(visible && "previewToken" in visible).toBe(false);
 });
 
+test("event lists return only the fields their callers use, even to admins", async () => {
+  const { t, publicEvent, draftEvent, asAdmin, asHelper } = await setUpHelperScenario();
+
+  const shown = {
+    name: "Shown",
+    startDate: 1,
+    endDate: Date.UTC(2999, 0, 1),
+    startTime: 3,
+    endTime: 4,
+    capacity: 40,
+    registeredCount: 5,
+    heldCount: 7,
+  };
+
+  const summarized = {
+    publishedAt: 8,
+    location: "Town hall",
+    ticketPriceCents: 9,
+    updatedAt: 10,
+  };
+
+  for (const event of [publicEvent, draftEvent]) {
+    await asAdmin.mutation(api.waitlist.importBatch, {
+      eventId: event._id,
+      rows: [
+        { rowNumber: 1, name: "Bea", email: "bea@example.com" },
+        { rowNumber: 2, name: "Cara", email: "cara@example.com" },
+      ],
+    });
+  }
+
+  await t.run(async (ctx) => {
+    for (const event of [publicEvent, draftEvent]) {
+      await ctx.db.patch("events", event._id, {
+        ...shown,
+        ...summarized,
+        lastDaySort: shown.endDate,
+        description: { type: "doc", content: [] },
+        contactEmail: "events@example.com",
+        waitlistConfirmationText: "Thanks",
+        latitude: 1,
+        longitude: 2,
+        checkedInCount: 11,
+        releasedRegistrationCount: 1,
+      });
+    }
+
+    await ctx.db.patch("events", draftEvent._id, { previewToken: "secret-preview" });
+  });
+
+  const tableRow = (event: typeof publicEvent) => ({
+    _id: event._id,
+    status: event.status,
+    ...shown,
+    registeredCount: shown.registeredCount + 1,
+    waitlistCount: 2,
+  });
+
+  const summaryRow = (event: typeof publicEvent) => ({
+    ...tableRow(event),
+    ...summarized,
+    _creationTime: event._creationTime,
+    slug: event.slug,
+    isPublic: event.isPublic,
+    checkedInCount: 11,
+  });
+
+  const firstPage = { order: "desc", paginationOpts: { numItems: 10, cursor: null } } as const;
+  const adminList = await asAdmin.query(api.events.queries.listForOrg, {});
+  const adminWorkingSet = await asAdmin.query(api.events.queries.workingSetForOrg, {});
+  const adminPage = await asAdmin.query(api.events.queries.listPage, firstPage);
+  const helperList = await asHelper.query(api.events.queries.listForOrg, {});
+  const helperWorkingSet = await asHelper.query(api.events.queries.workingSetForOrg, {});
+  const helperPage = await asHelper.query(api.events.queries.listPage, firstPage);
+
+  for (const event of [publicEvent, draftEvent]) {
+    expect(adminList.rows.find((row) => row._id === event._id)).toStrictEqual(tableRow(event));
+    expect(adminWorkingSet.events.find((row) => row._id === event._id)).toStrictEqual(
+      tableRow(event),
+    );
+    expect(adminPage.page.find((row) => row._id === event._id)).toStrictEqual(summaryRow(event));
+  }
+
+  expect(helperList.rows.find((row) => row._id === publicEvent._id)).toStrictEqual(
+    tableRow(publicEvent),
+  );
+  expect(helperWorkingSet.events.find((row) => row._id === publicEvent._id)).toStrictEqual(
+    tableRow(publicEvent),
+  );
+  expect(helperPage.page.find((row) => row._id === publicEvent._id)).toStrictEqual(
+    summaryRow(publicEvent),
+  );
+});
+
 test("check-in manual lookup returns only name, email, active-session state, and restriction state", async () => {
   const { t, publicEvent, draftEvent, publicReg, helper, asHelper } = await setUpHelperScenario();
 
@@ -327,12 +422,7 @@ test("door badge reprint returns only template-referenced participant fields and
   ).rejects.toThrow("Event not found");
 
   await t.run(async (ctx) => {
-    const disputeId = await ctx.db.insert("paymentDisputes", {
-      stripeDisputeId: "dp_test_1",
-      status: "needs_response",
-      amountCents: 2500,
-      updatedAt: Date.now(),
-    });
+    const { _id: disputeId } = await insertPaymentDispute(ctx);
 
     await ctx.db.patch("tickets", publicReg.ticket._id, {
       restriction: { kind: "suspended", disputeId },

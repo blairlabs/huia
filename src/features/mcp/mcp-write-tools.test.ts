@@ -1,6 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures.testHelper";
+import {
+  insertEvent,
+  insertPaymentDispute,
+  insertRegistration,
+} from "@/convex/test/huiaFixtures.testHelper";
 import { APP_URL } from "@/convex/test/mcpOAuth.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import { DISCOUNT_CODE_PATTERN, DISCOUNT_VALUE_MESSAGE } from "@/shared/discount-codes";
@@ -67,8 +71,6 @@ const EXPECTED_ADMIN_MANAGE_TOOL_ANNOTATIONS = {
   update_waitlist_entry: hints("idempotent", "openWorld"),
 };
 
-const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
-
 const importRegistrationsResultSchema = z.object({
   imported: z.number(),
   failed: z.array(z.object({ rowNumber: z.number(), email: z.string(), reason: z.string() })),
@@ -90,27 +92,7 @@ const importWaitlistResultSchema = z.object({
   created: z.array(z.object({ rowNumber: z.number(), waitlistEntryId: z.string() })),
 });
 
-function assertStructuredAndJsonText(result: {
-  readonly isError?: boolean;
-  readonly content: unknown;
-  readonly structuredContent?: unknown;
-}) {
-  expect(result.isError).not.toBe(true);
-  const content = textContentSchema.parse(result.content);
-  expect(result.structuredContent).toBeDefined();
-  expect(JSON.parse(itemAt(content, 0).text)).toEqual(result.structuredContent);
-
-  return result.structuredContent;
-}
-
-function assertIsErrorText(result: { readonly isError?: boolean; readonly content: unknown }) {
-  expect(result.isError).toBe(true);
-
-  return itemAt(textContentSchema.parse(result.content), 0).text;
-}
-
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -241,41 +223,25 @@ describe("MCP write tools", () => {
           activeCheckInSessionId: z.string(),
           checkInSessions: z.array(z.object({ id: z.string(), name: z.string() })),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "create_event",
-              arguments: { name: "Winter Meetup" },
-            }),
-          ),
-        );
+        .parse(await admin.result("create_event", { name: "Winter Meetup" }));
 
       expect(created.name).toBe("Winter Meetup");
       expect(created.checkInSessions).toHaveLength(1);
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({ name: "update_event", arguments: { eventId: created.id } }),
-        ),
-      ).toContain("Provide at least one event field");
+      expect(await admin.errorText("update_event", { eventId: created.id })).toContain(
+        "Provide at least one event field",
+      );
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_event",
-            arguments: { eventId: created.id, ticketPriceCents: MIN_CHARGE_CENTS - 1 },
-          }),
-        ),
+        await admin.errorText("update_event", {
+          eventId: created.id,
+          ticketPriceCents: MIN_CHARGE_CENTS - 1,
+        }),
       ).toContain(PAID_TICKET_PRICE_MESSAGE);
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_event",
-            arguments: { eventId: created.id, slug: "" },
-          }),
-        ),
-      ).toContain("URL slug is required");
+      expect(await admin.errorText("update_event", { eventId: created.id, slug: "" })).toContain(
+        "URL slug is required",
+      );
 
       const updated = z
         .object({
@@ -288,20 +254,15 @@ describe("MCP write tools", () => {
           waitlistConfirmationText: z.string().nullable(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "update_event",
-              arguments: {
-                eventId: created.id,
-                name: "Winter Meetup 2026",
-                description: "Opening remarks\n\nLightning talks",
-                ticketPriceCents: 2_000,
-                capacity: 50,
-                contactEmail: "events@wrenfield.example.org",
-                waitlistConfirmationText: "We will notify you soon.",
-              },
-            }),
-          ),
+          await admin.result("update_event", {
+            eventId: created.id,
+            name: "Winter Meetup 2026",
+            description: "Opening remarks\n\nLightning talks",
+            ticketPriceCents: 2_000,
+            capacity: 50,
+            contactEmail: "events@wrenfield.example.org",
+            waitlistConfirmationText: "We will notify you soon.",
+          }),
         );
 
       expect(updated.name).toBe("Winter Meetup 2026");
@@ -312,25 +273,13 @@ describe("MCP write tools", () => {
 
       for (const field of ["description", "contactEmail", "waitlistConfirmationText"]) {
         expect(
-          assertIsErrorText(
-            await admin.client.callTool({
-              name: "update_event",
-              arguments: { eventId: created.id, [field]: "" },
-            }),
-          ),
+          await admin.errorText("update_event", { eventId: created.id, [field]: "" }),
         ).toContain("Pass null to clear this field");
       }
 
       const afterEmptyStrings = z
         .object({ item: z.object({ description: z.string(), contactEmail: z.string() }) })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "fetch",
-              arguments: { type: "event", id: created.id },
-            }),
-          ),
-        );
+        .parse(await admin.result("fetch", { type: "event", id: created.id }));
 
       expect(afterEmptyStrings.item).toEqual({
         description: "Opening remarks\n\nLightning talks",
@@ -344,17 +293,12 @@ describe("MCP write tools", () => {
           waitlistConfirmationText: z.string().nullable(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "update_event",
-              arguments: {
-                eventId: created.id,
-                description: null,
-                contactEmail: null,
-                waitlistConfirmationText: null,
-              },
-            }),
-          ),
+          await admin.result("update_event", {
+            eventId: created.id,
+            description: null,
+            contactEmail: null,
+            waitlistConfirmationText: null,
+          }),
         );
 
       expect(clearedFields).toEqual({
@@ -366,12 +310,10 @@ describe("MCP write tools", () => {
       const duplicated = z
         .object({ id: z.string(), name: z.string(), status: z.literal("draft") })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "duplicate_event",
-              arguments: { eventId: created.id, name: "Winter Meetup Copy" },
-            }),
-          ),
+          await admin.result("duplicate_event", {
+            eventId: created.id,
+            name: "Winter Meetup Copy",
+          }),
         );
 
       expect(duplicated.id).not.toBe(created.id);
@@ -438,12 +380,11 @@ describe("MCP write tools", () => {
           alternatives: z.array(z.object({ label: z.string() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "set_event_location",
-              arguments: { eventId: created.id, query: "Town Hall", resultIndex: 1 },
-            }),
-          ),
+          await admin.result("set_event_location", {
+            eventId: created.id,
+            query: "Town Hall",
+            resultIndex: 1,
+          }),
         );
 
       expect(searchedLocation.matchedPlace?.label).toBe("Town Hall, Auckland, New Zealand");
@@ -456,12 +397,7 @@ describe("MCP write tools", () => {
           alternatives: z.array(z.object({ label: z.string() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "set_event_location",
-              arguments: { eventId: created.id, query: "Clock Tower" },
-            }),
-          ),
+          await admin.result("set_event_location", { eventId: created.id, query: "Clock Tower" }),
         );
 
       expect(clockTower.matchedPlace.label).toBe("Clock Tower, Auckland, New Zealand");
@@ -472,30 +408,23 @@ describe("MCP write tools", () => {
       ]);
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_location",
-            arguments: { eventId: created.id, query: "Clock Tower", resultIndex: 3 },
-          }),
-        ),
+        await admin.errorText("set_event_location", {
+          eventId: created.id,
+          query: "Clock Tower",
+          resultIndex: 3,
+        }),
       ).toContain("<=2");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_location",
-            arguments: { eventId: created.id, query: "Town Hall", resultIndex: 2 },
-          }),
-        ),
+        await admin.errorText("set_event_location", {
+          eventId: created.id,
+          query: "Town Hall",
+          resultIndex: 2,
+        }),
       ).toContain("resultIndex 2 is out of range for 2 location match(es).");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_location",
-            arguments: { eventId: created.id, query: "Nowhere Land" },
-          }),
-        ),
+        await admin.errorText("set_event_location", { eventId: created.id, query: "Nowhere Land" }),
       ).toContain("No matching locations found");
 
       const directLocation = z
@@ -508,28 +437,22 @@ describe("MCP write tools", () => {
           matchedPlace: z.null(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "set_event_location",
-              arguments: {
-                eventId: created.id,
-                location: "Wrenfield Community Hall",
-                latitude: -41.29,
-                longitude: 174.78,
-              },
-            }),
-          ),
+          await admin.result("set_event_location", {
+            eventId: created.id,
+            location: "Wrenfield Community Hall",
+            latitude: -41.29,
+            longitude: 174.78,
+          }),
         );
 
       expect(directLocation.event.location).toBe("Wrenfield Community Hall");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_location",
-            arguments: { eventId: created.id, query: "", location: "Wrenfield Community Hall" },
-          }),
-        ),
+        await admin.errorText("set_event_location", {
+          eventId: created.id,
+          query: "",
+          location: "Wrenfield Community Hall",
+        }),
       ).toContain(PLACE_QUERY_TOO_SHORT_MESSAGE);
       expect(directLocation.event.latitude).toBe(-41.29);
 
@@ -541,33 +464,20 @@ describe("MCP write tools", () => {
             longitude: z.null(),
           }),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "set_event_location",
-              arguments: { eventId: created.id, clear: true },
-            }),
-          ),
-        );
+        .parse(await admin.result("set_event_location", { eventId: created.id, clear: true }));
 
       expect(clearedLocation.event.location).toBeNull();
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_location",
-            arguments: { eventId: created.id, location: "" },
-          }),
-        ),
+        await admin.errorText("set_event_location", { eventId: created.id, location: "" }),
       ).toContain("Use clear: true to remove the location");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_location",
-            arguments: { eventId: created.id, clear: true, location: "Conflict" },
-          }),
-        ),
+        await admin.errorText("set_event_location", {
+          eventId: created.id,
+          clear: true,
+          location: "Conflict",
+        }),
       ).toContain("Do not combine clear");
 
       const setStatusTool = (await admin.client.listTools()).tools.find(
@@ -585,32 +495,29 @@ describe("MCP write tools", () => {
       expect(statusProperties.status.enum).toEqual(["waitlist", "open", "closed"]);
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_status",
-            arguments: { eventId: created.id, from: "draft", status: "draft" },
-          }),
-        ),
+        await admin.errorText("set_event_status", {
+          eventId: created.id,
+          from: "draft",
+          status: "draft",
+        }),
       ).toMatch(/Invalid input|Invalid option|expected one of/i);
 
       const toWaitlist = z.object({ status: z.literal("waitlist") }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "set_event_status",
-            arguments: { eventId: created.id, from: "draft", status: "waitlist" },
-          }),
-        ),
+        await admin.result("set_event_status", {
+          eventId: created.id,
+          from: "draft",
+          status: "waitlist",
+        }),
       );
 
       expect(toWaitlist.status).toBe("waitlist");
 
       const toOpen = z.object({ status: z.literal("open") }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "set_event_status",
-            arguments: { eventId: created.id, from: "waitlist", status: "open" },
-          }),
-        ),
+        await admin.result("set_event_status", {
+          eventId: created.id,
+          from: "waitlist",
+          status: "open",
+        }),
       );
 
       expect(toOpen.status).toBe("open");
@@ -621,12 +528,7 @@ describe("MCP write tools", () => {
           checkInSessions: z.array(z.object({ id: z.string(), name: z.string() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "create_check_in_session",
-              arguments: { eventId: created.id, name: "Day 2" },
-            }),
-          ),
+          await admin.result("create_check_in_session", { eventId: created.id, name: "Day 2" }),
         );
 
       expect(addedSession.checkInSessions).toHaveLength(2);
@@ -636,16 +538,11 @@ describe("MCP write tools", () => {
           checkInSessions: z.array(z.object({ id: z.string(), name: z.string() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "rename_check_in_session",
-              arguments: {
-                eventId: created.id,
-                sessionId: addedSession.sessionId,
-                name: "Sunday Morning",
-              },
-            }),
-          ),
+          await admin.result("rename_check_in_session", {
+            eventId: created.id,
+            sessionId: addedSession.sessionId,
+            name: "Sunday Morning",
+          }),
         );
 
       expect(
@@ -658,26 +555,19 @@ describe("MCP write tools", () => {
           checkInSessions: z.array(z.object({ id: z.string() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "reorder_check_in_sessions",
-              arguments: {
-                eventId: created.id,
-                sessionIds: [addedSession.sessionId, created.activeCheckInSessionId],
-              },
-            }),
-          ),
+          await admin.result("reorder_check_in_sessions", {
+            eventId: created.id,
+            sessionIds: [addedSession.sessionId, created.activeCheckInSessionId],
+          }),
         );
 
       expect(reorderedSessions.checkInSessions[0]?.id).toBe(addedSession.sessionId);
 
       const activatedSession = z.object({ activeCheckInSessionId: z.string() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "activate_check_in_session",
-            arguments: { eventId: created.id, sessionId: addedSession.sessionId },
-          }),
-        ),
+        await admin.result("activate_check_in_session", {
+          eventId: created.id,
+          sessionId: addedSession.sessionId,
+        }),
       );
 
       expect(activatedSession.activeCheckInSessionId).toBe(addedSession.sessionId);
@@ -688,29 +578,19 @@ describe("MCP write tools", () => {
           checkInSessions: z.array(z.object({ id: z.string() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "delete_check_in_session",
-              arguments: {
-                eventId: created.id,
-                sessionId: addedSession.sessionId,
-                expectedCheckedInCount: 0,
-              },
-            }),
-          ),
+          await admin.result("delete_check_in_session", {
+            eventId: created.id,
+            sessionId: addedSession.sessionId,
+            expectedCheckedInCount: 0,
+          }),
         );
 
       expect(deletedSession.checkInSessions).toHaveLength(1);
       expect(deletedSession.activeCheckInSessionId).toBe(created.activeCheckInSessionId);
 
-      const deletedDup = z.object({ eventId: z.string(), deleting: z.literal(true) }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "delete_event",
-            arguments: { eventId: duplicated.id },
-          }),
-        ),
-      );
+      const deletedDup = z
+        .object({ eventId: z.string(), deleting: z.literal(true) })
+        .parse(await admin.result("delete_event", { eventId: duplicated.id }));
 
       expect(deletedDup.deleting).toBe(true);
     } finally {
@@ -742,11 +622,8 @@ describe("MCP write tools", () => {
       Record<"startDate" | "endDate" | "startTime" | "endTime", string | number | null>
     >;
 
-    const updateEvent = async (eventId: string, schedule: ScheduleArguments) =>
-      await admin.client.callTool({ name: "update_event", arguments: { eventId, ...schedule } });
-
     const updatedSchedule = async (eventId: string, schedule: ScheduleArguments) =>
-      scheduleSchema.parse(assertStructuredAndJsonText(await updateEvent(eventId, schedule)));
+      scheduleSchema.parse(await admin.result("update_event", { eventId, ...schedule }));
 
     const storedSchedule = async (eventId: string) =>
       await helper.t.run(async (ctx) => {
@@ -760,12 +637,7 @@ describe("MCP write tools", () => {
 
     try {
       const created = scheduleSchema.parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "create_event",
-            arguments: { name: "Launch Night" },
-          }),
-        ),
+        await admin.result("create_event", { name: "Launch Night" }),
       );
 
       const friday = await updatedSchedule(created.id, {
@@ -801,24 +673,15 @@ describe("MCP write tools", () => {
         ).searchParams.get("dates"),
       ).toBe("20270320T050000Z/20270320T083000Z");
 
-      const fetched = z.object({ item: scheduleSchema }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "fetch",
-            arguments: { type: "event", id: created.id },
-          }),
-        ),
-      );
+      const fetched = z
+        .object({ item: scheduleSchema })
+        .parse(await admin.result("fetch", { type: "event", id: created.id }));
 
       expect(fetched.item).toEqual(friday);
 
       const listed = z
         .object({ items: z.array(scheduleSchema) })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({ name: "list_events", arguments: {} }),
-          ),
-        );
+        .parse(await admin.result("list_events", {}));
 
       expect(listed.items.find((event) => event.id === created.id)).toEqual(friday);
 
@@ -829,9 +692,9 @@ describe("MCP write tools", () => {
         ["startTime", "25:00", TIME_OF_DAY_MESSAGE],
         ["endTime", 1260, "expected string"],
       ] as const) {
-        expect(assertIsErrorText(await updateEvent(created.id, { [field]: value }))).toContain(
-          message,
-        );
+        expect(
+          await admin.errorText("update_event", { eventId: created.id, [field]: value }),
+        ).toContain(message);
       }
 
       expect(await storedSchedule(created.id)).toEqual(stored);
@@ -910,19 +773,14 @@ describe("MCP write tools", () => {
         updatedAt: Date.now(),
       });
 
-      await ctx.db.insert("paymentDisputes", {
+      await insertPaymentDispute(ctx, {
         stripeDisputeId: "dp_open_1",
         checkoutId: openCheckoutId,
-        status: "needs_response",
-        amountCents: 2_500,
-        updatedAt: Date.now(),
       });
 
-      const secondaryWonDisputeId = await ctx.db.insert("paymentDisputes", {
-        stripeDisputeId: "dp_won_secondary",
+      const { _id: secondaryWonDisputeId } = await insertPaymentDispute(ctx, {
         checkoutId: openCheckoutId,
         status: "won",
-        amountCents: 2_500,
         updatedAt: Date.now() + 1,
       });
 
@@ -957,11 +815,9 @@ describe("MCP write tools", () => {
         updatedAt: Date.now() + 1,
       });
 
-      const wonDisputeId = await ctx.db.insert("paymentDisputes", {
-        stripeDisputeId: "dp_won_1",
+      const { _id: wonDisputeId } = await insertPaymentDispute(ctx, {
         checkoutId: wonCheckoutId,
         status: "won",
-        amountCents: 2_500,
         updatedAt: Date.now() + 1,
       });
 
@@ -979,26 +835,20 @@ describe("MCP write tools", () => {
 
     try {
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "create_participant_field",
-            arguments: { eventId: seeded.eventId, label: "Shirt size", type: "select" },
-          }),
-        ),
+        await admin.errorText("create_participant_field", {
+          eventId: seeded.eventId,
+          label: "Shirt size",
+          type: "select",
+        }),
       ).toContain("Add at least one option");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "create_participant_field",
-            arguments: {
-              eventId: seeded.eventId,
-              label: "Shirt size",
-              type: "select",
-              options: [{ label: "Small" }, { label: "" }],
-            },
-          }),
-        ),
+        await admin.errorText("create_participant_field", {
+          eventId: seeded.eventId,
+          label: "Shirt size",
+          type: "select",
+          options: [{ label: "Small" }, { label: "" }],
+        }),
       ).toContain("Enter an option label, or leave the option out to remove it");
 
       const selectField = z
@@ -1008,35 +858,25 @@ describe("MCP write tools", () => {
           options: z.array(z.object({ id: z.string(), label: z.string() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "create_participant_field",
-              arguments: {
-                eventId: seeded.eventId,
-                label: "Shirt size",
-                type: "select",
-                required: false,
-                options: [{ label: "Small" }, { id: "med", label: "Medium" }],
-              },
-            }),
-          ),
+          await admin.result("create_participant_field", {
+            eventId: seeded.eventId,
+            label: "Shirt size",
+            type: "select",
+            required: false,
+            options: [{ label: "Small" }, { id: "med", label: "Medium" }],
+          }),
         );
 
       expect(selectField.options).toHaveLength(2);
       expect(selectField.options[1]?.id).toBe("med");
 
       const phoneField = z.object({ id: z.string(), type: z.literal("phone") }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "create_participant_field",
-            arguments: {
-              eventId: seeded.eventId,
-              label: "Mobile",
-              type: "phone",
-              required: false,
-            },
-          }),
-        ),
+        await admin.result("create_participant_field", {
+          eventId: seeded.eventId,
+          label: "Mobile",
+          type: "phone",
+          required: false,
+        }),
       );
 
       const updatedField = z
@@ -1046,17 +886,12 @@ describe("MCP write tools", () => {
           options: z.array(z.object({ id: z.string(), label: z.string() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "update_participant_field",
-              arguments: {
-                fieldId: selectField.id,
-                label: "T-shirt size",
-                options: [...selectField.options, { id: "lg", label: "Large" }],
-                optionsRevision: selectField.optionsRevision,
-              },
-            }),
-          ),
+          await admin.result("update_participant_field", {
+            fieldId: selectField.id,
+            label: "T-shirt size",
+            options: [...selectField.options, { id: "lg", label: "Large" }],
+            optionsRevision: selectField.optionsRevision,
+          }),
         );
 
       expect(updatedField.label).toBe("T-shirt size");
@@ -1064,66 +899,49 @@ describe("MCP write tools", () => {
       expect(updatedField.options).toHaveLength(3);
 
       const reordered = z.object({ fieldIds: z.array(z.string()) }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "reorder_participant_fields",
-            arguments: { eventId: seeded.eventId, fieldIds: [phoneField.id, selectField.id] },
-          }),
-        ),
+        await admin.result("reorder_participant_fields", {
+          eventId: seeded.eventId,
+          fieldIds: [phoneField.id, selectField.id],
+        }),
       );
 
       expect(reordered.fieldIds).toEqual([phoneField.id, selectField.id]);
 
-      const archived = z.object({ archivedAt: z.number().nullable() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "archive_participant_field",
-            arguments: { fieldId: selectField.id },
-          }),
-        ),
-      );
+      const archived = z
+        .object({ archivedAt: z.number().nullable() })
+        .parse(await admin.result("archive_participant_field", { fieldId: selectField.id }));
 
       expect(archived.archivedAt).not.toBeNull();
 
-      const restored = z.object({ archivedAt: z.null() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "restore_participant_field",
-            arguments: { fieldId: selectField.id },
-          }),
-        ),
-      );
+      const restored = z
+        .object({ archivedAt: z.null() })
+        .parse(await admin.result("restore_participant_field", { fieldId: selectField.id }));
 
       expect(restored.archivedAt).toBeNull();
 
       const importResult = importRegistrationsResultSchema.parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "import_registrations",
-            arguments: {
-              eventId: seeded.eventId,
-              rows: [
-                {
-                  attendeeName: "Ada Lovelace",
-                  attendeeEmail: "ada-guest@example.com",
-                  answers: {
-                    [phoneField.id]: { country: "NZ", text: "021 123 4567" },
-                    [selectField.id]: { optionId: "med", label: "Medium" },
-                  },
-                },
-                {
-                  attendeeName: "Bad Email",
-                  attendeeEmail: "not-an-email",
-                },
-                {
-                  attendeeName: "",
-                  attendeeEmail: "blank-name@example.com",
-                },
-              ],
-              sendConfirmationEmails: false,
+        await admin.result("import_registrations", {
+          eventId: seeded.eventId,
+          rows: [
+            {
+              attendeeName: "Ada Lovelace",
+              attendeeEmail: "ada-guest@example.com",
+              answers: {
+                [phoneField.id]: { country: "NZ", text: "021 123 4567" },
+                [selectField.id]: { optionId: "med", label: "Medium" },
+              },
             },
-          }),
-        ),
+            {
+              attendeeName: "Bad Email",
+              attendeeEmail: "not-an-email",
+            },
+            {
+              attendeeName: "",
+              attendeeEmail: "blank-name@example.com",
+            },
+          ],
+          sendConfirmationEmails: false,
+        }),
       );
 
       expect(importResult.imported).toBe(1);
@@ -1135,48 +953,33 @@ describe("MCP write tools", () => {
       expect(importResult.updated).toEqual([]);
 
       const archivedExtraField = z.object({ id: z.string(), required: z.literal(true) }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "create_participant_field",
-            arguments: {
-              eventId: seeded.eventId,
-              label: "Old note",
-              type: "text",
-              required: true,
-            },
-          }),
-        ),
-      );
-
-      assertStructuredAndJsonText(
-        await admin.client.callTool({
-          name: "archive_participant_field",
-          arguments: { fieldId: archivedExtraField.id },
+        await admin.result("create_participant_field", {
+          eventId: seeded.eventId,
+          label: "Old note",
+          type: "text",
+          required: true,
         }),
       );
 
+      await admin.result("archive_participant_field", { fieldId: archivedExtraField.id });
+
       const unsupportedImport = importRegistrationsResultSchema.parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "import_registrations",
-            arguments: {
-              eventId: seeded.eventId,
-              rows: [
-                {
-                  attendeeName: "Archived New",
-                  attendeeEmail: "archived-new@example.com",
-                  answers: { [archivedExtraField.id]: "dropped?" },
-                },
-                {
-                  attendeeName: "Ada Lovelace",
-                  attendeeEmail: "ada-guest@example.com",
-                  answers: { [archivedExtraField.id]: "dropped-upsert?" },
-                },
-              ],
-              sendConfirmationEmails: false,
+        await admin.result("import_registrations", {
+          eventId: seeded.eventId,
+          rows: [
+            {
+              attendeeName: "Archived New",
+              attendeeEmail: "archived-new@example.com",
+              answers: { [archivedExtraField.id]: "dropped?" },
             },
-          }),
-        ),
+            {
+              attendeeName: "Ada Lovelace",
+              attendeeEmail: "ada-guest@example.com",
+              answers: { [archivedExtraField.id]: "dropped-upsert?" },
+            },
+          ],
+          sendConfirmationEmails: false,
+        }),
       );
 
       expect(unsupportedImport.imported).toBe(0);
@@ -1189,12 +992,10 @@ describe("MCP write tools", () => {
       const listedRegs = z
         .object({ items: z.array(z.object({ id: z.string(), attendeeEmail: z.string() })) })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "search_registrations",
-              arguments: { eventId: seeded.eventId, query: "ada-guest@example.com" },
-            }),
-          ),
+          await admin.result("search_registrations", {
+            eventId: seeded.eventId,
+            query: "ada-guest@example.com",
+          }),
         );
 
       const adaRegId = listedRegs.items[0]?.id;
@@ -1212,16 +1013,11 @@ describe("MCP write tools", () => {
           ticket: z.object({ id: z.string(), hasCheckIn: z.boolean() }).nullable(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "update_registration",
-              arguments: {
-                registrationId: adaRegId,
-                attendeeName: "Ada Byron",
-                checkedIn: true,
-              },
-            }),
-          ),
+          await admin.result("update_registration", {
+            registrationId: adaRegId,
+            attendeeName: "Ada Byron",
+            checkedIn: true,
+          }),
         );
 
       expect(updatedReg.attendeeName).toBe("Ada Byron");
@@ -1231,75 +1027,45 @@ describe("MCP write tools", () => {
       expect(updatedReg.ticket?.hasCheckIn).toBe(true);
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_registration",
-            arguments: {
-              registrationId: adaRegId,
-              checkedIn: true,
-              sessionCheckIns: { s: true },
-            },
-          }),
-        ),
+        await admin.errorText("update_registration", {
+          registrationId: adaRegId,
+          checkedIn: true,
+          sessionCheckIns: { s: true },
+        }),
       ).toContain("either checkedIn or sessionCheckIns");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_registration",
-            arguments: {
-              registrationId: adaRegId,
-              answers: { [archivedExtraField.id]: "cannot add" },
-            },
-          }),
-        ),
+        await admin.errorText("update_registration", {
+          registrationId: adaRegId,
+          answers: { [archivedExtraField.id]: "cannot add" },
+        }),
       ).toContain("Cannot add an answer to an archived field");
 
-      const resent = z.object({ registrationId: z.string(), status: z.literal("queued") }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "resend_confirmation",
-            arguments: { registrationId: adaRegId },
-          }),
-        ),
-      );
+      const resent = z
+        .object({ registrationId: z.string(), status: z.literal("queued") })
+        .parse(await admin.result("resend_confirmation", { registrationId: adaRegId }));
 
       expect(resent.status).toBe("queued");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "resend_confirmation",
-            arguments: { registrationId: seeded.suppressedRegId },
-          }),
-        ),
+        await admin.errorText("resend_confirmation", { registrationId: seeded.suppressedRegId }),
       ).toContain("bounced");
 
-      const deletedReg = z.object({ registrationId: z.string(), deleted: z.literal(true) }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "delete_registration",
-            arguments: { registrationId: adaRegId },
-          }),
-        ),
-      );
+      const deletedReg = z
+        .object({ registrationId: z.string(), deleted: z.literal(true) })
+        .parse(await admin.result("delete_registration", { registrationId: adaRegId }));
 
       expect(deletedReg.deleted).toBe(true);
 
       const waitlistImported = importWaitlistResultSchema.parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "import_waitlist",
-            arguments: {
-              eventId: seeded.eventId,
-              rows: [
-                { name: "Wanda Waiter", email: "wanda@example.com" },
-                { name: "Dup Wanda", email: "wanda@example.com" },
-                { name: "", email: "blank-waitlist@example.com" },
-              ],
-            },
-          }),
-        ),
+        await admin.result("import_waitlist", {
+          eventId: seeded.eventId,
+          rows: [
+            { name: "Wanda Waiter", email: "wanda@example.com" },
+            { name: "Dup Wanda", email: "wanda@example.com" },
+            { name: "", email: "blank-waitlist@example.com" },
+          ],
+        }),
       );
 
       expect(waitlistImported.imported).toBe(1);
@@ -1309,14 +1075,7 @@ describe("MCP write tools", () => {
 
       const waitlistPage = z
         .object({ items: z.array(z.object({ id: z.string(), email: z.string() })) })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "list_waitlist",
-              arguments: { eventId: seeded.eventId },
-            }),
-          ),
-        );
+        .parse(await admin.result("list_waitlist", { eventId: seeded.eventId }));
 
       const wandaId = waitlistPage.items[0]?.id;
 
@@ -1324,26 +1083,18 @@ describe("MCP write tools", () => {
 
       expect(waitlistImported.created[0]?.waitlistEntryId).toBe(wandaId);
 
-      const updatedWaitlist = z.object({ name: z.string(), email: z.string() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "update_waitlist_entry",
-            arguments: { entryId: wandaId, name: "Wanda Updated" },
-          }),
-        ),
-      );
+      const updatedWaitlist = z
+        .object({ name: z.string(), email: z.string() })
+        .parse(
+          await admin.result("update_waitlist_entry", { entryId: wandaId, name: "Wanda Updated" }),
+        );
 
       expect(updatedWaitlist.name).toBe("Wanda Updated");
       expect(updatedWaitlist.email).toBe("wanda@example.com");
 
-      const deletedWaitlist = z.object({ entryId: z.string(), deleted: z.literal(true) }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "delete_waitlist_entry",
-            arguments: { entryId: wandaId },
-          }),
-        ),
-      );
+      const deletedWaitlist = z
+        .object({ entryId: z.string(), deleted: z.literal(true) })
+        .parse(await admin.result("delete_waitlist_entry", { entryId: wandaId }));
 
       expect(deletedWaitlist.deleted).toBe(true);
 
@@ -1361,14 +1112,7 @@ describe("MCP write tools", () => {
           nextCursor: z.string().nullable(),
           isDone: z.boolean(),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "list_disputed_tickets",
-              arguments: { eventId: seeded.eventId, limit: 1 },
-            }),
-          ),
-        );
+        .parse(await admin.result("list_disputed_tickets", { eventId: seeded.eventId, limit: 1 }));
 
       expect(disputedPage1.items).toHaveLength(1);
       expect(disputedPage1.isDone).toBe(false);
@@ -1387,16 +1131,11 @@ describe("MCP write tools", () => {
           isDone: z.boolean(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "list_disputed_tickets",
-              arguments: {
-                eventId: seeded.eventId,
-                limit: 1,
-                cursor: disputedPage1.nextCursor ?? undefined,
-              },
-            }),
-          ),
+          await admin.result("list_disputed_tickets", {
+            eventId: seeded.eventId,
+            limit: 1,
+            cursor: disputedPage1.nextCursor ?? undefined,
+          }),
         );
 
       const allDisputes = [...disputedPage1.items, ...disputedPage2.items];
@@ -1420,12 +1159,10 @@ describe("MCP write tools", () => {
           ticketStatus: z.literal("active"),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "decide_disputed_ticket",
-              arguments: { ticketId: seeded.wonDisputeTicketId, decision: "restore" },
-            }),
-          ),
+          await admin.result("decide_disputed_ticket", {
+            ticketId: seeded.wonDisputeTicketId,
+            decision: "restore",
+          }),
         );
 
       expect(decided.ticketStatus).toBe("active");
@@ -1482,36 +1219,26 @@ describe("MCP write tools", () => {
 
     try {
       const importResult = importRegistrationsResultSchema.parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "import_registrations",
-            arguments: {
-              eventId: seeded.eventId,
-              rows: [
-                {
-                  attendeeName: "Keyed Answers",
-                  attendeeEmail: "keyed@example.com",
-                  answers: { "shirt-size": "Small", dietary: "Vegan" },
-                },
-              ],
-              sendConfirmationEmails: false,
+        await admin.result("import_registrations", {
+          eventId: seeded.eventId,
+          rows: [
+            {
+              attendeeName: "Keyed Answers",
+              attendeeEmail: "keyed@example.com",
+              answers: { "shirt-size": "Small", dietary: "Vegan" },
             },
-          }),
-        ),
+          ],
+          sendConfirmationEmails: false,
+        }),
       );
 
       expect(importResult.imported).toBe(1);
       expect(importResult.failed).toEqual([]);
       expect(importResult.updated).toEqual([]);
 
-      const listResult = await admin.client.callTool({
-        name: "list_registrations",
-        arguments: { eventId: seeded.eventId },
-      });
-
       const listed = z
         .object({ items: z.array(registrationRow) })
-        .parse(assertStructuredAndJsonText(listResult));
+        .parse(await admin.result("list_registrations", { eventId: seeded.eventId }));
 
       const registration = listed.items[0];
 
@@ -1521,46 +1248,38 @@ describe("MCP write tools", () => {
         expect.objectContaining({ rowNumber: 1, registrationId: registration.id }),
       ]);
       expect(registration.answers).toEqual({ "shirt-size": "Small", dietary: "Vegan" });
-      expect(JSON.stringify(listResult.content)).not.toMatch(/Snapshot|fieldValues/);
+
+      const rawList = await admin.client.callTool({
+        name: "list_registrations",
+        arguments: { eventId: seeded.eventId },
+      });
+
+      expect(rawList.isError).not.toBe(true);
+      expect(JSON.stringify(rawList.content)).not.toMatch(/Snapshot|fieldValues/);
 
       const mobileFieldId = seeded.fieldIds["mobile"];
 
       if (!mobileFieldId) throw new Error("Mobile field missing");
 
       const updated = registrationRow.parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "update_registration",
-            arguments: {
-              registrationId: registration.id,
-              answers: {
-                dietary: null,
-                "old-question": "Kept after archiving",
-                "photo-consent": true,
-                [mobileFieldId]: "+61 412 345 678",
-              },
-            },
-          }),
-        ),
+        await admin.result("update_registration", {
+          registrationId: registration.id,
+          answers: {
+            dietary: null,
+            "old-question": "Kept after archiving",
+            "photo-consent": true,
+            [mobileFieldId]: "+61 412 345 678",
+          },
+        }),
       );
 
       expect(updated.answers["mobile"]).toBe("+61 412 345 678");
 
-      assertStructuredAndJsonText(
-        await admin.client.callTool({
-          name: "archive_participant_field",
-          arguments: { fieldId: seeded.fieldIds["old-question"] },
-        }),
-      );
+      await admin.result("archive_participant_field", { fieldId: seeded.fieldIds["old-question"] });
 
-      const fetched = z.object({ item: registrationRow }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "fetch",
-            arguments: { type: "registration", id: registration.id },
-          }),
-        ),
-      );
+      const fetched = z
+        .object({ item: registrationRow })
+        .parse(await admin.result("fetch", { type: "registration", id: registration.id }));
 
       expect(fetched.item.answers).toEqual({
         "shirt-size": "Small",
@@ -1570,16 +1289,11 @@ describe("MCP write tools", () => {
       });
 
       const upserted = importRegistrationsResultSchema.parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "import_registrations",
-            arguments: {
-              eventId: seeded.eventId,
-              rows: [{ attendeeName: "Keyed Answers Again", attendeeEmail: "keyed@example.com" }],
-              sendConfirmationEmails: false,
-            },
-          }),
-        ),
+        await admin.result("import_registrations", {
+          eventId: seeded.eventId,
+          rows: [{ attendeeName: "Keyed Answers Again", attendeeEmail: "keyed@example.com" }],
+          sendConfirmationEmails: false,
+        }),
       );
 
       expect(upserted.created).toEqual([]);
@@ -1592,21 +1306,16 @@ describe("MCP write tools", () => {
       ]);
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "import_registrations",
-            arguments: {
-              eventId: seeded.eventId,
-              rows: [
-                {
-                  attendeeName: "Typo",
-                  attendeeEmail: "typo@example.com",
-                  answers: { shirt_size: "Small" },
-                },
-              ],
+        await admin.errorText("import_registrations", {
+          eventId: seeded.eventId,
+          rows: [
+            {
+              attendeeName: "Typo",
+              attendeeEmail: "typo@example.com",
+              answers: { shirt_size: "Small" },
             },
-          }),
-        ),
+          ],
+        }),
       ).toBe(
         'Row 1: Unknown participant field "shirt_size". Valid keys: shirt-size, dietary, mobile, photo-consent, notes',
       );
@@ -1616,15 +1325,10 @@ describe("MCP write tools", () => {
       if (!shirtFieldId) throw new Error("Shirt size field missing");
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_registration",
-            arguments: {
-              registrationId: registration.id,
-              answers: { "shirt-size": "Small", [shirtFieldId]: "Small" },
-            },
-          }),
-        ),
+        await admin.errorText("update_registration", {
+          registrationId: registration.id,
+          answers: { "shirt-size": "Small", [shirtFieldId]: "Small" },
+        }),
       ).toBe(
         `Participant field "shirt-size" is answered twice, as "shirt-size" and "${shirtFieldId}"; answer it once`,
       );
@@ -1655,14 +1359,7 @@ describe("MCP write tools", () => {
 
       const fetchedCheckout = z
         .object({ item: z.object({ answers: z.record(z.string(), z.unknown()) }) })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "fetch",
-              arguments: { type: "checkout", id: checkoutId },
-            }),
-          ),
-        );
+        .parse(await admin.result("fetch", { type: "checkout", id: checkoutId }));
 
       expect(fetchedCheckout.item.answers).toEqual({ "shirt-size": "Removed small" });
     } finally {
@@ -1723,35 +1420,25 @@ describe("MCP write tools", () => {
           active: z.boolean(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "create_discount_code",
-              arguments: {
-                eventId: seeded.openEventId,
-                code: "earlybird20",
-                type: "percent",
-                value: 20,
-                maxUses: 10,
-              },
-            }),
-          ),
+          await admin.result("create_discount_code", {
+            eventId: seeded.openEventId,
+            code: "earlybird20",
+            type: "percent",
+            value: 20,
+            maxUses: 10,
+          }),
         );
 
       expect(createdCode.code).toBe("EARLYBIRD20");
       expect(createdCode.active).toBe(true);
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "create_discount_code",
-            arguments: {
-              eventId: seeded.openEventId,
-              code: "HALF_PERCENT",
-              type: "percent",
-              value: 12.5,
-            },
-          }),
-        ),
+        await admin.errorText("create_discount_code", {
+          eventId: seeded.openEventId,
+          code: "HALF_PERCENT",
+          type: "percent",
+          value: 12.5,
+        }),
       ).toContain(
         `Invalid arguments for tool create_discount_code: value: ${DISCOUNT_VALUE_MESSAGE}`,
       );
@@ -1759,87 +1446,60 @@ describe("MCP write tools", () => {
       const freeCode = z
         .object({ code: z.string(), type: z.literal("free"), value: z.number() })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "create_discount_code",
-              arguments: {
-                eventId: seeded.openEventId,
-                code: "FREE_ENTRY",
-                type: "free",
-                maxUses: 5,
-              },
-            }),
-          ),
+          await admin.result("create_discount_code", {
+            eventId: seeded.openEventId,
+            code: "FREE_ENTRY",
+            type: "free",
+            maxUses: 5,
+          }),
         );
 
       expect(freeCode.code).toBe("FREE_ENTRY");
       expect(freeCode.value).toBe(0);
 
       const trimmedCode = z.object({ code: z.string() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "create_discount_code",
-            arguments: {
-              eventId: seeded.openEventId,
-              code: " SAVE_2026 ",
-              type: "percent",
-              value: 10,
-            },
-          }),
-        ),
+        await admin.result("create_discount_code", {
+          eventId: seeded.openEventId,
+          code: " SAVE_2026 ",
+          type: "percent",
+          value: 10,
+        }),
       );
 
       expect(trimmedCode.code).toBe("SAVE_2026");
 
       const updatedCode = z.object({ value: z.number(), maxUses: z.null() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "update_discount_code",
-            arguments: {
-              discountCodeId: createdCode.id,
-              value: 25,
-              maxUses: null,
-            },
-          }),
-        ),
+        await admin.result("update_discount_code", {
+          discountCodeId: createdCode.id,
+          value: 25,
+          maxUses: null,
+        }),
       );
 
       expect(updatedCode.value).toBe(25);
       expect(updatedCode.maxUses).toBeNull();
 
       const deactivatedCode = z.object({ active: z.literal(false) }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "set_discount_code_active",
-            arguments: { discountCodeId: createdCode.id, active: false },
-          }),
-        ),
+        await admin.result("set_discount_code_active", {
+          discountCodeId: createdCode.id,
+          active: false,
+        }),
       );
 
       expect(deactivatedCode.active).toBe(false);
 
-      const deletedCode = z.object({ discountCodeId: z.string(), deleted: z.literal(true) }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "delete_discount_code",
-            arguments: { discountCodeId: createdCode.id },
-          }),
-        ),
-      );
+      const deletedCode = z
+        .object({ discountCodeId: z.string(), deleted: z.literal(true) })
+        .parse(await admin.result("delete_discount_code", { discountCodeId: createdCode.id }));
 
       expect(deletedCode.deleted).toBe(true);
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "send_campaign",
-            arguments: {
-              eventId: seeded.draftEventId,
-              subject: "Draft note",
-              body: "Should fail",
-            },
-          }),
-        ),
+        await admin.errorText("send_campaign", {
+          eventId: seeded.draftEventId,
+          subject: "Draft note",
+          body: "Should fail",
+        }),
       ).toContain("Publish the event");
 
       const futureTime = Date.now() + 3_600_000;
@@ -1852,30 +1512,22 @@ describe("MCP write tools", () => {
           scheduledFor: z.number().nullable(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "send_campaign",
-              arguments: {
-                eventId: seeded.openEventId,
-                subject: "Reminder for {{ name }}",
-                body: "See you tonight!\n\nDoors open at 6pm.",
-                scheduledFor: futureTime,
-              },
-            }),
-          ),
+          await admin.result("send_campaign", {
+            eventId: seeded.openEventId,
+            subject: "Reminder for {{ name }}",
+            body: "See you tonight!\n\nDoors open at 6pm.",
+            scheduledFor: futureTime,
+          }),
         );
 
       expect(scheduledCampaign.scheduledFor).toBe(futureTime);
       expect(scheduledCampaign.bodyText).toBe("See you tonight!\n\nDoors open at 6pm.");
 
-      const canceledCampaign = z.object({ id: z.string(), status: z.literal("canceled") }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "cancel_scheduled_campaign",
-            arguments: { campaignId: scheduledCampaign.id },
-          }),
-        ),
-      );
+      const canceledCampaign = z
+        .object({ id: z.string(), status: z.literal("canceled") })
+        .parse(
+          await admin.result("cancel_scheduled_campaign", { campaignId: scheduledCampaign.id }),
+        );
 
       expect(canceledCampaign.status).toBe("canceled");
 
@@ -1894,12 +1546,10 @@ describe("MCP write tools", () => {
           ),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await helperRead.client.callTool({
-              name: "search_door_list",
-              arguments: { eventId: seeded.openEventId, query: "Grace" },
-            }),
-          ),
+          await helperRead.result("search_door_list", {
+            eventId: seeded.openEventId,
+            query: "Grace",
+          }),
         );
 
       expect(doorMatches.items).toHaveLength(1);
@@ -1913,72 +1563,47 @@ describe("MCP write tools", () => {
           sessionId: z.string(),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await helperManage.client.callTool({
-              name: "check_in",
-              arguments: {
-                eventId: seeded.openEventId,
-                ticketId: seeded.ticketId,
-                expectedSessionId: seeded.activeSessionId,
-              },
-            }),
-          ),
+          await helperManage.result("check_in", {
+            eventId: seeded.openEventId,
+            ticketId: seeded.ticketId,
+            expectedSessionId: seeded.activeSessionId,
+          }),
         );
 
       expect(checkedIn.sessionId).toBe(seeded.activeSessionId);
 
       const repeatCheckIn = z.object({ alreadyCheckedIn: z.literal(true) }).parse(
-        assertStructuredAndJsonText(
-          await helperManage.client.callTool({
-            name: "check_in",
-            arguments: {
-              eventId: seeded.openEventId,
-              ticketId: seeded.ticketId,
-              expectedSessionId: "",
-            },
-          }),
-        ),
+        await helperManage.result("check_in", {
+          eventId: seeded.openEventId,
+          ticketId: seeded.ticketId,
+          expectedSessionId: "",
+        }),
       );
 
       expect(repeatCheckIn.alreadyCheckedIn).toBe(true);
 
       expect(
-        assertIsErrorText(
-          await helperManage.client.callTool({
-            name: "check_in",
-            arguments: {
-              eventId: seeded.openEventId,
-              ticketId: seeded.ticketId,
-              expectedSessionId: "wrong-session",
-            },
-          }),
-        ),
+        await helperManage.errorText("check_in", {
+          eventId: seeded.openEventId,
+          ticketId: seeded.ticketId,
+          expectedSessionId: "wrong-session",
+        }),
       ).toBe(
         `The active check-in session is now "Session 1" (id ${seeded.activeSessionId}). Try again.`,
       );
 
       const undone = z.object({ ticketId: z.string(), undone: z.boolean() }).parse(
-        assertStructuredAndJsonText(
-          await helperManage.client.callTool({
-            name: "undo_check_in",
-            arguments: {
-              ticketId: seeded.ticketId,
-              expectedSessionId: seeded.activeSessionId,
-            },
-          }),
-        ),
+        await helperManage.result("undo_check_in", {
+          ticketId: seeded.ticketId,
+          expectedSessionId: seeded.activeSessionId,
+        }),
       );
 
       expect(undone.undone).toBe(true);
 
-      const repeatUndo = z.object({ undone: z.literal(false) }).parse(
-        assertStructuredAndJsonText(
-          await helperManage.client.callTool({
-            name: "undo_check_in",
-            arguments: { ticketId: seeded.ticketId },
-          }),
-        ),
-      );
+      const repeatUndo = z
+        .object({ undone: z.literal(false) })
+        .parse(await helperManage.result("undo_check_in", { ticketId: seeded.ticketId }));
 
       expect(repeatUndo.undone).toBe(false);
 
@@ -1991,49 +1616,33 @@ describe("MCP write tools", () => {
           ),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await helperRead.client.callTool({
-              name: "search_door_list",
-              arguments: { eventId: seeded.openEventId, query: "Grace" },
-            }),
-          ),
+          await helperRead.result("search_door_list", {
+            eventId: seeded.openEventId,
+            query: "Grace",
+          }),
         );
 
       expect(afterUndoMatches.items[0]?.ticket?.activeSessionCheckedIn).toBe(false);
 
       expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_organization",
-            arguments: { name: "Should Not Save", timeZone: "Invalid/Zone" },
-          }),
-        ),
+        await admin.errorText("update_organization", {
+          name: "Should Not Save",
+          timeZone: "Invalid/Zone",
+        }),
       ).toContain("time zone");
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({ name: "update_organization", arguments: { name: "" } }),
-        ),
-      ).toContain("Organisation name is required");
+      expect(await admin.errorText("update_organization", { name: "" })).toContain(
+        "Organisation name is required",
+      );
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_organization",
-            arguments: { publicDescription: "" },
-          }),
-        ),
-      ).toContain("Pass null to clear this field");
+      expect(await admin.errorText("update_organization", { publicDescription: "" })).toContain(
+        "Pass null to clear this field",
+      );
 
       for (const field of ["termsUrl", "privacyUrl", "refundPolicyUrl"]) {
-        expect(
-          assertIsErrorText(
-            await admin.client.callTool({
-              name: "update_organization",
-              arguments: { [field]: "" },
-            }),
-          ),
-        ).toContain("Pass null to clear this field");
+        expect(await admin.errorText("update_organization", { [field]: "" })).toContain(
+          "Pass null to clear this field",
+        );
       }
 
       const orgBefore = await helper.t.run(
@@ -2055,25 +1664,20 @@ describe("MCP write tools", () => {
           links: z.array(z.object({ id: z.string(), platform: z.string(), url: z.string() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "update_organization",
-              arguments: {
-                name: "Wrenfield Commons",
-                publicDescription: "Local workshops\n\nAll welcome.",
-                timeZone: "Australia/Sydney",
-                country: "AU",
-                accentColor: "#225588",
-                termsUrl: "https://wrenfield.example.org/terms",
-                privacyUrl: "https://wrenfield.example.org/privacy",
-                refundPolicyUrl: "https://wrenfield.example.org/refunds",
-                links: [
-                  { platform: "website", url: "https://wrenfield.example.org" },
-                  { platform: "email", url: "hello@wrenfield.example.org" },
-                ],
-              },
-            }),
-          ),
+          await admin.result("update_organization", {
+            name: "Wrenfield Commons",
+            publicDescription: "Local workshops\n\nAll welcome.",
+            timeZone: "Australia/Sydney",
+            country: "AU",
+            accentColor: "#225588",
+            termsUrl: "https://wrenfield.example.org/terms",
+            privacyUrl: "https://wrenfield.example.org/privacy",
+            refundPolicyUrl: "https://wrenfield.example.org/refunds",
+            links: [
+              { platform: "website", url: "https://wrenfield.example.org" },
+              { platform: "email", url: "hello@wrenfield.example.org" },
+            ],
+          }),
         );
 
       expect(updatedOrg.name).toBe("Wrenfield Commons");
@@ -2099,23 +1703,18 @@ describe("MCP write tools", () => {
           links: z.array(z.object({ id: z.string(), platform: z.string(), url: z.string() })),
         })
         .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "update_organization",
-              arguments: {
-                publicDescription: null,
-                termsUrl: null,
-                links: [
-                  { id: mailLink.id, platform: "email", url: "hello@wrenfield.example.org" },
-                  {
-                    id: webLink.id,
-                    platform: "website",
-                    url: "https://wrenfield.example.org/about",
-                  },
-                ],
+          await admin.result("update_organization", {
+            publicDescription: null,
+            termsUrl: null,
+            links: [
+              { id: mailLink.id, platform: "email", url: "hello@wrenfield.example.org" },
+              {
+                id: webLink.id,
+                platform: "website",
+                url: "https://wrenfield.example.org/about",
               },
-            }),
-          ),
+            ],
+          }),
         );
 
       expect(reorderedOrg.publicDescription).toBeNull();
@@ -2128,14 +1727,7 @@ describe("MCP write tools", () => {
           name: z.string(),
           links: z.array(z.unknown()),
         })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "update_organization",
-              arguments: { links: [] },
-            }),
-          ),
-        );
+        .parse(await admin.result("update_organization", { links: [] }));
 
       expect(clearedLinksOrg.name).toBe("Wrenfield Commons");
       expect(clearedLinksOrg.links).toEqual([]);

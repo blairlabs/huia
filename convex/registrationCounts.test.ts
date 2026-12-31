@@ -81,7 +81,12 @@ test("Registrations, Seat holds and deletes keep counts exact without writing th
 
   let counts = await storedCounts(t, event._id);
 
-  expect(counts.stored).toEqual({ registeredCount: 4, heldCount: 1, releasedRegistrationCount: 0 });
+  expect(counts.stored).toEqual({
+    registeredCount: 4,
+    heldCount: 1,
+    releasedRegistrationCount: 0,
+    waitlistCount: 0,
+  });
   expect(counts.stored.registeredCount).toBe(counts.registered);
 
   await t.run(async (ctx) => {
@@ -97,10 +102,15 @@ test("Registrations, Seat holds and deletes keep counts exact without writing th
 
   counts = await storedCounts(t, event._id);
 
-  expect(counts.stored).toEqual({ registeredCount: 1, heldCount: 0, releasedRegistrationCount: 0 });
+  expect(counts.stored).toEqual({
+    registeredCount: 1,
+    heldCount: 0,
+    releasedRegistrationCount: 0,
+    waitlistCount: 0,
+  });
   expect(counts.stored.registeredCount).toBe(counts.registered);
   expect(await t.query(api.events.queries.getPublic, { eventSlug: event.slug })).toMatchObject({
-    event: { spotsRemaining: 4 },
+    event: { isFull: false },
   });
 });
 
@@ -124,6 +134,7 @@ test("an Event whose Registration counts were stored on it before keeps Capacity
     registeredCount: 1,
     heldCount: 0,
     releasedRegistrationCount: 0,
+    waitlistCount: 0,
   });
 
   await register(t, event.slug, 3);
@@ -156,7 +167,12 @@ test("passing an Event whose counts are already filled in can't count its stored
   });
 
   expect(counts.twice).toEqual({ registeredCount: 3, heldCount: 1 });
-  expect(counts.once).toEqual({ registeredCount: 3, heldCount: 0, releasedRegistrationCount: 0 });
+  expect(counts.once).toEqual({
+    registeredCount: 3,
+    heldCount: 0,
+    releasedRegistrationCount: 0,
+    waitlistCount: 0,
+  });
 });
 
 test("counts never go below zero, and deleting an Event deletes its counts row", async () => {
@@ -171,6 +187,7 @@ test("counts never go below zero, and deleting an Event deletes its counts row",
     registeredCount: 1,
     heldCount: 0,
     releasedRegistrationCount: 0,
+    waitlistCount: 0,
   });
 
   await asAdmin.mutation(api.events.lifecycle.remove, { eventId: event._id });

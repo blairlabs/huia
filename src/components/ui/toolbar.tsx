@@ -28,22 +28,6 @@ export function ToolbarButton({
   );
 }
 
-/** Navigable link inside a `Toolbar`, forwarding props to `ToolbarPrimitive.Link`. */
-export function ToolbarLink({
-  className,
-  ...props
-}: ToolbarPrimitive.Link.Props): React.ReactElement {
-  return <ToolbarPrimitive.Link className={cn(className)} data-slot="toolbar-link" {...props} />;
-}
-
-/** Input control inside a `Toolbar`, forwarding props to `ToolbarPrimitive.Input`. */
-export function ToolbarInput({
-  className,
-  ...props
-}: ToolbarPrimitive.Input.Props): React.ReactElement {
-  return <ToolbarPrimitive.Input className={cn(className)} data-slot="toolbar-input" {...props} />;
-}
-
 /** Flex row grouping related controls within a `Toolbar`. */
 export function ToolbarGroup({
   className,
@@ -74,5 +58,3 @@ export function ToolbarSeparator({
     />
   );
 }
-
-export { ToolbarPrimitive };

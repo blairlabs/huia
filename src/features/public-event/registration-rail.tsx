@@ -1,49 +1,44 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MouseEventHandler, Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
-import { Row, Stack } from "@/components/layout";
+import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { IconText } from "@/components/icon-text";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
-import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
 import { formatEventDates } from "@/lib/format";
 import { formatTicketPrice } from "@/shared/money";
 import { eventCalendarUid } from "@/shared/event-ics";
 import { AddToCalendarMenu } from "@/components/add-to-calendar-menu";
-import { RegistrationForm } from "@/features/registration/registration-form";
-import { WaitlistForm } from "@/features/public-event/waitlist-form";
+import {
+  LazyRegistrationForm,
+  LazyWaitlistForm,
+} from "@/features/public-event/lazy-registration-forms";
+import { preloadRegistrationForm } from "@/features/public-event/registration-form-loaders";
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { casesHandled } from "@/shared/defects";
 
-function spotsLeftLabel(spots: number): string {
-  return spots === 1 ? "1 spot left" : `${spots} spots left`;
-}
-
-function SpotsMeter({ event }: { event: PublicEvent["event"] }) {
-  if (event.spotsRemaining === null || event.capacity <= 0) return null;
-
-  const taken = Math.max(0, event.capacity - event.spotsRemaining);
+/**
+ * Renders the large Register button. Once it has hydrated, the Registration form starts downloading, so it
+ * downloads after the page's own code rather than competing with it.
+ */
+export function RegisterButton({
+  ref,
+  className,
+  onClick,
+}: {
+  ref?: Ref<HTMLButtonElement>;
+  className?: string;
+  onClick: MouseEventHandler<HTMLButtonElement>;
+}) {
+  useEffect(preloadRegistrationForm, []);
 
   return (
-    <Meter
-      value={taken}
-      max={event.capacity}
-      aria-label="Spots taken"
-      getAriaValueText={() => `${taken} of ${event.capacity} spots taken`}
-    >
-      <Row className="justify-between text-sm">
-        <span className="font-medium">{spotsLeftLabel(event.spotsRemaining)}</span>
-        <span className="text-muted-foreground tabular-nums">
-          {taken}/{event.capacity}
-        </span>
-      </Row>
-      <MeterTrack size="sm">
-        <MeterIndicator />
-      </MeterTrack>
-    </Meter>
+    <Button ref={ref} size="lg" className={className} onClick={onClick}>
+      Register
+    </Button>
   );
 }
 
@@ -71,14 +66,7 @@ function RailAction({
 }) {
   switch (availability.kind) {
     case "open-available":
-      return (
-        <>
-          <SpotsMeter event={event} />
-          <Button ref={registerRef} size="lg" className="w-full" onClick={onRegister}>
-            Register
-          </Button>
-        </>
-      );
+      return <RegisterButton ref={registerRef} className="w-full" onClick={onRegister} />;
     case "preview":
       return (
         <Button size="lg" className="w-full" disabled>
@@ -92,7 +80,7 @@ function RailAction({
             title="This event is full"
             description={`Every spot for ${event.name} has been taken.`}
           />
-          <WaitlistForm
+          <LazyWaitlistForm
             event={eventSlug}
             emailTrigger="spot-opens"
             confirmationText={event.waitlistConfirmationText}
@@ -108,7 +96,7 @@ function RailAction({
       );
     case "waitlist-open":
       return (
-        <WaitlistForm
+        <LazyWaitlistForm
           event={eventSlug}
           emailTrigger="registration-opens"
           confirmationText={event.waitlistConfirmationText}
@@ -136,6 +124,7 @@ export function RegistrationRail({
   onRegister,
   onBack,
   onVerifyingChange,
+  onFormShown,
   registerRef,
   formRef,
 }: {
@@ -146,6 +135,7 @@ export function RegistrationRail({
   onRegister: MouseEventHandler<HTMLButtonElement>;
   onBack: MouseEventHandler<HTMLButtonElement>;
   onVerifyingChange: (verifying: boolean) => void;
+  onFormShown: () => void;
   registerRef: Ref<HTMLButtonElement>;
   formRef: Ref<HTMLDivElement>;
 }) {
@@ -198,11 +188,12 @@ export function RegistrationRail({
 
         {opened ? (
           <div ref={formRef} hidden={!registering} className={revealClassName}>
-            <RegistrationForm
+            <LazyRegistrationForm
               event={event}
               fields={data.fields}
               onBack={onBack}
               onVerifyingChange={onVerifyingChange}
+              onShown={onFormShown}
             />
           </div>
         ) : null}

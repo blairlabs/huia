@@ -1,18 +1,24 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { isEventFull, spotsRemaining } from "@/shared/seats";
+import { isEventFull } from "@/shared/seats";
 
-/** An Event's Registration counts: occupied seats, held seats, and Registrations whose seats were released. */
+/** An Event's Registration counts: occupied seats, held seats, Registrations whose seats were released, and Waitlist Entries. */
 export type RegistrationCounts = {
   registeredCount: number;
   heldCount: number;
   releasedRegistrationCount: number;
+  waitlistCount: number;
 };
 
 /** An Event document with its Registration counts read from `eventRegistrationCounts`. */
 export type EventWithRegistrationCounts = Doc<"events"> & RegistrationCounts;
 
-const COUNT_FIELDS = ["registeredCount", "heldCount", "releasedRegistrationCount"] as const;
+const COUNT_FIELDS = [
+  "registeredCount",
+  "heldCount",
+  "releasedRegistrationCount",
+  "waitlistCount",
+] as const;
 
 /**
  * Number of `eventRegistrationCounts` rows an unlimited Event's counts are spread over.
@@ -27,6 +33,7 @@ const ZERO_COUNTS: RegistrationCounts = {
   registeredCount: 0,
   heldCount: 0,
   releasedRegistrationCount: 0,
+  waitlistCount: 0,
 };
 
 async function countsRows(
@@ -55,6 +62,7 @@ function storedCounts(stored: Doc<"events"> | null): RegistrationCounts {
     registeredCount: stored?.registeredCount ?? 0,
     heldCount: stored?.heldCount ?? 0,
     releasedRegistrationCount: stored?.releasedRegistrationCount ?? 0,
+    waitlistCount: 0,
   };
 }
 
@@ -77,13 +85,14 @@ function flooredCounts(counts: RegistrationCounts): RegistrationCounts {
     registeredCount: Math.max(0, counts.registeredCount),
     heldCount: Math.max(0, counts.heldCount),
     releasedRegistrationCount: Math.max(0, counts.releasedRegistrationCount),
+    waitlistCount: Math.max(0, counts.waitlistCount),
   };
 }
 
 /**
  * Read an Event's Registration counts: its `eventRegistrationCounts` rows added to the counts the stored Event document held before they moved there, each floored at zero.
  * Takes an id and reads the stored Event itself, so a caller can't pass an Event whose counts were already filled in and count them twice.
- * Reads at most `REGISTRATION_COUNT_SHARDS` rows, which Registrations, Seat holds and releases write, so read them only where counts are used: Capacity checks and pages that show them.
+ * Reads at most `REGISTRATION_COUNT_SHARDS` rows, which Registrations, Seat holds, releases and Waitlist changes write, so read them only where counts are used: Capacity checks and pages that show them.
  */
 export async function readRegistrationCounts(
   ctx: QueryCtx,
@@ -138,14 +147,6 @@ export async function withRegistrationCounts(
 /** Report whether an Event is Full now. Unlimited Capacity is never Full, so its counts are not read. */
 export async function readIsEventFull(ctx: QueryCtx, event: Doc<"events">): Promise<boolean> {
   return event.capacity > 0 && isEventFull(await withRegistrationCounts(ctx, event));
-}
-
-/** Return the Event's free seats floored at zero, or `null` for unlimited Capacity, whose counts are then not read. */
-export async function readSpotsRemaining(
-  ctx: QueryCtx,
-  event: Doc<"events">,
-): Promise<number | null> {
-  return event.capacity > 0 ? spotsRemaining(await withRegistrationCounts(ctx, event)) : null;
 }
 
 /**

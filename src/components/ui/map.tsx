@@ -42,7 +42,6 @@ import { useTheme } from "@/components/theme-context";
 import { Button } from "@/components/ui/button";
 import { initializeMap, listenForMapErrors } from "@/components/ui/map-boundary";
 import { reportUnexpectedError } from "@/lib/error-tracking";
-import { cn } from "@/lib/utils";
 
 const MapContext = createContext<MapLibreMap | null>(null);
 
@@ -51,21 +50,21 @@ const mapStyles = {
   dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
 };
 
+const MAP_ZOOM = 14;
+
 type MapProps = {
   children: ReactNode;
   longitude: number;
   latitude: number;
-  zoom?: number;
-  className?: string;
 };
 
-/** Interactive MapLibre map synchronised to the active theme, defaulting zoom to 14 with rotation and scroll zoom disabled, showing "Map unavailable" while WebGL or the map style has failed. */
-export function Map({ children, longitude, latitude, zoom = 14, className }: MapProps) {
+/** Interactive MapLibre map synchronised to the active theme, with rotation and scroll zoom disabled, showing "Map unavailable" while WebGL or the map style has failed. */
+export function Map({ children, longitude, latitude }: MapProps) {
   const { resolvedTheme } = useTheme();
   const appliedStyle = useRef(mapStyles[resolvedTheme]);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [unavailable, setUnavailable] = useState(false);
-  const initialView = useRef({ longitude, latitude, zoom });
+  const initialView = useRef({ longitude, latitude });
 
   const containerRef = useCallback((container: HTMLDivElement | null) => {
     if (!container) return;
@@ -79,7 +78,7 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
           container,
           style: appliedStyle.current,
           center: [initial.longitude, initial.latitude],
-          zoom: initial.zoom,
+          zoom: MAP_ZOOM,
           maxZoom: 18,
           scrollZoom: false,
           dragRotate: false,
@@ -121,12 +120,12 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
   }, [map, resolvedTheme]);
 
   useEffect(() => {
-    map?.jumpTo({ center: [longitude, latitude], zoom });
-  }, [map, longitude, latitude, zoom]);
+    map?.jumpTo({ center: [longitude, latitude], zoom: MAP_ZOOM });
+  }, [map, longitude, latitude]);
 
   return (
     <MapContext value={map}>
-      <div className={cn("relative h-full w-full", className)}>
+      <div className="relative h-full w-full">
         <div ref={containerRef} inert={unavailable} className="relative h-full w-full">
           {!unavailable && map && children}
         </div>

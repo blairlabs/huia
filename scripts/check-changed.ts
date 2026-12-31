@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { createHash } from "node:crypto";
-import { availableParallelism, tmpdir, totalmem } from "node:os";
+import { availableParallelism, totalmem } from "node:os";
 import path from "node:path";
 import { Console, Data, Effect, FileSystem, Option, Predicate, Result, Stream } from "effect";
 import type { PlatformError } from "effect";
@@ -11,13 +11,13 @@ import type { CacheEntry } from "./lib/checkCache.ts";
 import { CliExit, exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { checkConvexGeneratedModules } from "./lib/convexGeneratedModules.ts";
 import { errnoCode, failWithErrno } from "./lib/errno.ts";
-import { acquireMachineLock } from "./lib/machineLock.ts";
 import { runCommand } from "./lib/runCommand.ts";
 import {
   defaultConcurrency,
   positiveIntegerFromEnv,
   positiveNumberFromEnv,
 } from "./lib/stepBudget.ts";
+import { acquireRepoLock } from "./lib/repoLock.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CODE = /\.[cm]?[jt]sx?$/u;
@@ -42,7 +42,6 @@ const LAST_LOG = `${CACHE_DIR}/last.log`;
 
 /** Files pnpm rewrites on install, hashed into the cache key so a run that failed for want of dependencies is not replayed after installing them. */
 const INSTALL_STATE = ["node_modules/.modules.yaml", "site/node_modules/.modules.yaml"] as const;
-const LOCK = path.join(tmpdir(), "huia-check-changed.lock");
 const REPO_FILES_PATHSPEC = ["--", ".", ":(exclude).repos"] as const;
 
 type Step = { name: string; args: ReadonlyArray<string> };
@@ -773,7 +772,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
     });
   }
 
-  yield* acquireMachineLock(LOCK, ROOT, (holder) => {
+  yield* acquireRepoLock("huia-check-changed", ROOT, (holder) => {
     console.log(
       `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
     );
@@ -811,6 +810,8 @@ runScript(
       ConvexModulesOutOfDateError: exitWithFailure,
       ConvexModulesReadError: exitWithFailure,
       InvalidEnvNumberError: exitWithFailure,
+      CommandSpawnError: exitWithFailure,
+      GitDirectoryError: exitWithFailure,
       LockReadError: exitWithFailure,
       LockWriteError: exitWithFailure,
     }),

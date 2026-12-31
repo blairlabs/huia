@@ -20,7 +20,7 @@ const REGISTRATION: CsvRegistration = {
   attendeeEmail: "ada@example.com",
   checkedIn: true,
   checkedInSessionIds: ["s_1"],
-  amountPaidCents: 2_250,
+  amountKeptCents: 2_250,
   discountCode: "EARLY",
   fieldValues: {
     diet: { value: "Vegan", labelSnapshot: "Diet", typeSnapshot: "text" },
@@ -36,14 +36,14 @@ const REGISTRATION: CsvRegistration = {
 describe("buildParticipantsCsv", () => {
   it("writes the participant columns in order", () => {
     expect(buildParticipantsCsv([REGISTRATION], FIELDS, TIME_ZONE)).toBe(
-      'Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt,Mobile\r\nregistration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE,"\'+64211234567"',
+      'Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount kept (NZD),Discount code,Diet,Shirt,Mobile\r\nregistration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE,"\'+64211234567"',
     );
   });
 
   it("leaves the payment columns blank for a registration without a checkout", () => {
     expect(
       buildParticipantsCsv(
-        [{ ...REGISTRATION, amountPaidCents: null, discountCode: null }],
+        [{ ...REGISTRATION, amountKeptCents: null, discountCode: null }],
         FIELDS,
         TIME_ZONE,
         { includeHeader: false },
@@ -55,7 +55,7 @@ describe("buildParticipantsCsv", () => {
 
   it("writes a header for an empty table", () => {
     expect(buildParticipantsCsv([], FIELDS, TIME_ZONE)).toBe(
-      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt,Mobile",
+      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount kept (NZD),Discount code,Diet,Shirt,Mobile",
     );
   });
 
@@ -84,7 +84,7 @@ describe("buildParticipantsCsv", () => {
       ),
     ).toBe(
       [
-        "Registration ID,Name,Email,Registered at (Pacific/Auckland),Check-in: Day 1,Check-in: Day 2,Amount paid (NZD),Discount code,Diet,Shirt,Mobile",
+        "Registration ID,Name,Email,Registered at (Pacific/Auckland),Check-in: Day 1,Check-in: Day 2,Amount kept (NZD),Discount code,Diet,Shirt,Mobile",
         'registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,FALSE,22.50,EARLY,Vegan,FALSE,"\'+64211234567"',
         'registration-2,Grace Hopper,grace@example.com,2026-01-02 16:04,FALSE,FALSE,22.50,EARLY,Vegan,FALSE,"\'+64211234567"',
       ].join("\r\n"),

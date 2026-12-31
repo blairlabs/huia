@@ -76,7 +76,8 @@ export function DashboardBreadcrumbs() {
     <Breadcrumb className="min-w-0 overflow-hidden">
       <BreadcrumbList className="min-w-0 flex-nowrap overflow-hidden text-xs">
         {crumbs.map((crumb, index) => (
-          <Fragment key={crumb.to ?? crumb.label}>
+          // oxlint-disable-next-line react/no-array-index-key -- a crumb is its place in the trail: labels change as they load, and links change with permissions and can repeat
+          <Fragment key={index}>
             <BreadcrumbItem className="min-w-0">
               <BreadcrumbEntry crumb={crumb} isLast={index === crumbs.length - 1} />
             </BreadcrumbItem>

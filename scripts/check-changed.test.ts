@@ -27,7 +27,7 @@ const HANGING_STEP = 'echo $$ >> "$LOG"; sleep 300 & wait';
 
 const LANDING_INSTALL = "-C site install --frozen-lockfile --prefer-offline";
 
-/** Each test runs the script in its own repository and lock directory, so they run at once. */
+/** Each test runs the script in its own repository, which holds the lock, so they run at once. */
 const FIXTURES = mkdtempSync(path.join(tmpdir(), "check-changed-"));
 const children: ChildProcess[] = [];
 
@@ -37,7 +37,7 @@ afterAll(() => {
   rmSync(FIXTURES, { recursive: true });
 });
 
-/** Copies the script, and any `base` files, into its own repository, with its own temporary directory for the lock, so no test meets a real run. Inherited `GIT_*` variables are dropped, because a Git hook sets `GIT_DIR` to the caller's repository. */
+/** Copies the script, and any `base` files, into its own repository, which holds the lock, so no test meets a real run, with its own temporary directory. Inherited `GIT_*` variables are dropped, because a Git hook sets `GIT_DIR` to the caller's repository. */
 function createRepo(pnpm: string, base: Readonly<Record<string, string>> = {}) {
   const root = mkdtempSync(path.join(FIXTURES, "case-"));
   const repo = path.join(root, "repo");
@@ -139,7 +139,7 @@ function createRepo(pnpm: string, base: Readonly<Record<string, string>> = {}) {
   return {
     root: repo,
     temp,
-    lock: path.join(temp, "huia-check-changed.lock"),
+    lock: path.join(repo, ".git/huia-check-changed.lock"),
     cached: () => existsSync(path.join(repo, "node_modules/.cache/check-changed/result.json")),
     lastLog: () =>
       readFileSync(path.join(repo, "node_modules/.cache/check-changed/last.log"), "utf8"),
@@ -252,6 +252,7 @@ describe.concurrent("check:changed", () => {
     expect(await run.exited).toBe(code);
     expect(repo.logged()).toHaveLength(2);
     expect(repo.logged().filter(groupIsRunning)).toEqual([]);
+    expect(existsSync(repo.lock)).toBe(false);
     expect(readdirSync(repo.temp)).toEqual([]);
   });
 

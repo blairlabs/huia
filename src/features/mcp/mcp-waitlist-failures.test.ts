@@ -1,7 +1,8 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { insertEvent } from "@/convex/test/huiaFixtures.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
@@ -35,7 +36,7 @@ async function seedEntry(
       updatedAt: 1_000,
     });
 
-    await ctx.db.patch("events", event._id, { waitlistCount: 1 });
+    await addRegistrationCounts(ctx, event._id, { waitlistCount: 1 });
 
     return { eventId: event._id, entryId, identity: { subject: admin.subject } };
   });
@@ -78,10 +79,6 @@ function failedOutput(message: string) {
 async function storedEntry(helper: McpTestHelper, entryId: Id<"waitlistEntries">) {
   return await helper.t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
 }
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe("Waitlist notification failures", () => {
   beforeAll(preloadMcpTestModules);

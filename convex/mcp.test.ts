@@ -9,10 +9,10 @@ import { convexTest } from "@/convex/test/convexTest.testHelper";
 import {
   insertAdmin,
   insertDiscountCode,
+  insertCampaign,
   insertEvent,
   insertOrganization,
   insertRegistration,
-  richTextDoc,
 } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -49,21 +49,7 @@ async function insertEventRecords(
     answerCount: 0,
   });
 
-  const campaign = await ctx.db.insert("emailCampaigns", {
-    ...base,
-    subject: "Venue details",
-    fields: [],
-    status: "sending",
-    createdByUserId: userId,
-    recipientCount: 0,
-    batchesStarted: 0,
-  });
-
-  await ctx.db.insert("emailCampaignBodies", {
-    campaignId: campaign,
-    eventId: event._id,
-    body: richTextDoc("Hello"),
-  });
+  const campaign = await insertCampaign(ctx, { event, createdByUserId: userId });
 
   return {
     event: event._id,
@@ -71,7 +57,7 @@ async function insertEventRecords(
     discountCode: discountCode._id,
     waitlistEntry,
     participantField,
-    campaign,
+    campaign: campaign._id,
   };
 }
 

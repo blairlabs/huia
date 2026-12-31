@@ -15,6 +15,7 @@ import schema from "@/convex/schema";
 import {
   insertEvent,
   insertOrganization,
+  insertPaymentDispute,
   insertAdmin,
   insertRegistration,
   eventCheckInCounts,
@@ -281,12 +282,7 @@ async function restrictTicket(
   kind: "suspended" | "void",
 ): Promise<void> {
   await t.run(async (ctx) => {
-    const disputeId = await ctx.db.insert("paymentDisputes", {
-      stripeDisputeId: `dp_${kind}`,
-      status: "needs_response",
-      amountCents: 2500,
-      updatedAt: Date.now(),
-    });
+    const { _id: disputeId } = await insertPaymentDispute(ctx);
 
     await ctx.db.patch("tickets", ticketId, { restriction: { kind, disputeId } });
   });
@@ -405,12 +401,7 @@ test("refused check-ins and undos come back as typed failures without writing", 
     const { membership } = await insertAdmin(ctx, organization._id);
     const { ticket } = await insertRegistration(ctx, { event, email: "ana@example.com" });
 
-    const disputeId = await ctx.db.insert("paymentDisputes", {
-      stripeDisputeId: "dp_void",
-      status: "lost",
-      amountCents: 2500,
-      updatedAt: Date.now(),
-    });
+    const { _id: disputeId } = await insertPaymentDispute(ctx, { status: "lost" });
 
     const voided = {
       ...ticket,

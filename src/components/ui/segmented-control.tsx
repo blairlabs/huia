@@ -10,18 +10,18 @@ import { cn } from "@/lib/utils";
 export type SegmentedControlSize = "default" | "lg" | "sm";
 
 /** Height and horizontal padding class names keyed by segmented control size. */
-export const segmentedControlItemSizeClassNames: Record<SegmentedControlSize, string> = {
+const segmentedControlItemSizeClassNames: Record<SegmentedControlSize, string> = {
   default: "h-8.5 px-[calc(--spacing(2.5)-1px)] sm:h-7.5",
   lg: "h-9.5 px-[calc(--spacing(3)-1px)] sm:h-8.5",
   sm: "h-7.5 px-[calc(--spacing(2)-1px)] sm:h-6.5",
 };
 
 /** Shared gap and icon sizing classes applied to segmented control items. */
-export const segmentedControlItemLayoutClassName =
+const segmentedControlItemLayoutClassName =
   "gap-1.5 [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0";
 
 /** Surface styling classes for the active segmented control indicator pill. */
-export const segmentedControlIndicatorSurfaceClassName =
+const segmentedControlIndicatorSurfaceClassName =
   "rounded-md bg-background shadow-sm/5 dark:bg-input";
 
 const SegmentedControlContext: React.Context<SegmentedControlSize> =

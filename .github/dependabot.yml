@@ -1,7 +1,9 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: monday
@@ -45,6 +47,13 @@ updates:
       tiptap:
         patterns:
           - "@tiptap/*"
+        update-types:
+          - minor
+          - patch
+      better-auth:
+        patterns:
+          - better-auth
+          - "@better-auth/*"
         update-types:
           - minor
           - patch

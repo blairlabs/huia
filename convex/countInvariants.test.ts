@@ -8,7 +8,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
 import { readCheckInCounts } from "@/convex/lib/checkInCounts";
-import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
+import { addRegistrationCounts, readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 import {
   insertAdmin,
@@ -18,6 +18,7 @@ import {
   nextSubmissionKey,
 } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
+import { seededRandom } from "@/convex/test/seededRandom.testHelper";
 import { hasAnyTicketCheckIn } from "@/shared/check-in-sessions";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 
@@ -58,7 +59,7 @@ async function countsAsRead(ctx: QueryCtx, event: Doc<"events">): Promise<Counts
     readCheckInCounts(ctx, event._id),
   ]);
 
-  return { ...registrations, waitlistCount: event.waitlistCount, ...checkIns };
+  return { ...registrations, ...checkIns };
 }
 
 /** Recount an Event's counts from the source documents: Registrations, Checkouts, Waitlist Entries and Tickets. */
@@ -117,19 +118,6 @@ async function leftoverCountRows(ctx: QueryCtx, eventId: Id<"events">): Promise<
   ]);
 
   return checkIns.length + registrations.length;
-}
-
-/** A small deterministic PRNG (mulberry32), so a failing seed replays exactly. */
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-
-  return () => {
-    state = (state + 0x6d_2b_79_f5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
-
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
 }
 
 type TrackedEvent = { id: Id<"events">; slug: string; paid: boolean; label: string };
@@ -192,7 +180,7 @@ async function insertUncountedRegistration(
 }
 
 /**
- * An Event that existed before counts moved off it: its documents carry every count, and no count rows exist.
+ * An Event that existed before counts moved off it: its documents carry its seat and Check-in counts, and its only count row holds its Waitlist count.
  * Seats: 3 registered (2 checked in), 1 released and 1 held.
  */
 async function insertPreExistingEvent(
@@ -254,10 +242,11 @@ async function insertPreExistingEvent(
     registeredCount: 3,
     releasedRegistrationCount: 1,
     heldCount: 1,
-    waitlistCount: 1,
     checkedInCount: 2,
     checkInSessions: [{ id: sessionId, name: "Session 1", checkedInCount: 2 }],
   });
+
+  await addRegistrationCounts(ctx, event._id, { waitlistCount: 1 });
 
   const stored = await ctx.db.get("events", event._id);
 

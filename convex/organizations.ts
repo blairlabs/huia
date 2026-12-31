@@ -1,5 +1,5 @@
 import { paginationOptsValidator } from "convex/server";
-import { readSpotsRemaining } from "@/convex/lib/registrationCounts";
+import { readIsEventFull } from "@/convex/lib/registrationCounts";
 import { z } from "zod";
 import { v, ConvexError } from "convex/values";
 import * as Result from "effect/Result";
@@ -105,20 +105,33 @@ async function brandingImages(ctx: QueryCtx, org: Doc<"organizations">) {
   };
 }
 
-/** Projects an organisation document into the safe public payload shown on the Organisation page and Public pages, with resolved Branding URLs and defaulted Country. */
-export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
+/** Projects an organisation document into the fields a Public Event page uses, with the icon's resolved URL. */
+export async function toPublicEventOrg(ctx: QueryCtx, org: Doc<"organizations">) {
   return {
     _id: org._id,
     name: org.name,
     timeZone: org.timeZone,
-    country: orgCountry(org),
     accentColor: org.accentColor,
-    publicDescription: org.publicDescription,
     termsUrl: org.termsUrl,
     privacyUrl: org.privacyUrl,
     refundPolicyUrl: org.refundPolicyUrl,
     links: org.links,
-    ...(await brandingImages(ctx, org)),
+    iconUrl: org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null,
+  };
+}
+
+/** Projects an organisation document into the fields the Organisation page and its feeds use: those of `toPublicEventOrg`, the defaulted Country, the public description and the logo's resolved URL. */
+export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
+  const [eventOrg, logoUrl] = await Promise.all([
+    toPublicEventOrg(ctx, org),
+    org.logoStorageId ? ctx.storage.getUrl(org.logoStorageId) : null,
+  ]);
+
+  return {
+    ...eventOrg,
+    country: orgCountry(org),
+    publicDescription: org.publicDescription,
+    logoUrl,
   };
 }
 
@@ -151,7 +164,7 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
     ...eventSchedule(event),
     location: event.location,
     ticketPriceCents: event.ticketPriceCents,
-    spotsRemaining: await readSpotsRemaining(ctx, event),
+    isFull: await readIsEventFull(ctx, event),
     excerpt: richTextExcerpt(event.description, PUBLIC_EVENT_EXCERPT_MAX_CHARS),
   };
 }

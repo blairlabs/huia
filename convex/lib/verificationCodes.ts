@@ -1,4 +1,4 @@
-import { DAY, HOUR, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
+import { DAY, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
 import type { Infer } from "convex/values";
 import * as Data from "effect/Data";
 import * as Result from "effect/Result";
@@ -18,15 +18,15 @@ import type { VerificationCodeRejection } from "@/shared/verification-code";
 import type { verificationCodeOutcomeValidator } from "@/convex/tables/verification";
 
 const verificationCodeEmails = new RateLimiter(components.rateLimiter, {
-  verificationCodeRequester: { kind: "token bucket", rate: 180, period: HOUR, capacity: 60 },
+  verificationCodeRequester: { kind: "token bucket", rate: 10, period: MINUTE, capacity: 200 },
   verificationCodeEmailCooldown: { kind: "token bucket", rate: 1, period: MINUTE, capacity: 1 },
   verificationCodeEmailDaily: { kind: "token bucket", rate: 5, period: DAY, capacity: 5 },
   verificationCodeEmailRecipient: { kind: "token bucket", rate: 20, period: DAY, capacity: 20 },
   verificationCodeEmailDeployment: {
     kind: "token bucket",
-    rate: 600,
-    period: HOUR,
-    capacity: 200,
+    rate: 60,
+    period: MINUTE,
+    capacity: 1_000,
   },
 });
 

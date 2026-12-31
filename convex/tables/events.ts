@@ -103,7 +103,6 @@ export const eventTables = {
     registeredCount: v.optional(v.number()),
     /** The Event's unique Check-in count from before counts moved to `eventCheckInCounts`; never written now. Read counts with `readCheckInCounts`, which adds this; drop once live documents are cleared. */
     checkedInCount: v.optional(v.number()),
-    waitlistCount: v.number(),
     heldCount: v.optional(v.number()),
     updatedAt: v.number(),
   })
@@ -184,7 +183,7 @@ export const eventTables = {
   }).index("by_event_and_shard", ["eventId", "shard"]),
 
   /**
-   * An Event's occupied, held and released seat counts as signed changes, kept off the Event so Registrations don't conflict with Check-ins, edits and the Event's readers.
+   * An Event's occupied, held and released seat counts and its Waitlist Entry count as signed changes, kept off the Event so Registrations don't conflict with Check-ins, edits and the Event's readers.
    * A capacity-limited Event writes only shard 0, which its Capacity check reads with the rest in the same transaction, so seats are never oversold. An unlimited Event has no Capacity check, so it spreads its writes over `REGISTRATION_COUNT_SHARDS` rows and concurrent Registrations rarely conflict.
    */
   eventRegistrationCounts: defineTable({
@@ -193,6 +192,7 @@ export const eventTables = {
     registeredCount: v.number(),
     heldCount: v.number(),
     releasedRegistrationCount: v.number(),
+    waitlistCount: v.number(),
   }).index("by_event_and_shard", ["eventId", "shard"]),
 
   registrationDays: defineTable({

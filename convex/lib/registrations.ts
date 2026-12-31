@@ -399,7 +399,7 @@ export async function withTickets(
 }
 
 /**
- * Finalise a Registration by relabelling field snapshots, inserting the Registration and Ticket, adding to the Event's `eventRegistrationCounts` rows (`registeredCount`, and `heldCount` when it fills a Seat hold) without writing the Event, syncing field answer counts, and scheduling confirmation, Event, and Capacity notifications.
+ * Finalise a Registration by relabelling field snapshots, inserting the Registration and Ticket, adding to the Event's `eventRegistrationCounts` rows (`registeredCount`, `heldCount` when it fills a Seat hold, and `waitlistCount` when the person was on the Waitlist) without writing the Event, syncing field answer counts, and scheduling confirmation, Event, and Capacity notifications.
  *
  * @throws {Error} A defect when `args.event` no longer exists; every caller reads it earlier in the same transaction.
  */
@@ -424,17 +424,21 @@ export async function confirmRegistration(
     relabelledFieldValues(ctx, event, args.fieldValues),
   ]);
 
-  const { accessToken, registrationId } = await insertRegistrationWithTicket(ctx, {
-    event,
-    name: args.name,
-    email: args.email,
-    fieldValues,
-    sendConfirmationEmail: true,
-  });
+  const { accessToken, registrationId, leftWaitlistCount } = await insertRegistrationWithTicket(
+    ctx,
+    {
+      event,
+      name: args.name,
+      email: args.email,
+      fieldValues,
+      sendConfirmationEmail: true,
+    },
+  );
 
   await addRegistrationCounts(ctx, event._id, {
     registeredCount: 1,
     heldCount: args.fromHold ? -1 : 0,
+    waitlistCount: -leftWaitlistCount,
   });
   await incrementFieldAnswerCountsFromValues(ctx, fieldValues);
 
@@ -494,7 +498,29 @@ async function relabelledFieldValues(
   return current;
 }
 
-/** Insert a Registration, increment its `registrationDays` rollup, create its Ticket with fresh tokens, and optionally schedule the confirmation email. */
+/**
+ * Delete the Waitlist Entry for `email` on an Event, if there is one, because the person now has a Ticket. An email already queued for the entry is then not sent.
+ *
+ * @returns The number of entries deleted, which the caller takes off `waitlistCount` with `addRegistrationCounts`, in the same call as its other count changes so it writes one row.
+ */
+export async function deleteWaitlistEntryFor(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+  email: string,
+): Promise<0 | 1> {
+  const entry = await ctx.db
+    .query("waitlistEntries")
+    .withIndex("by_event_and_email", (q) => q.eq("eventId", eventId).eq("email", email))
+    .unique();
+
+  if (!entry) return 0;
+
+  await ctx.db.delete("waitlistEntries", entry._id);
+
+  return 1;
+}
+
+/** Insert a Registration, increment its `registrationDays` rollup, create its Ticket with fresh tokens, delete the person's Waitlist Entry, and optionally schedule the confirmation email. The caller adds `registeredCount` and takes `leftWaitlistCount` off `waitlistCount`. */
 export async function insertRegistrationWithTicket(
   ctx: MutationCtx,
   args: {
@@ -508,6 +534,7 @@ export async function insertRegistrationWithTicket(
   accessToken: string;
   registrationId: Id<"registrations">;
   ticketId: Id<"tickets">;
+  leftWaitlistCount: 0 | 1;
 }> {
   const now = Date.now();
   const createdDay = await registrationDayAt(ctx, args.event.orgId, now);
@@ -538,11 +565,13 @@ export async function insertRegistrationWithTicket(
     updatedAt: now,
   });
 
+  const leftWaitlistCount = await deleteWaitlistEntryFor(ctx, args.event._id, args.email);
+
   if (args.sendConfirmationEmail) {
     await ctx.scheduler.runAfter(0, internal.communications.emails.sendScheduledConfirmation, {
       accessToken,
     });
   }
 
-  return { accessToken, registrationId, ticketId };
+  return { accessToken, registrationId, ticketId, leftWaitlistCount };
 }

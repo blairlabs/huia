@@ -1,6 +1,8 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
 import { PublicEventPage } from "@/features/public-event/public-event-page";
+import { registrationFormLoader } from "@/features/public-event/registration-form-loaders";
+import { RegistrationForm } from "@/features/registration/registration-form";
 import { publicEventHead } from "@/features/public-event/public-event-seo";
 import { env } from "@/lib/env";
 
@@ -15,18 +17,25 @@ export const Route = createFileRoute("/_public/events/$event/register")({
 
     if (data === null) throw notFound();
 
-    return publicEventHead(
-      env.VITE_APP_URL,
-      data,
-      `Register · ${data.event.name} · ${data.org.name}`,
-    );
+    return {
+      loaded: data,
+      head: publicEventHead(
+        env.VITE_APP_URL,
+        data,
+        `Register · ${data.event.name} · ${data.org.name}`,
+      ),
+    };
   },
-  head: ({ loaderData }) => loaderData ?? {},
+  head: ({ loaderData }) => loaderData?.head ?? {},
   component: RegisterRoute,
 });
 
+/** Imports the form statically, so this route's chunk preloads it alongside the page. */
 function RegisterRoute() {
   const { event } = Route.useParams();
+  const { loaded } = Route.useLoaderData();
 
-  return <PublicEventPage event={event} startRegistering />;
+  registrationFormLoader.provide(RegistrationForm);
+
+  return <PublicEventPage event={event} loaded={loaded} startRegistering />;
 }

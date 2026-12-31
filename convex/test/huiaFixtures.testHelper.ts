@@ -97,7 +97,6 @@ export async function insertEvent(
     checkInSessions,
     activeCheckInSessionId,
     lastDaySort: 0,
-    waitlistCount: 0,
     updatedAt: Date.now(),
   });
 
@@ -257,6 +256,44 @@ export async function insertDiscountCode(
   return requireInserted(await ctx.db.get("discountCodes", id), "discount code");
 }
 
+/** Insert a test Campaign for an Event with its body (defaults to sending, with no recipients yet) and return the Campaign. */
+export async function insertCampaign(
+  ctx: MutationCtx,
+  args: {
+    event: Doc<"events">;
+    createdByUserId: Id<"users">;
+    subject?: string;
+    body?: RichTextContent;
+    fields?: Doc<"emailCampaigns">["fields"];
+    status?: Doc<"emailCampaigns">["status"];
+    recipientCount?: number;
+    batchesStarted?: number;
+    scheduledFor?: number;
+    sentAt?: number;
+  },
+): Promise<Doc<"emailCampaigns">> {
+  const id = await ctx.db.insert("emailCampaigns", {
+    eventId: args.event._id,
+    subject: args.subject ?? "Test Campaign",
+    fields: args.fields ?? [],
+    status: args.status ?? "sending",
+    createdByUserId: args.createdByUserId,
+    recipientCount: args.recipientCount ?? 0,
+    batchesStarted: args.batchesStarted ?? 0,
+    scheduledFor: args.scheduledFor,
+    sentAt: args.sentAt,
+    updatedAt: Date.now(),
+  });
+
+  await ctx.db.insert("emailCampaignBodies", {
+    campaignId: id,
+    eventId: args.event._id,
+    body: args.body ?? richTextDoc("Hello"),
+  });
+
+  return requireInserted(await ctx.db.get("emailCampaigns", id), "campaign");
+}
+
 /** Insert a pending Checkout whose expiry timestamps are already in the past, optionally holding a seat or discount reservation. */
 export async function insertExpiredCheckout(
   ctx: MutationCtx,
@@ -293,6 +330,27 @@ export async function insertExpiredCheckout(
   });
 
   return requireInserted(await ctx.db.get("checkoutSessions", id), "checkout session");
+}
+
+/** Insert a test Payment dispute (defaults to one awaiting a response, with no Checkout) and return it. */
+export async function insertPaymentDispute(
+  ctx: MutationCtx,
+  args: Partial<
+    Pick<
+      Doc<"paymentDisputes">,
+      "stripeDisputeId" | "checkoutId" | "status" | "amountCents" | "updatedAt"
+    >
+  > = {},
+): Promise<Doc<"paymentDisputes">> {
+  const id = await ctx.db.insert("paymentDisputes", {
+    stripeDisputeId: args.stripeDisputeId ?? nextFixtureKey("dp"),
+    checkoutId: args.checkoutId,
+    status: args.status ?? "needs_response",
+    amountCents: args.amountCents ?? 2_500,
+    updatedAt: args.updatedAt ?? Date.now(),
+  });
+
+  return requireInserted(await ctx.db.get("paymentDisputes", id), "payment dispute");
 }
 
 const TEST_VERIFICATION_CODE = "246810";

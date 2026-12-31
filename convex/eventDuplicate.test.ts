@@ -7,12 +7,14 @@ import schema from "@/convex/schema";
 import {
   insertAdmin,
   insertDiscountCode,
+  insertCampaign,
   insertEvent,
   insertExpiredCheckout,
   insertOrganization,
   insertRegistration,
   eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -167,24 +169,12 @@ async function seedOriginal(t: TestApp) {
 
     await insertExpiredCheckout(ctx, { event });
 
-    const campaignId = await ctx.db.insert("emailCampaigns", {
-      eventId: event._id,
-      subject: "Reminder",
-      fields: [],
-      status: "sent",
+    const { _id: campaignId } = await insertCampaign(ctx, {
+      event,
       createdByUserId: user._id,
+      status: "sent",
       recipientCount: 1,
       batchesStarted: 1,
-      updatedAt: Date.now(),
-    });
-
-    await ctx.db.insert("emailCampaignBodies", {
-      campaignId,
-      eventId: event._id,
-      body: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "Hello {{ name }}" }] }],
-      },
     });
 
     await ctx.db.insert("emailDeliveries", {
@@ -214,9 +204,9 @@ async function seedOriginal(t: TestApp) {
       releasedRegistrationCount: 1,
       registeredCount: 3,
       checkedInCount: 2,
-      waitlistCount: 1,
       heldCount: 5,
     });
+    await addRegistrationCounts(ctx, event._id, { waitlistCount: 1 });
 
     return { event, user, bannerStorageId, sponsorStorageId };
   });

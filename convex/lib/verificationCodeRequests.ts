@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { internal } from "@/convex/_generated/api";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { requireAuthSecret } from "@/convex/auth";
+import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { isEmailConfigured } from "@/convex/lib/resend";
 import { CLIENT_IPV6_SUBNET, clientIpHeaderName } from "@/shared/auth";
@@ -63,7 +64,7 @@ function issueVerificationCode(
   args: IssueVerificationCodeArgs,
 ): Effect.Effect<IssuedVerificationCode, VerificationCodeRefusedError> {
   return Effect.tryPromise({
-    try: () => ctx.runMutation(internal.verificationCodes.issue, args),
+    try: () => retryWriteConflicts(() => ctx.runMutation(internal.verificationCodes.issue, args)),
     catch: verificationCodeRefused,
   });
 }

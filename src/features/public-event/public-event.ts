@@ -11,18 +11,17 @@ export type PublicEventAvailability =
 
 /**
  * Resolves a Public Event's availability, treating Draft as preview and marking an Open Event full
- * only when `spotsRemaining` is zero after adding the visitor's own Seat holds back to
- * `spotsRemaining`.
+ * only when `isFull` already accounts for the visitor's own Seat holds.
  */
 export function publicEventAvailability({
   mode,
   status,
-  spotsRemaining,
+  isFull,
   ownSeatHoldsCounted,
 }: {
   readonly mode: "public" | "preview";
   readonly status: EventStatus;
-  readonly spotsRemaining: number | null;
+  readonly isFull: boolean;
   readonly ownSeatHoldsCounted: boolean;
 }): PublicEventAvailability {
   if (mode === "preview") return { kind: "preview" };
@@ -33,9 +32,7 @@ export function publicEventAvailability({
     case "waitlist":
       return { kind: "waitlist-open" };
     case "open":
-      return spotsRemaining === 0 && ownSeatHoldsCounted
-        ? { kind: "open-full" }
-        : { kind: "open-available" };
+      return { kind: isFull && ownSeatHoldsCounted ? "open-full" : "open-available" };
     case "closed":
       return { kind: "closed" };
     default:

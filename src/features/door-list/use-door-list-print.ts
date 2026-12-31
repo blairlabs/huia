@@ -4,10 +4,11 @@ import type { ConvexReactClient } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
-import type { PdfRendererError } from "@/lib/pdf-renderer";
 import { Clock, Effect, Match, Result } from "effect";
 import { printPdfBlob } from "@/lib/print-pdf";
 import type { DoorListPdfField } from "@/features/door-list/pdf/door-list-document";
+import { generatePdfJob } from "@/features/pdf-generation/generate-pdf-job";
+import type { PdfJobError } from "@/features/pdf-generation/pdf-job";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { downloadBlob } from "@/lib/download";
@@ -36,7 +37,7 @@ const doorListPdf = Effect.fnUntraced(function* (
   event: Doc<"events">,
   timeZone: string,
   { includeEmail, fields }: { includeEmail: boolean; fields: DoorListPdfField[] },
-): Effect.fn.Return<Blob, ExportFetchRefused | PdfRendererError> {
+): Effect.fn.Return<Blob, ExportFetchRefused | PdfJobError> {
   const fieldIds = fields.map((field) => field._id);
   const participants: DoorListRegistration[] = [];
 
@@ -51,18 +52,17 @@ const doorListPdf = Effect.fnUntraced(function* (
     (page) => participants.push(...page),
   );
 
-  const { generateDoorListPdfBlob } = yield* Effect.promise(
-    () => import("@/features/door-list/pdf/generate-door-list-pdf"),
-  );
-
-  return yield* generateDoorListPdfBlob({
-    eventName: event.name,
-    eventDates: formatEventDates(event, timeZone),
-    generatedAt: formatDateTimeMinute(yield* Clock.currentTimeMillis, timeZone),
-    sessions: liveCheckInSessions(event.checkInSessions),
-    fields,
-    includeEmail,
-    participants,
+  return yield* generatePdfJob({
+    kind: "door-list",
+    props: {
+      eventName: event.name,
+      eventDates: formatEventDates(event, timeZone),
+      generatedAt: formatDateTimeMinute(yield* Clock.currentTimeMillis, timeZone),
+      sessions: liveCheckInSessions(event.checkInSessions),
+      fields,
+      includeEmail,
+      participants,
+    },
   });
 });
 
@@ -105,6 +105,7 @@ export function useDoorListPrint(event: Doc<"events">) {
             return toast.error(
               Match.valueTags(handedOff.failure, {
                 ExportFetchRefused: (refused) => getUserErrorMessage(refused.cause, fallback),
+                BadgeFontError: () => fallback,
                 PdfRendererError: () => fallback,
                 PdfPrintError: () => fallback,
               }),

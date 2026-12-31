@@ -23,7 +23,7 @@ type EventFeedJsonItem = Pick<
   | "endTime"
   | "location"
   | "ticketPriceCents"
-  | "spotsRemaining"
+  | "isFull"
   | "imageUrl"
   | "excerpt"
 >;
@@ -52,7 +52,7 @@ function eventFeedJsonEvent(
       publicEventAvailability({
         mode: "public",
         status: event.status,
-        spotsRemaining: event.spotsRemaining,
+        isFull: event.isFull,
         ownSeatHoldsCounted: true,
       }).kind
     ];
@@ -76,7 +76,6 @@ function eventFeedJsonEvent(
       formatted: formatTicketPrice(event.ticketPriceCents),
     },
     availability,
-    spotsRemaining: event.spotsRemaining,
   };
 }
 

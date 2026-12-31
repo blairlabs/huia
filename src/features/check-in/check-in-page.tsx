@@ -2,7 +2,6 @@ import { useCallback, useState } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
-import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { Result } from "effect";
 import { toast, toastError } from "@/lib/toast";
@@ -19,8 +18,10 @@ import { ContentPage } from "@/components/content-page";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
+import { checkInSearchQuery } from "@/features/check-in/check-in-search-query";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
 import { DoorListButton } from "@/features/door-list/door-list-button";
+import { announceWaitingCheckIn } from "@/features/check-in/announce-waiting-check-in";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import type { UndoCheckInTarget } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
@@ -61,7 +62,7 @@ function ManualLookupRow({
   multiSession: boolean;
   printing: boolean;
   onPrint: () => void;
-  onCheckIn: (ticketId: Id<"tickets">, expectedSessionId?: string) => void;
+  onCheckIn: (ticketId: Id<"tickets">, attendeeName: string, expectedSessionId?: string) => void;
 }) {
   const [undoOpen, setUndoOpen] = useState(false);
 
@@ -113,7 +114,9 @@ function ManualLookupRow({
           <Button
             size="sm"
             disabled={!reg.ticket || restricted}
-            onClick={() => reg.ticket && onCheckIn(reg.ticket._id, expectedSessionId)}
+            onClick={() =>
+              reg.ticket && onCheckIn(reg.ticket._id, reg.attendeeName, expectedSessionId)
+            }
           >
             Check in
           </Button>
@@ -153,7 +156,7 @@ function ManualLookupPanel({
   multiSession: boolean;
   printingRegistrationId: Id<"registrations"> | null;
   onPrint: (registrationId: Id<"registrations">, attendeeName: string) => void;
-  onCheckIn: (ticketId: Id<"tickets">, expectedSessionId?: string) => void;
+  onCheckIn: (ticketId: Id<"tickets">, attendeeName: string, expectedSessionId?: string) => void;
 }) {
   return (
     <SettingsSection title="Manual lookup">
@@ -208,9 +211,9 @@ function checkInToastMessage(result: {
 
 type CheckInResult = FunctionReturnType<typeof api.tickets.checkInByTicketId>;
 
-/** Runs a check-in mutation and toasts its outcome, or the reason it failed. */
-async function checkInAndToast(call: () => Promise<CheckInResult>) {
-  const outcome = await runClientEffect(clientRequest(call));
+/** Runs a check-in mutation, says when it is still waiting, and toasts its outcome, or the reason it failed. */
+async function checkInAndToast(call: () => Promise<CheckInResult>, attendeeName?: string) {
+  const outcome = await runClientEffect(announceWaitingCheckIn(clientRequest(call), attendeeName));
 
   Result.match(outcome, {
     onSuccess: (result) => {
@@ -231,12 +234,7 @@ export function CheckInPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search.trim(), { wait: 250 });
 
-  const { data: matches } = useQuery(
-    convexQuery(
-      api.registrations.searchForCheckIn,
-      debouncedSearch ? { eventId, term: debouncedSearch } : "skip",
-    ),
-  );
+  const { data: matches } = useQuery(checkInSearchQuery(eventId, debouncedSearch));
 
   const checkInWithRollingQr = useMutation(api.tickets.checkInWithRollingQr);
   const checkInByTicketId = useMutation(api.tickets.checkInByTicketId);
@@ -255,8 +253,11 @@ export function CheckInPage() {
   );
 
   const handleManualCheckIn = useCallback(
-    (ticketId: Id<"tickets">, expectedSessionId?: string) =>
-      checkInAndToast(() => checkInByTicketId({ eventId, ticketId, expectedSessionId })),
+    (ticketId: Id<"tickets">, attendeeName: string, expectedSessionId?: string) =>
+      checkInAndToast(
+        () => checkInByTicketId({ eventId, ticketId, expectedSessionId }),
+        attendeeName,
+      ),
     [checkInByTicketId, eventId],
   );
 
@@ -309,8 +310,8 @@ export function CheckInPage() {
           onPrint={(registrationId, attendeeName) =>
             void printCheckInBadge(registrationId, attendeeName)
           }
-          onCheckIn={(ticketId, expectedSessionId) =>
-            void handleManualCheckIn(ticketId, expectedSessionId)
+          onCheckIn={(ticketId, attendeeName, expectedSessionId) =>
+            void handleManualCheckIn(ticketId, attendeeName, expectedSessionId)
           }
         />
       </div>

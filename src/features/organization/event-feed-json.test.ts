@@ -20,7 +20,7 @@ function feedEvent(overrides: Partial<FeedEvent> = {}): FeedEvent {
     endTime: undefined,
     location: "Town Hall",
     ticketPriceCents: 2500,
-    spotsRemaining: 12,
+    isFull: false,
     imageUrl: "https://cdn.example/banner.jpg",
     excerpt: "Bring a team.",
     ...overrides,
@@ -50,7 +50,6 @@ describe("eventFeedJson", () => {
         formattedDates: expect.stringContaining("7:05"),
         price: { cents: 2500, currency: "NZD", formatted: "$25.00" },
         availability: "available",
-        spotsRemaining: 12,
       },
     ]);
   });
@@ -64,7 +63,6 @@ describe("eventFeedJson", () => {
         location: undefined,
         imageUrl: null,
         ticketPriceCents: 0,
-        spotsRemaining: null,
       }),
     ]);
 
@@ -75,14 +73,13 @@ describe("eventFeedJson", () => {
       location: null,
       formattedDates: "Date to be announced",
       price: { cents: 0, formatted: "Free" },
-      spotsRemaining: null,
     });
   });
 
   it("tells a website which registration button to show", () => {
     const availability = feedJson([
-      feedEvent({ status: "open", spotsRemaining: 3 }),
-      feedEvent({ status: "open", spotsRemaining: 0 }),
+      feedEvent({ status: "open", isFull: false }),
+      feedEvent({ status: "open", isFull: true }),
       feedEvent({ status: "waitlist" }),
       feedEvent({ status: "closed" }),
     ]).events.map((event) => event.availability);

@@ -1,20 +1,16 @@
-/// <reference types="vite/client" />
-import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
-import { convexTest } from "@/convex/test/convexTest.testHelper";
-import { Effect } from "effect";
-import { vi } from "vite-plus/test";
+import { Effect, Result } from "effect";
+import { expect, vi } from "vite-plus/test";
+import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
-import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import {
   APP_URL,
-  MCP_TEST_ENV,
   authorizationCode,
   callerFor,
   claimsOf,
+  createMcpOAuthApp,
   exchangeCode,
   registerClient,
   signIn,
@@ -29,15 +25,9 @@ import {
 import type { McpRateLimiter } from "@/features/mcp/mcp-rate-limit";
 import { createHuiaMcpServer } from "@/features/mcp/mcp-server";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
+import { itemAt } from "@/shared/item-at-test-helper";
+import { parseJson } from "@/shared/json";
 import type { MembershipRole } from "@/shared/permissions";
-
-const convexModules = import.meta.glob([
-  "/convex/**/*.ts",
-  "!/convex/**/*.test.ts",
-  "!/convex/betterAuth/**",
-]);
-
-const betterAuthModules = import.meta.glob("/convex/betterAuth/**/*.ts");
 
 const HELPER_USER = {
   email: "helper@example.com",
@@ -59,9 +49,19 @@ function toMcpConvexCaller(
   return classifyMcpConvexCaller(identity as McpConvexCaller);
 }
 
+const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
+
+type ToolArguments = Parameters<Client["callTool"]>[0]["arguments"];
+
+type StructuredContent = Awaited<ReturnType<Client["callTool"]>>["structuredContent"];
+
 /** In-memory connected MCP client returned by `McpTestHelper.connect`, including its OAuth credentials and `close` to release the in-memory transport and server. */
 export type ConnectedMcpClient = {
   readonly client: Client;
+  /** Calls a tool that must succeed and returns its structured content, checked to equal its JSON text. */
+  readonly result: (name: string, args: ToolArguments) => Promise<StructuredContent>;
+  /** Calls a tool that must fail with `isError` and returns its error text. */
+  readonly errorText: (name: string, args: ToolArguments) => Promise<string>;
   readonly clientId: string;
   readonly accessToken: string;
   readonly close: () => Promise<void>;
@@ -111,13 +111,7 @@ async function ensureHelperCookie(t: TestConvexApp): Promise<string> {
 
 /** Stubs the MCP environment, creates a fresh Convex test app with an Admin session, and returns a helper that lazily creates the Helper session on first use. */
 export async function createMcpTestHelper(): Promise<McpTestHelper> {
-  for (const [name, value] of Object.entries(MCP_TEST_ENV)) {
-    vi.stubEnv(name, value);
-  }
-
-  const t = convexTest(schema, convexModules);
-  registerBetterAuth(t, betterAuthModules);
-  registerRateLimiter(t);
+  const t = createMcpOAuthApp();
   const adminCookie = await signInAdmin(t);
   let helperCookie: string | undefined;
 
@@ -149,6 +143,23 @@ export async function createMcpTestHelper(): Promise<McpTestHelper> {
 
       return {
         client,
+        result: async (name, args) => {
+          const result = await client.callTool({ name, arguments: args });
+          const { text } = itemAt(textContentSchema.parse(result.content), 0);
+
+          expect(result.isError ? text : null).toBeNull();
+          expect(result.structuredContent).toBeDefined();
+          expect(Result.getOrThrow(parseJson(text))).toEqual(result.structuredContent);
+
+          return result.structuredContent;
+        },
+        errorText: async (name, args) => {
+          const result = await client.callTool({ name, arguments: args });
+
+          expect(result.isError).toBe(true);
+
+          return itemAt(textContentSchema.parse(result.content), 0).text;
+        },
         clientId,
         accessToken: tokens.access_token,
         close: async () => {

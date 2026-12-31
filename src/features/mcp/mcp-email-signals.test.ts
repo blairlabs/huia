@@ -1,23 +1,12 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import type { McpTestHelper } from "@/features/mcp/mcp-test-helper";
-
-const textContentSchema = z.tuple([z.object({ type: z.literal("text"), text: z.string() })]);
-
-function structuredResult(result: {
-  readonly isError?: boolean;
-  readonly content: unknown;
-  readonly structuredContent?: unknown;
-}) {
-  expect(result.isError ? textContentSchema.parse(result.content)[0].text : null).toBeNull();
-
-  return result.structuredContent;
-}
 
 async function insertWaitlistEntries(
   ctx: MutationCtx,
@@ -38,7 +27,7 @@ async function insertWaitlistEntries(
     );
   }
 
-  await ctx.db.patch("events", eventId, { waitlistCount: emails.length });
+  await addRegistrationCounts(ctx, eventId, { waitlistCount: emails.length });
 
   return ids;
 }
@@ -67,11 +56,6 @@ async function seedEvent(
 
 const emailsQueuedSchema = z.object({ emailsQueued: z.number() });
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
-});
-
 describe("MCP tools report the emails they queue", () => {
   beforeAll(preloadMcpTestModules);
 
@@ -87,23 +71,21 @@ describe("MCP tools report the emails they queue", () => {
 
     try {
       const opened = emailsQueuedSchema.extend({ status: z.literal("open") }).parse(
-        structuredResult(
-          await admin.client.callTool({
-            name: "set_event_status",
-            arguments: { eventId: seeded.eventId, from: "closed", status: "open" },
-          }),
-        ),
+        await admin.result("set_event_status", {
+          eventId: seeded.eventId,
+          from: "closed",
+          status: "open",
+        }),
       );
 
       expect(opened.emailsQueued).toBe(3);
 
       const closed = emailsQueuedSchema.parse(
-        structuredResult(
-          await admin.client.callTool({
-            name: "set_event_status",
-            arguments: { eventId: seeded.eventId, from: "open", status: "closed" },
-          }),
-        ),
+        await admin.result("set_event_status", {
+          eventId: seeded.eventId,
+          from: "open",
+          status: "closed",
+        }),
       );
 
       expect(closed.emailsQueued).toBe(0);
@@ -119,24 +101,14 @@ describe("MCP tools report the emails they queue", () => {
     const [entryId] = seeded.entryIds;
 
     try {
-      const updated = emailsQueuedSchema.extend({ notificationStatus: z.string() }).parse(
-        structuredResult(
-          await admin.client.callTool({
-            name: "update_waitlist_entry",
-            arguments: { entryId, email: "new@example.com" },
-          }),
-        ),
-      );
+      const updated = emailsQueuedSchema
+        .extend({ notificationStatus: z.string() })
+        .parse(await admin.result("update_waitlist_entry", { entryId, email: "new@example.com" }));
 
       expect(updated).toMatchObject({ notificationStatus: "queued", emailsQueued: 1 });
 
       const renamed = emailsQueuedSchema.parse(
-        structuredResult(
-          await admin.client.callTool({
-            name: "update_waitlist_entry",
-            arguments: { entryId, name: "Renamed" },
-          }),
-        ),
+        await admin.result("update_waitlist_entry", { entryId, name: "Renamed" }),
       );
 
       expect(renamed.emailsQueued).toBe(0);
@@ -154,18 +126,13 @@ describe("MCP tools report the emails they queue", () => {
       const imported = emailsQueuedSchema
         .extend({ created: z.array(z.object({ notificationStatus: z.string() })) })
         .parse(
-          structuredResult(
-            await admin.client.callTool({
-              name: "import_waitlist",
-              arguments: {
-                eventId: seeded.eventId,
-                rows: [
-                  { name: "Ana", email: "ana@example.com" },
-                  { name: "Bo", email: "bo@example.com" },
-                ],
-              },
-            }),
-          ),
+          await admin.result("import_waitlist", {
+            eventId: seeded.eventId,
+            rows: [
+              { name: "Ana", email: "ana@example.com" },
+              { name: "Bo", email: "bo@example.com" },
+            ],
+          }),
         );
 
       expect(imported.emailsQueued).toBe(2);
@@ -188,26 +155,20 @@ describe("MCP tools report the emails they queue", () => {
       ];
 
       const sent = emailsQueuedSchema.parse(
-        structuredResult(
-          await admin.client.callTool({
-            name: "import_registrations",
-            arguments: { eventId: seeded.eventId, rows, sendConfirmationEmails: true },
-          }),
-        ),
+        await admin.result("import_registrations", {
+          eventId: seeded.eventId,
+          rows,
+          sendConfirmationEmails: true,
+        }),
       );
 
       expect(sent.emailsQueued).toBe(2);
 
       const silent = emailsQueuedSchema.parse(
-        structuredResult(
-          await admin.client.callTool({
-            name: "import_registrations",
-            arguments: {
-              eventId: seeded.eventId,
-              rows: [{ attendeeName: "Cy", attendeeEmail: "cy@example.com" }],
-            },
-          }),
-        ),
+        await admin.result("import_registrations", {
+          eventId: seeded.eventId,
+          rows: [{ attendeeName: "Cy", attendeeEmail: "cy@example.com" }],
+        }),
       );
 
       expect(silent.emailsQueued).toBe(0);
@@ -225,28 +186,22 @@ describe("MCP tools report the emails they queue", () => {
       const immediate = emailsQueuedSchema
         .extend({ status: z.literal("sending"), recipientCount: z.number() })
         .parse(
-          structuredResult(
-            await admin.client.callTool({
-              name: "send_campaign",
-              arguments: { eventId: seeded.eventId, subject: "Hello", body: "Doors at 6pm." },
-            }),
-          ),
+          await admin.result("send_campaign", {
+            eventId: seeded.eventId,
+            subject: "Hello",
+            body: "Doors at 6pm.",
+          }),
         );
 
       expect(immediate).toMatchObject({ recipientCount: 2, emailsQueued: 2 });
 
       const scheduled = emailsQueuedSchema.parse(
-        structuredResult(
-          await admin.client.callTool({
-            name: "send_campaign",
-            arguments: {
-              eventId: seeded.eventId,
-              subject: "Reminder",
-              body: "Tomorrow.",
-              scheduledFor: Date.now() + 3_600_000,
-            },
-          }),
-        ),
+        await admin.result("send_campaign", {
+          eventId: seeded.eventId,
+          subject: "Reminder",
+          body: "Tomorrow.",
+          scheduledFor: Date.now() + 3_600_000,
+        }),
       );
 
       expect(scheduled.emailsQueued).toBe(0);
@@ -282,14 +237,11 @@ describe("MCP tools report the emails they queue", () => {
         [registrationIds.undated, "queued"],
         [registrationIds.dated, "sent"],
       ] as const) {
-        expect(
-          structuredResult(
-            await admin.client.callTool({
-              name: "resend_confirmation",
-              arguments: { registrationId },
-            }),
-          ),
-        ).toEqual({ registrationId, status, emailsQueued: 1 });
+        expect(await admin.result("resend_confirmation", { registrationId })).toEqual({
+          registrationId,
+          status,
+          emailsQueued: 1,
+        });
       }
     } finally {
       await admin.close();

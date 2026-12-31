@@ -87,7 +87,7 @@ function columnsMm(
 }
 
 const WIDE_GRAPHEME =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u;
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}\p{Regional_Indicator}\u3000-\u303F\uFF00-\uFFEF]/u;
 
 function graphemeWidthUnits(grapheme: string): number {
   return WIDE_GRAPHEME.test(grapheme) ? 2 : 1;

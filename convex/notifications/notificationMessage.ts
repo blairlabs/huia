@@ -55,13 +55,10 @@ export type NotificationMessage = Infer<typeof notificationMessageValidator>;
 export type NotificationMessageField = NotificationMessage["fields"][number];
 
 /** Subset of Event fields and schedule metadata used to populate Notification messages. */
-export type NotificationEventSummary = Pick<
-  Doc<"events">,
-  "name" | "waitlistCount" | "capacity" | "status"
-> &
+export type NotificationEventSummary = Pick<Doc<"events">, "name" | "capacity" | "status"> &
   EventScheduleEdit & {
     location?: string | null;
-    counts?: Pick<RegistrationCounts, "registeredCount" | "heldCount">;
+    counts?: Pick<RegistrationCounts, "registeredCount" | "heldCount" | "waitlistCount">;
   };
 
 const COUNTED_KINDS: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>([
@@ -71,6 +68,9 @@ const COUNTED_KINDS: ReadonlySet<NotificationEventType> = new Set<NotificationEv
   "payment.received",
   "event.full",
   "event.space_available",
+  "waitlist.joined",
+  "waitlist.entry_deleted",
+  "waitlist.imported",
 ]);
 
 /** Report whether a kind's message shows Registration counts, so the Event summary for any other kind is built without reading them. */
@@ -126,7 +126,11 @@ function registrationFields(event: NotificationEventSummary): NotificationMessag
 }
 
 function waitlistFields(event: NotificationEventSummary): NotificationMessageField[] {
-  return [...eventFields(event), field("Waitlist", String(event.waitlistCount), true)];
+  const { counts } = event;
+
+  if (!counts) return eventFields(event);
+
+  return [...eventFields(event), field("Waitlist", String(counts.waitlistCount), true)];
 }
 
 function checkedInFields(

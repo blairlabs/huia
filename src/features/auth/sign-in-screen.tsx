@@ -146,7 +146,6 @@ export function SignInScreen({
               size="lg"
               variant={options.oidc ? "outline" : "default"}
               pending={pending}
-              disabled={!hydrated}
               pendingLabel="Signing in…"
             >
               Sign in with password

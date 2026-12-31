@@ -103,6 +103,7 @@ export function PhoneCountryPicker({
 /** Telephone input with a country picker that defaults to `value.country` or the Organisation's Country and preserves digit-relative caret position during formatting. */
 export function PhoneInput({
   id,
+  name,
   value,
   onChange,
   onBlur,
@@ -110,6 +111,7 @@ export function PhoneInput({
   disabled,
 }: {
   id: string;
+  name: string;
   value: PhoneAnswerInput | null;
   onChange: (value: PhoneAnswerInput) => void;
   onBlur?: () => void;
@@ -123,8 +125,7 @@ export function PhoneInput({
 
   const selected =
     countries.find((country) => country.code === (value?.country ?? "")) ??
-    countries.find((country) => country.code === orgCountry) ??
-    countries[0];
+    countries.find((country) => country.code === orgCountry);
 
   function handleTextChange(next: string) {
     if (!selected) return;
@@ -148,10 +149,6 @@ export function PhoneInput({
     });
   }
 
-  function handleCountryChange(country: PhoneCountry) {
-    onChange(replacePhoneCountry({ country: selected?.code ?? country.code, text }, country.code));
-  }
-
   if (!selected) return null;
 
   return (
@@ -161,16 +158,13 @@ export function PhoneInput({
           value={selected.code}
           disabled={disabled}
           invalid={invalid}
-          onChange={(code) => {
-            const country = countries.find((entry) => entry.code === code);
-
-            if (country) handleCountryChange(country);
-          }}
+          onChange={(code) => onChange(replacePhoneCountry({ country: selected.code, text }, code))}
         />
       </InputGroupAddon>
       <InputGroupInput
         ref={inputRef}
         id={id}
+        name={name}
         type="tel"
         inputMode="tel"
         autoComplete="tel-national"

@@ -12,7 +12,6 @@ import {
   InfisicalSetupError,
   infisicalLayer,
   infisicalLayerWithoutDependencies,
-  infisicalTestLayer,
 } from "./infisical.ts";
 
 afterEach(() => {
@@ -108,16 +107,4 @@ it.live.each([
       });
       expect(inspect(failure, { depth: null })).not.toContain("sk_live");
     }),
-);
-
-it.live("infisicalTestLayer is ready and holds no secrets, without running the CLI", () =>
-  Effect.gen(function* () {
-    vi.stubEnv("PATH", "");
-
-    const secrets = yield* Infisical.use((infisical) =>
-      Effect.andThen(infisical.assertReady, infisical.readFolder("/web")),
-    ).pipe(Effect.provide(infisicalTestLayer));
-
-    expect(secrets).toEqual({});
-  }),
 );

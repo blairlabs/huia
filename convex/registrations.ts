@@ -35,6 +35,7 @@ import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import type { MemberContext } from "@/convex/lib/auth";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
+import { keptCents } from "@/convex/checkouts/revenue";
 import { countCheckIns } from "@/convex/lib/checkInCounts";
 import {
   addRegistrationCounts,
@@ -98,6 +99,7 @@ import { updateRegistrationArgs } from "@/shared/registrations";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import { firstZodIssueMessage, parseOrThrow, zInternalMutation } from "@/convex/lib/zodMutations";
+import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
@@ -113,6 +115,7 @@ import {
   findConflictingRegistration,
   confirmRegistration,
   importRowFieldValues,
+  deleteWaitlistEntryFor,
   insertRegistrationWithTicket,
   participantAnswersRejectionReason,
   registrationRejection,
@@ -124,9 +127,9 @@ import {
 } from "@/convex/lib/registrations";
 import type { FieldValues, RegistrationWithTicket } from "@/convex/lib/registrations";
 import {
+  answerCountDeltasFromChange,
   answerCountDeltasFromValues,
   applyFieldAnswerCountDeltas,
-  decrementFieldAnswerCountsFromValues,
   mergeFieldAnswerDeltas,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
@@ -744,6 +747,8 @@ export const importByRegistrationId = bulkMemberMutation({
 
     if (failed.length > 0) return { imported: 0, failed };
 
+    const fieldDeltas = new Map<Id<"participantFields">, FieldAnswerDelta>();
+
     for (const { reg, fieldValues } of candidates) {
       await ctx.db.patch("registrations", reg._id, {
         fieldValues,
@@ -754,8 +759,13 @@ export const importByRegistrationId = bulkMemberMutation({
         ),
         updatedAt: Date.now(),
       });
-      await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
+      mergeFieldAnswerDeltas(
+        fieldDeltas,
+        answerCountDeltasFromChange(ctx, reg.fieldValues, fieldValues),
+      );
     }
+
+    await applyFieldAnswerCountDeltas(ctx, fieldDeltas);
 
     return { imported: candidates.length, failed };
   },
@@ -910,6 +920,7 @@ export const importBatch = bulkMemberMutation({
 
     const created: CreatedRegistrationRow[] = [];
     const updated: UpdatedRegistrationRow[] = [];
+    let leftWaitlist = 0;
 
     for (const candidate of successfulCandidates) {
       if (candidate.reg) {
@@ -923,7 +934,6 @@ export const importBatch = bulkMemberMutation({
           fieldValues: candidate.fieldValues,
           updatedAt: Date.now(),
         });
-        await syncFieldAnswerCountsOnUpdate(ctx, candidate.reg.fieldValues, candidate.fieldValues);
         const ticket = await ticketForRegistration(ctx, candidate.reg._id);
 
         updated.push({
@@ -935,23 +945,26 @@ export const importBatch = bulkMemberMutation({
         continue;
       }
 
-      const { registrationId, ticketId } = await insertRegistrationWithTicket(ctx, {
-        event,
-        name: candidate.name,
-        email: candidate.email,
-        fieldValues: candidate.fieldValues,
-        sendConfirmationEmail: sendConfirmationEmails,
-      });
+      const { registrationId, ticketId, leftWaitlistCount } = await insertRegistrationWithTicket(
+        ctx,
+        {
+          event,
+          name: candidate.name,
+          email: candidate.email,
+          fieldValues: candidate.fieldValues,
+          sendConfirmationEmail: sendConfirmationEmails,
+        },
+      );
 
+      leftWaitlist += leftWaitlistCount;
       created.push({ rowNumber: candidate.rowNumber, registrationId, ticketId });
     }
 
     for (const candidate of successfulCandidates) {
-      if (!candidate.reg)
-        mergeFieldAnswerDeltas(
-          fieldDeltas,
-          answerCountDeltasFromValues(ctx, candidate.fieldValues, 1),
-        );
+      mergeFieldAnswerDeltas(
+        fieldDeltas,
+        answerCountDeltasFromChange(ctx, candidate.reg?.fieldValues ?? {}, candidate.fieldValues),
+      );
     }
 
     const imported = successfulCandidates.length;
@@ -960,7 +973,10 @@ export const importBatch = bulkMemberMutation({
       const latestEvent = countedEvent ?? event;
       const wasFull = await readIsEventFull(ctx, latestEvent);
 
-      await addRegistrationCounts(ctx, latestEvent._id, { registeredCount: created.length });
+      await addRegistrationCounts(ctx, latestEvent._id, {
+        registeredCount: created.length,
+        waitlistCount: -leftWaitlist,
+      });
       await applyFieldAnswerCountDeltas(ctx, fieldDeltas);
 
       await scheduleEventNotification(ctx, {
@@ -994,6 +1010,7 @@ export const remove = memberMutation({
     const wasFull = await readIsEventFull(ctx, event);
 
     await countCheckIns(ctx, event._id, await deleteRegistration(ctx, reg));
+    await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(ctx, reg.fieldValues, -1));
     await countRegistrationDays(ctx, event.orgId, [reg], -1);
 
     await addRegistrationCounts(ctx, event._id, removedRegistrationCounts([reg]));
@@ -1039,6 +1056,7 @@ export const removeMany = bulkMemberMutation({
     const event = await requireEventWithMembership(ctx, firstRegistration.eventId);
     const wasFull = await readIsEventFull(ctx, event);
     const removedCheckIns: TicketCheckInCountChange[] = [];
+    const fieldDeltas = new Map<Id<"participantFields">, FieldAnswerDelta>();
 
     for (const reg of registrations) {
       if (reg.eventId !== event._id) {
@@ -1046,7 +1064,10 @@ export const removeMany = bulkMemberMutation({
       }
 
       removedCheckIns.push(...(await deleteRegistration(ctx, reg)));
+      mergeFieldAnswerDeltas(fieldDeltas, answerCountDeltasFromValues(ctx, reg.fieldValues, -1));
     }
+
+    await applyFieldAnswerCountDeltas(ctx, fieldDeltas);
 
     await countCheckIns(ctx, event._id, removedCheckIns);
 
@@ -1156,6 +1177,12 @@ export const update = zMemberMutation({
       fieldValues,
       updatedAt: now,
     });
+
+    if (email !== reg.attendeeEmail && reg.capacityReleasedAt === undefined) {
+      await addRegistrationCounts(ctx, event._id, {
+        waitlistCount: -(await deleteWaitlistEntryFor(ctx, event._id, email)),
+      });
+    }
 
     await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
 
@@ -1371,7 +1398,9 @@ const sendVerifiedTicketResend = Effect.fn("sendVerifiedTicketResend")(function*
   args: FunctionArgs<typeof internal.registrations.reserveVerifiedTicketResend>,
 ): Effect.fn.Return<VerificationCodeRejected | { kind: "sent" }, VerifiedTicketResendError> {
   const reserved = yield* Effect.promise(() =>
-    ctx.runMutation(internal.registrations.reserveVerifiedTicketResend, args),
+    retryWriteConflicts(() =>
+      ctx.runMutation(internal.registrations.reserveVerifiedTicketResend, args),
+    ),
   );
 
   if (reserved.kind === "code-rejected") return reserved;
@@ -1443,9 +1472,9 @@ async function registrationPayment(ctx: QueryCtx, registrationId: Id<"registrati
     .withIndex("by_completed_registration", (q) => q.eq("detail.registrationId", registrationId))
     .unique();
 
-  if (!checkout) return { amountPaidCents: null, discountCode: null };
+  if (!checkout) return { amountKeptCents: null, discountCode: null };
 
-  return { amountPaidCents: checkout.amountCents, discountCode: checkout.discount?.code ?? null };
+  return { amountKeptCents: keptCents(checkout), discountCode: checkout.discount?.code ?? null };
 }
 
 function registrationBadgeRow(reg: Doc<"registrations">) {
@@ -1526,13 +1555,12 @@ async function registrationsForTickets(ctx: QueryCtx, tickets: Doc<"tickets">[])
   return rows.filter((row) => row !== null);
 }
 
-/** Delete a Registration and its Ticket, returning the Check-in count change the Ticket's Check-ins leave behind. */
+/** Delete a Registration and its Ticket, returning the Check-in count change the Ticket's Check-ins leave behind. The caller applies it and removes the Registration's answers from the Participant Field counts, so a bulk delete writes each count once. */
 async function deleteRegistration(
   ctx: MutationCtx,
-  reg: Pick<Doc<"registrations">, "_id" | "fieldValues">,
+  reg: Pick<Doc<"registrations">, "_id">,
 ): Promise<TicketCheckInCountChange[]> {
   const ticket = await ticketForRegistration(ctx, reg._id);
-  await decrementFieldAnswerCountsFromValues(ctx, reg.fieldValues);
 
   if (ticket) await ctx.db.delete("tickets", ticket._id);
   await ctx.db.delete("registrations", reg._id);

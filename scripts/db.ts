@@ -5,9 +5,10 @@ import { FetchHttpClient } from "effect/http";
 import { parseJson } from "../shared/json.ts";
 import { resetStripeEmulator } from "./emulators/stripe/reset.ts";
 import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
-import { readConvexTarget } from "./lib/convex.ts";
+import { ROOT, readConvexTarget } from "./lib/convex.ts";
 import { ConvexCli, convexCliLayer, ensureLocalDeployment } from "./lib/convexCli.ts";
 import { isRecord } from "./lib/json.ts";
+import { acquireRepoLock } from "./lib/repoLock.ts";
 
 class LocalDatabaseError extends Data.TaggedError("LocalDatabaseError")<{
   readonly operation: "localBackend" | "seedDatabase";
@@ -17,6 +18,11 @@ class LocalDatabaseError extends Data.TaggedError("LocalDatabaseError")<{
 }> {}
 
 const PUSH_ARGS = ["--push", "--typecheck", "disable"];
+
+/** Waits for database commands in the repository's other worktrees to finish. Two backends starting at once can pick the same port, and one worktree then talks to the other's backend, which refuses its key. */
+const waitForTurn = acquireRepoLock("huia-database", ROOT, (holder) => {
+  console.log(`Waiting for the database command in ${holder.label} (pid ${holder.pid}) to finish.`);
+});
 
 /**
  * Finds or creates the local backend for `db:<command>`.
@@ -62,14 +68,16 @@ const seed = Command.make(
   "seed",
   {},
   Effect.fn(function* () {
+    yield* waitForTurn;
     yield* seedDatabase(yield* localBackend("seed"));
-  }),
+  }, Effect.scoped),
 ).pipe(Command.withDescription("Seed the local database unless it already is."));
 
 const reset = Command.make(
   "reset",
   {},
   Effect.fn(function* () {
+    yield* waitForTurn;
     const convex = yield* ConvexCli;
     const { target, pushArgs } = yield* localBackend("reset");
 
@@ -77,7 +85,7 @@ const reset = Command.make(
     yield* resetStripeEmulator();
     yield* Console.log("Local database and Stripe emulator reset.");
     yield* seedDatabase({ target, pushArgs: [] });
-  }),
+  }, Effect.scoped),
 ).pipe(Command.withDescription("Empty the local database and Stripe emulator, then seed again."));
 
 const db = Command.make("db").pipe(
@@ -93,6 +101,10 @@ runScript(
       ConvexLocalConfigError: exitWith(1),
       ConvexCommandError: exitWith(1),
       PortProbeError: exitWith(1),
+      CommandSpawnError: exitWith(1),
+      GitDirectoryError: exitWith(1),
+      LockReadError: exitWith(1),
+      LockWriteError: exitWith(1),
       StripeEmulatorResetError: exitWith(1),
     }),
   ),

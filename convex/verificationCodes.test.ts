@@ -4,11 +4,13 @@ import { createChallenge, solveChallenge } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import * as Result from "effect/Result";
 import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { altchaSecretsFor, ALTCHA_CHALLENGE_TTL_MS } from "@/convex/lib/altcha";
 import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
+import { issueVerificationCode } from "@/convex/lib/verificationCodes";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import {
@@ -381,48 +383,74 @@ test("one email gets at most 20 codes a day, however many requesters ask", async
   expect(await outbox(t)).toHaveLength(20);
 });
 
-test("code requests keep to the per-Event limit and the deployment-wide cap", async () => {
+function issueCode(t: TestConvexApp, eventSlug: string, email: string, altcha: string) {
+  return t.mutation(internal.verificationCodes.issue, {
+    eventSlug,
+    email,
+    altcha,
+    requester: email,
+  });
+}
+
+/** Uses up to `count` of an Event's submissions and returns how many it had. */
+async function useSubmissions(t: TestConvexApp, eventId: Id<"events">, count: number) {
+  return await t.run(async (ctx) => {
+    for (let index = 0; index < count; index += 1) {
+      if (Result.isFailure(await limitPublicSubmission(ctx, eventId))) return index;
+    }
+
+    return count;
+  });
+}
+
+test("each Event takes 500 code requests at once, then 60 a minute", async () => {
   const { t, event } = await setUp();
+  const otherSlug = itemAt(await eventSlugs(t, event.orgId, 1), 0);
 
-  const events = await t.run(
-    async (ctx) =>
-      await Promise.all(
-        Array.from(
-          { length: 5 },
-          async (_, index) =>
-            await insertEvent(ctx, { orgId: event.orgId, slug: `capped-${index}` }),
-        ),
-      ),
+  expect(await useSubmissions(t, event._id, 501)).toBe(500);
+  await expect(
+    issueCode(t, event.slug, "one-more@example.com", await solvedAltcha()),
+  ).rejects.toThrow(
+    "Too many submissions for this event. Wait a minute, then try again. You may need to try more than once.",
   );
+  await expect(
+    issueCode(t, otherSlug, "other-event@example.com", await solvedAltcha()),
+  ).resolves.toMatchObject({ email: "other-event@example.com" });
 
-  async function issue(eventSlug: string, email: string) {
-    return await t.mutation(internal.verificationCodes.issue, {
-      eventSlug,
-      email,
-      altcha: await solvedAltcha(),
-      requester: email,
+  vi.advanceTimersByTime(60_500);
+  expect(await useSubmissions(t, event._id, 61)).toBe(60);
+});
+
+test("the deployment sends 1,000 codes at once across every Event, then 60 a minute", async () => {
+  const { t, event } = await setUp();
+  const freshSlug = itemAt(await eventSlugs(t, event.orgId, 1), 0);
+  let person = 0;
+
+  async function issue(count: number) {
+    return await t.run(async (ctx) => {
+      for (let index = 0; index < count; index += 1) {
+        const issued = await issueVerificationCode(ctx, {
+          eventId: event._id,
+          email: `person${person % 60}@example.com`,
+          requester: `requester${Math.floor(person / 60)}`,
+        });
+
+        person += 1;
+
+        if (Result.isFailure(issued)) return index;
+      }
+
+      return count;
     });
   }
 
-  for (let index = 0; index < 40; index += 1) {
-    await issue(event.slug, `person${index}@example.com`);
-  }
+  expect(await issue(1_001)).toBe(1_000);
+  await expect(
+    issueCode(t, freshSlug, "over-cap@example.com", await solvedAltcha()),
+  ).rejects.toThrow("Too many codes are being sent right now");
 
-  await expect(issue(event.slug, "one-more@example.com")).rejects.toThrow(
-    "Too many submissions for this event",
-  );
-
-  for (const [eventIndex, capped] of events.entries()) {
-    const count = eventIndex < 4 ? 40 : 0;
-
-    for (let index = 0; index < count; index += 1) {
-      await issue(capped.slug, `event${eventIndex}-person${index}@example.com`);
-    }
-  }
-
-  await expect(issue(itemAt(events, 4).slug, "over-cap@example.com")).rejects.toThrow(
-    "Too many codes are being sent right now",
-  );
+  vi.advanceTimersByTime(60_500);
+  expect(await issue(61)).toBe(60);
 });
 
 test("no code is sent without a valid, unused and unexpired spam check", async () => {
@@ -553,7 +581,7 @@ test("another visitor cannot spend someone's code allowance or lock their code",
   });
 });
 
-const REQUESTER_BURST = 60;
+const REQUESTER_BURST = 200;
 
 const RATE_LIMIT_REFUSAL =
   /^Too many (?:submissions for this event|codes were requested from your network)/u;
@@ -574,53 +602,31 @@ async function eventSlugs(t: TestConvexApp, orgId: Id<"organizations">, count: n
   );
 }
 
-test("a flooding requester holds an Event's codes back for at most two minutes", async () => {
+test("a flooding requester doesn't hold an Event's codes back from anyone else", async () => {
   const { t, event } = await setUp();
   const flooder = "192.0.2.88";
   let sent = 0;
 
-  async function floodUntilRefused() {
-    for (;;) {
-      try {
-        await sendCode(t, event.slug, `flood${sent}@example.com`, { requester: flooder });
-        sent += 1;
-      } catch (cause) {
-        if (cause instanceof Error && isRateLimitRefusal(cause)) return;
-
-        throw cause;
-      }
+  async function flood(count: number) {
+    for (let index = 0; index < count; index += 1) {
+      await sendCode(t, event.slug, `flood${sent}@example.com`, { requester: flooder });
+      sent += 1;
     }
   }
 
-  async function neighbourGetsCode() {
-    try {
-      await sendCode(t, event.slug, `neighbour${sent}@example.com`, {
-        requester: "198.51.100.20",
-      });
-
-      return true;
-    } catch (cause) {
-      if (cause instanceof Error && isRateLimitRefusal(cause)) return false;
-
-      throw cause;
-    }
-  }
-
-  await floodUntilRefused();
-  expect(await neighbourGetsCode()).toBe(false);
-
-  const minutesUntilServed = [];
-
-  for (let minute = 1; minute <= 3; minute += 1) {
+  for (let minute = 0; minute <= 3; minute += 1) {
+    await flood(minute === 0 ? REQUESTER_BURST : 10);
+    await expect(flood(1)).rejects.toThrow(
+      "Too many codes were requested from your network. Wait a minute, then try again. You may need to try more than once.",
+    );
+    await expect(
+      sendCode(t, event.slug, `neighbour${minute}@example.com`, { requester: "198.51.100.20" }),
+    ).resolves.toMatchObject({ email: `neighbour${minute}@example.com` });
     vi.advanceTimersByTime(60_000);
-    await floodUntilRefused();
-    minutesUntilServed.push(await neighbourGetsCode());
   }
-
-  expect(minutesUntilServed).toEqual([false, true, true]);
 });
 
-test("after its burst, a requester gets three more codes a minute", async () => {
+test("after its burst, a requester gets ten more codes a minute", async () => {
   const { t, event } = await setUp();
   const slugs = await eventSlugs(t, event.orgId, 2);
   const steady = "192.0.2.99";
@@ -646,7 +652,7 @@ test("after its burst, a requester gets three more codes a minute", async () => 
 
   vi.advanceTimersByTime(10 * 60 * 1000);
   await sendUntilRefused();
-  expect(sent).toBe(REQUESTER_BURST + 30);
+  expect(sent).toBe(REQUESTER_BURST + 100);
 });
 
 test("every /64 inside one IPv6 /48 shares one requester budget", async () => {
@@ -845,6 +851,7 @@ test("the sweep deletes expired codes and used challenge records", async () => {
 test("a refused code request spends no Event or requester tokens", async () => {
   const { t, event } = await setUp();
 
+  expect(await useSubmissions(t, event._id, 498)).toBe(498);
   await sendCode(t, event.slug, "ana@example.com");
 
   for (let attempt = 1; attempt < REQUESTER_BURST; attempt += 1) {

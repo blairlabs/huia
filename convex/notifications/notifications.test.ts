@@ -56,6 +56,7 @@ import { sha256Hex } from "@/convex/lib/sha256";
 import {
   insertAdmin,
   insertDiscountCode,
+  insertCampaign,
   insertEvent,
   insertOrganization,
   nextSubmissionKey,
@@ -354,18 +355,20 @@ async function notificationRows(t: TestConvex<typeof schema>, orgId: Id<"organiz
 function eventSummary(overrides: Partial<NotificationEventSummary> = {}): NotificationEventSummary {
   return {
     name: "Test Event",
-    counts: { registeredCount: 1, heldCount: 0 },
-    waitlistCount: 0,
+    counts: { registeredCount: 1, heldCount: 0, waitlistCount: 0 },
     capacity: 0,
     status: "open",
     ...overrides,
   };
 }
 
-function countedMessageFields(kind: NotificationEventType, registeredCount: number) {
+function countedMessageFields(kind: NotificationEventType, count: number) {
   return buildNotificationMessage({
     kind,
-    event: eventSummary({ counts: { registeredCount, heldCount: 0 }, capacity: 9 }),
+    event: eventSummary({
+      counts: { registeredCount: count, heldCount: 0, waitlistCount: count },
+      capacity: 9,
+    }),
   }).fields;
 }
 
@@ -424,7 +427,7 @@ test("long input stays inside Pushover's message and title limits", () => {
     event: eventSummary({
       name: "E".repeat(4_000),
       location: "L".repeat(4_000),
-      waitlistCount: 1,
+      counts: { registeredCount: 1, heldCount: 0, waitlistCount: 1 },
     }),
   });
 
@@ -1067,11 +1070,14 @@ test("multiple Notifications receive only their enabled kinds", async () => {
 
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(2);
-  expect(requests.map((request) => request.url)).toEqual([DISCORD_URL, PUSHOVER_ENDPOINT]);
+  expect(requests.map((request) => request.url).toSorted()).toEqual(
+    [DISCORD_URL, PUSHOVER_ENDPOINT].toSorted(),
+  );
 
-  const discord: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
-  const pushover: PushoverMessage = JSON.parse(itemAt(requests, 1).body);
+  const discordRequests = requests.filter((request) => request.url === DISCORD_URL);
+  const pushoverRequests = requests.filter((request) => request.url === PUSHOVER_ENDPOINT);
+  const discord: DiscordWebhookPayload = JSON.parse(itemAt(discordRequests, 0).body);
+  const pushover: PushoverMessage = JSON.parse(itemAt(pushoverRequests, 0).body);
 
   expect(discord.embeds[0].description).toContain("Ada Lovelace");
   expect(pushover.message).toContain("Grace Hopper");
@@ -1497,24 +1503,11 @@ test("a failed Campaign delivery sends one Campaign failure notice", async () =>
 
     const now = Date.now();
 
-    const campaignId = await ctx.db.insert("emailCampaigns", {
-      eventId: event._id,
-      subject: "Venue details",
-      fields: [],
-      status: "sending",
+    const { _id: campaignId } = await insertCampaign(ctx, {
+      event,
       createdByUserId: user._id,
       recipientCount: 2,
       batchesStarted: 1,
-      updatedAt: now,
-    });
-
-    await ctx.db.insert("emailCampaignBodies", {
-      campaignId,
-      eventId: event._id,
-      body: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
-      },
     });
 
     return await Promise.all(

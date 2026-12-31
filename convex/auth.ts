@@ -237,6 +237,14 @@ export function requireAuthSecret(
   return secret;
 }
 
+/**
+ * Leaves out of the rate limit the two requests a page makes with the session it already has. They
+ * are counted per address, so the visitors and Helpers on a venue's network used up one allowance
+ * between them, and signed-in Helpers were sent to sign in again. Neither request takes a password
+ * or anything that could be guessed: a session cookie is long, random and signed.
+ */
+const SESSION_READS_UNLIMITED = { "/get-session": false, "/convex/token": false } as const;
+
 type McpServerOptions = { appUrl: string; registration: McpRegistration };
 
 function createAuthOptions(ctx: GenericCtx<DataModel>, mcpServer: McpServerOptions | undefined) {
@@ -265,7 +273,7 @@ function createAuthOptions(ctx: GenericCtx<DataModel>, mcpServer: McpServerOptio
       minPasswordLength: MIN_PASSWORD_LENGTH,
       maxPasswordLength: MAX_PASSWORD_LENGTH,
     },
-    rateLimit: { enabled: true, storage: "database" },
+    rateLimit: { enabled: true, storage: "database", customRules: SESSION_READS_UNLIMITED },
     advanced: {
       ipAddress: {
         ipAddressHeaders: [clientIpHeaderName(proxySecret)],

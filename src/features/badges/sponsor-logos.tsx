@@ -228,7 +228,6 @@ export function SponsorLogos({
               />
             ))}
             <UploadButton
-              accept="image/webp,image/png,image/jpeg"
               maxBytes={SPONSOR_LOGO_MAX_BYTES}
               multiple
               disabled={!templateSaved}

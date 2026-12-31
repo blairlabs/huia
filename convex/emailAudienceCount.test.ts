@@ -4,6 +4,7 @@ import { expect, test } from "vite-plus/test";
 import schema from "@/convex/schema";
 import { countCampaignAudience } from "@/convex/communications/campaignDispatch";
 import { countWaitlistEmailsToQueue } from "@/convex/lib/waitlistEmails";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import {
   insertEvent,
@@ -36,7 +37,7 @@ async function waitlistEmailCount(
       });
     }
 
-    await ctx.db.patch("events", event._id, { waitlistCount: pending + notified });
+    await addRegistrationCounts(ctx, event._id, { waitlistCount: pending + notified });
     const updated = await ctx.db.get("events", event._id);
 
     if (!updated) throw new Error("Event missing");

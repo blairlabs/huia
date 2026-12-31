@@ -184,5 +184,3 @@ export function ToastProvider({
     </Toast.Provider>
   );
 }
-
-export { Toast as ToastPrimitive };

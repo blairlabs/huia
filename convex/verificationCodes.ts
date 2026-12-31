@@ -21,6 +21,9 @@ import { personEmailSchema } from "@/shared/person";
 
 const SWEEP_BATCH = 200;
 
+const SHARED_LIMIT_RETRY_ADVICE =
+  "Wait a minute, then try again. You may need to try more than once.";
+
 function secondsUntil(retryAfterMs: number): string {
   const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
 
@@ -30,7 +33,7 @@ function secondsUntil(retryAfterMs: number): string {
 function verificationCodeRateLimitMessage(error: VerificationCodeRateLimitedError): string {
   switch (error.reason) {
     case "RequesterExhausted":
-      return `Too many codes were requested from your network. Wait ${secondsUntil(error.retryAfterMs)} and try again.`;
+      return `Too many codes were requested from your network. ${SHARED_LIMIT_RETRY_ADVICE}`;
     case "EmailCooldown":
       return `Wait ${secondsUntil(error.retryAfterMs)} before requesting another code`;
     case "EmailDailyExhausted":
@@ -106,7 +109,7 @@ export const issue = internalMutation({
     if (Result.isFailure(submission)) {
       throw Match.valueTags(submission.failure, {
         PublicSubmissionRateLimitedError: () =>
-          new ConvexError("Too many submissions for this event. Please try again in a minute."),
+          new ConvexError(`Too many submissions for this event. ${SHARED_LIMIT_RETRY_ADVICE}`),
       });
     }
 

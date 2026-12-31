@@ -1,7 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import {
   REGISTRATION_COUNT_SHARDS,
-  readSpotsRemaining,
+  readIsEventFull,
   withEachRegistrationCounts,
   withRegistrationCounts,
 } from "@/convex/lib/registrationCounts";
@@ -16,7 +16,9 @@ import { readCheckInCounts, withoutStoredCheckInCounts } from "@/convex/lib/chec
 import { assertTablePageSize, emptyPage, paginateToExactEnd } from "@/convex/lib/tablePages";
 import schema from "@/convex/schema";
 import { eventStatus } from "@/convex/tables/events";
+import { eventSchedule } from "@/shared/event-schedule";
 import { deriveEventLifecycle } from "@/shared/event-status";
+import type { EventsTableEvent } from "@/shared/events-table-event";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview } from "@/convex/lib/images";
 import { publicEventImage } from "@/convex/lib/eventImages";
@@ -27,46 +29,56 @@ import { activeParticipantFieldOptions } from "@/shared/participant-fields";
 import { OVERVIEW_WORKING_SET_LIMIT, selectOverviewWorkingSet } from "@/convex/lib/orgOverview";
 import { sortOrderSchema } from "@/shared/table-page";
 import { todayInTimeZone } from "@/shared/time-zone";
-import { toPublicOrg } from "@/convex/organizations";
+import { toPublicEventOrg } from "@/convex/organizations";
 
-/** Lists up to the capped read limit of Events for the member's Organisation, excluding Drafts and `previewToken` unless `events:read-drafts` is granted, and without the Check-in counts the Event document stored before `eventCheckInCounts`. */
+/** Picks exactly the fields `EventsTable` renders, for the queries that feed that table. A field only one screen needs goes in that screen's query, not here, or every open table is sent it. */
+function eventTableRow(event: EventsTableEvent): EventsTableEvent {
+  return {
+    _id: event._id,
+    name: event.name,
+    status: event.status,
+    ...eventSchedule(event),
+    capacity: event.capacity,
+    registeredCount: event.registeredCount,
+    waitlistCount: event.waitlistCount,
+    heldCount: event.heldCount,
+  };
+}
+
+/** Lists up to the capped read limit of the member's Organisation Events with only the fields the Events table shows, excluding Drafts unless `events:read-drafts` is granted. */
 export const listForOrg = memberQuery({
   permission: "events:read",
   args: {},
   handler: async (ctx) => {
     const orgId = ctx.org._id;
 
-    const canReadDrafts = ctx.can("events:read-drafts");
-
     const list = toCappedList(
-      await (canReadDrafts
-        ? ctx.db
+      ctx.can("events:read-drafts")
+        ? await ctx.db
             .query("events")
             .withIndex("by_org", (q) => q.eq("orgId", orgId))
             .order("desc")
             .take(CAPPED_LIST_READ_LIMIT)
-        : ctx.db
+        : await ctx.db
             .query("events")
             .withIndex("by_org_is_public_last_day_sort", (q) =>
               q.eq("orgId", orgId).eq("isPublic", true),
             )
             .order("desc")
-            .take(CAPPED_LIST_READ_LIMIT)),
+            .take(CAPPED_LIST_READ_LIMIT),
     );
 
-    const counted = (
-      await withEachRegistrationCounts(
-        ctx,
-        list.rows,
-        CAPPED_LIST_READ_LIMIT * REGISTRATION_COUNT_SHARDS,
-      )
-    ).map(withoutStoredCheckInCounts);
+    const counted = await withEachRegistrationCounts(
+      ctx,
+      list.rows,
+      CAPPED_LIST_READ_LIMIT * REGISTRATION_COUNT_SHARDS,
+    );
 
-    return { ...list, rows: canReadDrafts ? counted : counted.map(withoutPreviewToken) };
+    return { ...list, rows: counted.map(eventTableRow) };
   },
 });
 
-/** Returns a paginated page of Organisation Events optionally filtered by status, each with its Check-in count (at most `CHECK_IN_COUNT_SHARDS` rows per Event), returning an empty page if Drafts are requested without `events:read-drafts`. */
+/** Returns a paginated page of Organisation Event summaries for the MCP `list_events` tool, optionally filtered by status, each with its Check-in count (at most `CHECK_IN_COUNT_SHARDS` rows per Event), returning an empty page if Drafts are requested without `events:read-drafts`. */
 export const listPage = memberQuery({
   permission: "events:read",
   args: {
@@ -118,10 +130,24 @@ export const listPage = memberQuery({
           readCheckInCounts(ctx, event._id),
         ]);
 
-        const countless = withoutStoredCheckInCounts(counted);
-        const visible = canReadDrafts ? countless : withoutPreviewToken(countless);
-
-        return { ...visible, checkedInCount };
+        return {
+          _id: event._id,
+          _creationTime: event._creationTime,
+          slug: event.slug,
+          name: event.name,
+          status: event.status,
+          isPublic: event.isPublic,
+          publishedAt: event.publishedAt,
+          location: event.location,
+          ...eventSchedule(event),
+          ticketPriceCents: event.ticketPriceCents,
+          capacity: event.capacity,
+          registeredCount: counted.registeredCount,
+          waitlistCount: counted.waitlistCount,
+          heldCount: counted.heldCount,
+          checkedInCount,
+          updatedAt: event.updatedAt,
+        };
       }),
     );
 
@@ -164,19 +190,7 @@ export const workingSetForOrg = memberQuery({
       ),
     );
 
-    const events = selected.map((event) => ({
-      _id: event._id,
-      name: event.name,
-      status: event.status,
-      startDate: event.startDate,
-      endDate: event.endDate,
-      startTime: event.startTime,
-      endTime: event.endTime,
-      capacity: event.capacity,
-      registeredCount: event.registeredCount,
-      waitlistCount: event.waitlistCount,
-      heldCount: event.heldCount,
-    }));
+    const events = selected.map(eventTableRow);
 
     const hasEvents =
       events.length > 0 ||
@@ -238,18 +252,20 @@ function withoutPreviewToken<T extends Pick<Doc<"events">, "previewToken">>(even
 }
 
 function toPublicEvent(event: Doc<"events">) {
-  const {
-    previewToken: _preview,
-    checkedInCount: _legacyCheckedInCount,
-    registeredCount: _legacyRegisteredCount,
-    heldCount: _legacyHeldCount,
-    releasedRegistrationCount: _legacyReleasedCount,
-    checkInSessions: _sessions,
-    activeCheckInSessionId: _active,
-    ...rest
-  } = event;
-
-  return rest;
+  return {
+    _id: event._id,
+    slug: event.slug,
+    name: event.name,
+    status: event.status,
+    description: event.description,
+    location: event.location,
+    latitude: event.latitude,
+    longitude: event.longitude,
+    ...eventSchedule(event),
+    contactEmail: event.contactEmail,
+    ticketPriceCents: event.ticketPriceCents,
+    waitlistConfirmationText: event.waitlistConfirmationText,
+  };
 }
 
 function toPublicField(field: Doc<"participantFields">) {
@@ -274,23 +290,23 @@ async function publicEventPayload(
     .filter((field) => field.filledBy !== "admin")
     .map(toPublicField);
 
-  const [remaining, ownSeatHolds] = await Promise.all([
-    readSpotsRemaining(ctx, event),
+  const [isFull, ownSeatHolds] = await Promise.all([
+    readIsEventFull(ctx, event),
     countOwnSeatHolds(ctx, event._id, submissionKey),
   ]);
 
   return {
     event: {
       ...toPublicEvent(event),
-      spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
+      isFull: isFull && ownSeatHolds === 0,
       ...(await publicEventImage(ctx, event)),
     },
-    org: await toPublicOrg(ctx, org),
+    org: await toPublicEventOrg(ctx, org),
     fields,
   };
 }
 
-/** Returns the public Event payload, non-admin Participant Fields, public Organisation branding, and `spotsRemaining` including the caller's Seat holds, or `null` when unavailable. */
+/** Returns the public Event payload, non-admin Participant Fields, public Organisation branding, and `isFull`, which is false for a caller with their own Seat hold, or `null` when unavailable. */
 export const getPublic = publicQuery({
   args: { eventSlug: v.string(), submissionKey: v.optional(v.string()) },
   handler: async (ctx, { eventSlug, submissionKey }) => {

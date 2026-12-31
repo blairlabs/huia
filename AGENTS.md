@@ -5,7 +5,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 ## Product rules
 
 - Convex is the source of truth for roles and authorisation. Enforce every check server-side in Convex functions; the UI only reflects it.
-- The schema is not in production: change it freely and reset the dev DB, with no migrations or fallbacks. A field the live deployment's documents won't have must be optional with a defaulting read, or the documents updated before tagging.
+- The schema is not in production: change it freely and reset the dev DB, with no migrations or fallbacks.
 - User-facing copy is sentence case: capitalise only the first word and proper nouns, so glossary terms are common nouns ("Contact the organisation"). Copy is British ("organisation"); code is US (`organization`, `org`).
 
 ## Taste
@@ -42,7 +42,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 
 ## Workflow
 
-- Run `pnpm check:changed` once before a task is complete: it is the gate, and the only check that takes the machine lock. Read its whole output, or redirect it to a file and read that, rather than piping it through `tail` or `grep` and re-running for more. Re-run it after a fix.
+- Run `pnpm check:changed` once before a task is complete: it is the gate, and the only check that waits for its turn, one worktree at a time. Read its whole output, or redirect it to a file and read that, rather than piping it through `tail` or `grep` and re-running for more. Re-run it after a fix.
 - Between gates, check only what you touched: `pnpm exec vp test run <files>` and `pnpm lint <files>`. Lint with `pnpm lint`, not `vp lint`: the Effect rules load only through `effect-tsgo`. Lint also typechecks every tsconfig, `convex/` included, so leave `pnpm typecheck`, `pnpm typecheck:convex` and a full `pnpm test` to the gate.
 - Agents share this machine, so run one test process at a time: check flakiness by repeating one file sequentially, five runs at most, never with background loops or parallel fan-outs. Stop every dev server and backend you started, such as `convex-local-backend`, before finishing.
 - Local test runs use half the cores so parallel worktrees don't oversubscribe the machine; set `VITEST_MAX_WORKERS` to a count to change it.

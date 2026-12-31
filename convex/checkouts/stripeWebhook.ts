@@ -34,15 +34,21 @@ const stripeWebhookOutcome = v.object({
 /** Result of handling one Stripe webhook delivery, mapped to an HTTP status by the webhook route. */
 export type StripeWebhookOutcome = Infer<typeof stripeWebhookOutcome>;
 
+/** Reads a dispute from Stripe and records it. Returns `stale` when an overlapping delivery recorded it in between. */
 const recordStripeDispute = Effect.fn("recordStripeDispute")(function* (
   ctx: ActionCtx,
   disputeId: string,
 ) {
   const stripe = yield* StripeClient;
+
+  const expectedRevision = yield* Effect.promise(() =>
+    ctx.runQuery(internal.checkouts.disputes.disputeRevision, { stripeDisputeId: disputeId }),
+  );
+
   const dispute = yield* stripe.retrieveDispute(disputeId);
   const parsedStatus = disputeStatusSchema.safeParse(dispute.status);
 
-  if (!parsedStatus.success) return;
+  if (!parsedStatus.success) return null;
   const { paymentIntentId } = dispute;
 
   const findCheckout = (args: { stripePaymentIntentId?: string; stripeSessionId?: string }) =>
@@ -62,13 +68,14 @@ const recordStripeDispute = Effect.fn("recordStripeDispute")(function* (
   if (match && !match.settled && session && isPaidSession(session))
     yield* applyWebhookPayment(ctx, session);
 
-  yield* Effect.promise(() =>
+  return yield* Effect.promise(() =>
     ctx.runMutation(internal.checkouts.disputes.recordDispute, {
-      stripeDisputeId: dispute.id,
+      stripeDisputeId: disputeId,
       stripePaymentIntentId: paymentIntentId,
       checkoutId: match?.checkoutId ?? null,
       status: parsedStatus.data,
       amountCents: dispute.amountCents,
+      expectedRevision,
     }),
   );
 });
@@ -116,7 +123,10 @@ export const processStripeWebhook: (
     case "charge.dispute.created":
     case "charge.dispute.updated":
     case "charge.dispute.closed":
-      return yield* recordStripeDispute(ctx, event.data.object.id);
+      return yield* recordStripeDispute(ctx, event.data.object.id).pipe(
+        Effect.repeat({ while: (recorded) => recorded === "stale" }),
+        Effect.asVoid,
+      );
     case "checkout.session.completed":
       if (
         event.data.object.payment_status === "paid" ||

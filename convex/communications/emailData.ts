@@ -54,7 +54,7 @@ async function waitlistOpenEventData(ctx: QueryCtx, eventId: Id<"events">) {
   if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) return null;
   const org = await ctx.db.get("organizations", event.orgId);
 
-  if (!org) return shouldNeverHappen("an Event's Organisation is never deleted");
+  if (!org) return shouldNeverHappen("Missing organisation for event");
 
   return {
     eventName: event.name,

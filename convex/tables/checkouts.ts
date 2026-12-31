@@ -64,6 +64,7 @@ export const checkoutTables = {
     stripeSessionId: v.optional(v.string()),
     stripePaymentIntentId: v.optional(v.string()),
     disputed: v.optional(v.literal(true)),
+    lostDisputeCents: v.optional(v.number()),
     submissionKey: v.string(),
     stripeExpiresAt: v.number(),
     expiresAt: v.number(),
@@ -86,7 +87,7 @@ export const checkoutTables = {
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
 
   /**
-   * `paidCents` is the sum of `amountCents` over all of an Event's completed Checkouts, or `null`
+   * `paidCents` is the sum of `keptCents` over all of an Event's completed Checkouts, or `null`
    * when they were too many to sum in one transaction. Creating an Event creates its row; an Event
    * older than this table gets one at its next Checkout completion. A separate table keeps these
    * writes off the `events` document every Event page subscribes to.
@@ -103,6 +104,7 @@ export const checkoutTables = {
     status: paymentDisputeStatus,
     amountCents: v.number(),
     checkedInAt: v.optional(v.number()),
+    revision: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_stripe_dispute_id", ["stripeDisputeId"])

@@ -15,6 +15,7 @@ import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { ticketForRegistration } from "@/convex/lib/registrations";
 import { assertTablePageSize, paginateToExactEnd } from "@/convex/lib/tablePages";
 import { writeLog } from "@/convex/lib/log";
+import { applyLostDisputes } from "@/convex/checkouts/revenue";
 import { currentDispute } from "@/convex/payments";
 import schema from "@/convex/schema";
 import { CURRENCY_CODE } from "@/shared/money";
@@ -143,9 +144,27 @@ async function changeTicketValidity(
   });
 }
 
+async function findDispute(ctx: QueryCtx, stripeDisputeId: string) {
+  return await ctx.db
+    .query("paymentDisputes")
+    .withIndex("by_stripe_dispute_id", (q) => q.eq("stripeDisputeId", stripeDisputeId))
+    .unique();
+}
+
+/** Returns how many times `recordDispute` has handled a Payment dispute, to pass back as `expectedRevision`. */
+export const disputeRevision = internalQuery({
+  args: { stripeDisputeId: v.string() },
+  returns: v.number(),
+  handler: async (ctx, { stripeDisputeId }) =>
+    (await findDispute(ctx, stripeDisputeId))?.revision ?? 0,
+});
+
 /**
- * Upserts a Payment dispute for a Checkout, suspending the Ticket (or voiding it when lost) and
- * notifying the Organisation; ignores updates that do not advance a linked dispute's status.
+ * Upserts a Payment dispute for a Checkout, suspending the Ticket (or voiding it when lost),
+ * taking a lost dispute off the Event's revenue, and notifying the Organisation;
+ * ignores updates that do not advance a linked dispute's status.
+ *
+ * @returns `stale` without writing when another update was handled since `expectedRevision` was read, so the caller must read the dispute from Stripe again.
  */
 export const recordDispute = internalMutation({
   args: {
@@ -154,15 +173,21 @@ export const recordDispute = internalMutation({
     checkoutId: v.union(v.id("checkoutSessions"), v.null()),
     status: paymentDisputeStatus,
     amountCents: v.number(),
+    expectedRevision: v.optional(v.number()),
   },
-  returns: v.null(),
+  returns: v.union(v.null(), v.literal("stale")),
   handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("paymentDisputes")
-      .withIndex("by_stripe_dispute_id", (q) => q.eq("stripeDisputeId", args.stripeDisputeId))
-      .unique();
+    const existing = await findDispute(ctx, args.stripeDisputeId);
+    const revision = existing?.revision ?? 0;
 
-    if (existing?.checkoutId && !advancesDisputeStatus(existing.status, args.status)) return null;
+    if (args.expectedRevision !== undefined && args.expectedRevision !== revision) return "stale";
+
+    if (existing?.checkoutId && !advancesDisputeStatus(existing.status, args.status)) {
+      await ctx.db.patch("paymentDisputes", existing._id, { revision: revision + 1 });
+
+      return null;
+    }
+
     const checkoutId = args.checkoutId ?? existing?.checkoutId;
     const checkout = checkoutId ? await ctx.db.get("checkoutSessions", checkoutId) : null;
 
@@ -172,6 +197,7 @@ export const recordDispute = internalMutation({
       checkoutId,
       status: args.status,
       amountCents: args.amountCents,
+      revision: revision + 1,
       updatedAt: Date.now(),
     };
 
@@ -195,6 +221,8 @@ export const recordDispute = internalMutation({
       disputed: true,
       stripePaymentIntentId: args.stripePaymentIntentId ?? checkout.stripePaymentIntentId,
     });
+    await applyLostDisputes(ctx, checkout);
+
     const event = await ctx.db.get("events", checkout.eventId);
 
     const notificationOrgId = event?.orgId ?? checkout.deletedEvent?.orgId;

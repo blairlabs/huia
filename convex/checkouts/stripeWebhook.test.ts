@@ -12,7 +12,9 @@ import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import type { Id } from "@/convex/_generated/dataModel";
+import { eventRevenue } from "@/convex/checkouts/revenue";
 import { StripeClient, stripeClientTestLayer } from "@/convex/checkouts/stripe";
+import type { IStripeClient } from "@/convex/checkouts/stripe";
 import { processStripeWebhook } from "@/convex/checkouts/stripeWebhook";
 import {
   insertEvent,
@@ -306,9 +308,14 @@ function signedDisputeEvent(disputeId: string) {
   return { payload, signature };
 }
 
-test("a dispute with no PaymentIntent on it or its charge is still recorded", async () => {
-  const t = convexTest(schema, modules);
+type StripeDispute = Effect.Success<ReturnType<IStripeClient["retrieveDispute"]>>;
 
+/** Handles one dispute webhook delivery against a Stripe account where `retrieveDispute` answers. */
+async function deliverDispute(
+  t: TestConvexApp,
+  disputeId: string,
+  retrieveDispute: () => Promise<Omit<StripeDispute, "id">> | Omit<StripeDispute, "id">,
+) {
   const stripe = Layer.effect(
     StripeClient,
     Effect.map(StripeClient, (emptyAccount) =>
@@ -323,18 +330,12 @@ test("a dispute with no PaymentIntent on it or its charge is still recorded", as
                 "whsec_fixture",
               ),
           ),
-        retrieveDispute: (id) =>
-          Effect.succeed({
-            id,
-            status: "needs_response",
-            amountCents: 2_500,
-            paymentIntentId: undefined,
-          }),
+        retrieveDispute: (id) => Effect.promise(async () => ({ id, ...(await retrieveDispute()) })),
       }),
     ),
   ).pipe(Layer.provide(stripeClientTestLayer));
 
-  const { payload, signature } = signedDisputeEvent("dp_chargeless");
+  const { payload, signature } = signedDisputeEvent(disputeId);
 
   await t.action(
     async (ctx) =>
@@ -345,6 +346,16 @@ test("a dispute with no PaymentIntent on it or its charge is still recorded", as
         },
       ),
   );
+}
+
+test("a dispute with no PaymentIntent on it or its charge is still recorded", async () => {
+  const t = convexTest(schema, modules);
+
+  await deliverDispute(t, "dp_chargeless", () => ({
+    status: "needs_response",
+    amountCents: 2_500,
+    paymentIntentId: undefined,
+  }));
 
   const disputes = await t.run(async (ctx) => await ctx.db.query("paymentDisputes").take(10));
 
@@ -357,6 +368,70 @@ test("a dispute with no PaymentIntent on it or its charge is still recorded", as
   ).toEqual([
     { stripeDisputeId: "dp_chargeless", stripePaymentIntentId: undefined, checkoutId: undefined },
   ]);
+});
+
+async function setupAppealedPayment() {
+  vi.useRealTimers();
+  const { t, event, prepared } = await setupCheckout();
+
+  await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_test_reconcile",
+    stripePaymentIntentId: "pi_appealed",
+  });
+
+  const saved = async () =>
+    await t.run(async (ctx) => {
+      const dispute = await ctx.db.query("paymentDisputes").unique();
+      const { paidCents } = await eventRevenue(ctx, event._id);
+
+      return { status: dispute?.status, checkoutId: dispute?.checkoutId, paidCents };
+    });
+
+  return {
+    t,
+    saved,
+    checkoutId: prepared.checkoutId,
+    facts: { amountCents: 1_000, paymentIntentId: "pi_appealed" },
+  };
+}
+
+test("a final loss is read again and saved when an older appeal is saved first", async () => {
+  const { t, saved, checkoutId, facts } = await setupAppealedPayment();
+  const savedAtEachRead: Awaited<ReturnType<typeof saved>>[] = [];
+
+  await deliverDispute(t, "dp_appealed", async () => {
+    if (savedAtEachRead.length === 0) {
+      await deliverDispute(t, "dp_appealed", () => ({ ...facts, status: "appeal_under_review" }));
+    }
+
+    savedAtEachRead.push(await saved());
+
+    return { ...facts, status: "lost" };
+  });
+
+  const appealed = { status: "appeal_under_review", checkoutId, paidCents: 2_500 };
+
+  expect(await saved()).toEqual({ status: "lost", checkoutId, paidCents: 1_500 });
+  expect(savedAtEachRead).toEqual([appealed, appealed]);
+});
+
+test("an older appeal doesn't replace a loss that was already stored and is delivered again", async () => {
+  const { t, saved, checkoutId, facts } = await setupAppealedPayment();
+  await deliverDispute(t, "dp_appealed", () => ({ ...facts, status: "lost" }));
+
+  let reads = 0;
+
+  await deliverDispute(t, "dp_appealed", async () => {
+    reads += 1;
+
+    if (reads > 1) return { ...facts, status: "lost" };
+
+    await deliverDispute(t, "dp_appealed", () => ({ ...facts, status: "lost" }));
+
+    return { ...facts, status: "appeal_under_review" };
+  });
+
+  expect(await saved()).toEqual({ status: "lost", checkoutId, paidCents: 1_500 });
 });
 
 type FakeStripeReply = { status: number; body: unknown };

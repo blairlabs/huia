@@ -248,7 +248,7 @@ export const exportByIds = memberQuery({
   },
 });
 
-/** Returns the total `amountCents` paid by an Event's completed Checkouts, with `capped: true` when an Event without a stored total has more than one read covers. */
+/** Returns an Event's revenue: what its completed Checkouts paid, less the Payment disputes the buyer won, with `capped: true` when an Event without a stored total has more than one read covers. */
 export const revenueForEvent = memberQuery({
   permission: "payments:read",
   args: { eventId: v.id("events") },

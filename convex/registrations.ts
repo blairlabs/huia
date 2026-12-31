@@ -35,6 +35,7 @@ import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import type { MemberContext } from "@/convex/lib/auth";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
+import { keptCents } from "@/convex/checkouts/revenue";
 import { countCheckIns } from "@/convex/lib/checkInCounts";
 import {
   addRegistrationCounts,
@@ -1471,9 +1472,9 @@ async function registrationPayment(ctx: QueryCtx, registrationId: Id<"registrati
     .withIndex("by_completed_registration", (q) => q.eq("detail.registrationId", registrationId))
     .unique();
 
-  if (!checkout) return { amountPaidCents: null, discountCode: null };
+  if (!checkout) return { amountKeptCents: null, discountCode: null };
 
-  return { amountPaidCents: checkout.amountCents, discountCode: checkout.discount?.code ?? null };
+  return { amountKeptCents: keptCents(checkout), discountCode: checkout.discount?.code ?? null };
 }
 
 function registrationBadgeRow(reg: Doc<"registrations">) {

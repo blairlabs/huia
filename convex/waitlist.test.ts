@@ -1034,8 +1034,8 @@ test("registering takes a person off the Waitlist without telling the organiser 
     reason: "spot-opened",
   });
 
-  expect(await scheduledArgs(t, "sendWaitlistOpen")).toMatchObject([
-    { entryId: itemAt(seeded.entryIds, 1) },
+  expect(await scheduledArgs(t, "sendWaitlistOpenBatch")).toMatchObject([
+    { entryIds: [itemAt(seeded.entryIds, 1)] },
   ]);
   expect(await scheduledArgs(t, "deliver")).toEqual([]);
 });

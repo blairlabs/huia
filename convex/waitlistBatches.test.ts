@@ -6,6 +6,7 @@ import { api, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { HAND_OFF_MAX_EMAILS } from "@/convex/communications/campaignHandOff";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import schema from "@/convex/schema";
 import {
@@ -79,7 +80,7 @@ async function seedWaitlist(size: number) {
       );
     }
 
-    await ctx.db.patch("events", event._id, { waitlistCount: size });
+    await addRegistrationCounts(ctx, event._id, { waitlistCount: size });
 
     return { event, entryIds, identity: { subject: user.subject } };
   });

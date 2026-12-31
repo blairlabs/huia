@@ -466,6 +466,21 @@
   animation: ticket-scan-done-in 320ms var(--ease-out) 520ms both;
 }
 
+/** Hides a QR code streamed with the page once its inline `animation-delay` ends, when a scan would refuse it. */
+.streamed-qr {
+  animation: streamed-qr-expire 1ms both;
+}
+
+@keyframes streamed-qr-expire {
+  from {
+    visibility: visible;
+  }
+
+  to {
+    visibility: hidden;
+  }
+}
+
 @keyframes ticket-scan-sweep {
   from {
     translate: 0 -100%;

@@ -1,13 +1,12 @@
 import * as Data from "effect/Data";
 import * as Result from "effect/Result";
-import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
+import { TOTP_STEP_MS, TOTP_TOLERANCE_STEPS } from "@/shared/totp-rotation";
 import { constantTimeStringEqual } from "@/shared/constant-time-string-equal";
 
-export { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
+export { TOTP_STEP_MS } from "@/shared/totp-rotation";
 
 const TOTP_DIGITS = 8;
 const TOTP_MODULO = 10 ** TOTP_DIGITS;
-const TOTP_TOLERANCE_STEPS = 1;
 const SHA1_LAST_BYTE = 19;
 
 /** Return the Unix epoch timestamp in milliseconds when the current Rolling QR code TOTP window ends. */

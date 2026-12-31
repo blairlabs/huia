@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
@@ -26,7 +27,7 @@ async function insertWaitlistEntries(
     );
   }
 
-  await ctx.db.patch("events", eventId, { waitlistCount: emails.length });
+  await addRegistrationCounts(ctx, eventId, { waitlistCount: emails.length });
 
   return ids;
 }

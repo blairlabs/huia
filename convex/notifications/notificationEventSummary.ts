@@ -12,7 +12,6 @@ export function notificationEventSummary(
     name: event.name,
     ...eventSchedule(event),
     location: event.location,
-    waitlistCount: event.waitlistCount,
     counts,
     capacity: event.capacity,
     status: event.status,

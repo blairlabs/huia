@@ -10,6 +10,7 @@ import type {
 } from "@tanstack/react-table";
 import { HourglassIcon, UploadIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
+import type { EventWithRegistrationCounts } from "@/convex/lib/registrationCounts";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { dataTableFeatures } from "@/components/ui/data-table";
@@ -150,7 +151,7 @@ export function WaitlistDataTable({
   search,
   onSearchChange,
 }: {
-  event: Doc<"events">;
+  event: EventWithRegistrationCounts;
   search: WaitlistSearch;
   onSearchChange: (patch: WaitlistSearch) => void;
 }) {

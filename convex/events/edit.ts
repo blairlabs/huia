@@ -123,7 +123,6 @@ export async function insertEvent(
     capacity,
     allowMultipleRegistrationsPerEmail,
     allowlistOnly: false,
-    waitlistCount: 0,
     lastDaySort: eventLastDaySort(fields),
     updatedAt: now,
   });
@@ -198,7 +197,6 @@ export const duplicate = zMemberMutation({
       deletingAt: undefined,
       registeredCount: undefined,
       checkedInCount: undefined,
-      waitlistCount: 0,
       heldCount: undefined,
       updatedAt: now,
     });

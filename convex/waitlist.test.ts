@@ -13,6 +13,9 @@ import {
   insertOrganization,
   insertRegistration,
   joinWaitlistVerified,
+  nextSubmissionKey,
+  prepareVerified,
+  registerVerified,
 } from "@/convex/test/huiaFixtures.testHelper";
 import {
   deriveWaitlistNotificationState,
@@ -21,6 +24,9 @@ import {
 } from "@/convex/waitlist";
 import type { WaitlistNotificationState } from "@/convex/waitlist";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
+import { conflictingWrites, recordDatabaseAccess } from "@/convex/test/occ.testHelper";
+import { addRegistrationCounts, readRegistrationCounts } from "@/convex/lib/registrationCounts";
+import { confirmRegistration } from "@/convex/lib/registrations";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -41,7 +47,7 @@ async function seedWaitlist(t: TestConvexApp, entriesPerEvent: number) {
 
     for (const slug of ["first-event", "second-event"]) {
       const event = await insertEvent(ctx, { orgId: org._id, slug, status: "waitlist" });
-      await ctx.db.patch("events", event._id, { waitlistCount: entriesPerEvent });
+      await addRegistrationCounts(ctx, event._id, { waitlistCount: entriesPerEvent });
       events.push(event);
       const ids = [];
 
@@ -76,8 +82,8 @@ test("removeMany deletes the entries once each and lowers the waitlist count", a
     .withIdentity(identity)
     .mutation(api.waitlist.removeMany, { entryIds: [first, second, first] });
 
-  const { event, remaining } = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", itemAt(events, 0)._id),
+  const { counts, remaining } = await t.run(async (ctx) => ({
+    counts: await readRegistrationCounts(ctx, itemAt(events, 0)._id),
     remaining: await ctx.db
       .query("waitlistEntries")
       .withIndex("by_event", (q) => q.eq("eventId", itemAt(events, 0)._id))
@@ -85,7 +91,7 @@ test("removeMany deletes the entries once each and lowers the waitlist count", a
   }));
 
   expect(remaining).toHaveLength(1);
-  expect(event?.waitlistCount).toBe(1);
+  expect(counts.waitlistCount).toBe(1);
 });
 
 test("removeMany refuses a caller who is not a member", async () => {
@@ -464,7 +470,7 @@ async function seedFullEvent(
       ...entry,
     });
 
-    await ctx.db.patch("events", event._id, { waitlistCount: 1 });
+    await addRegistrationCounts(ctx, event._id, { waitlistCount: 1 });
 
     return { identity: { subject: user.subject }, event, registration, entryId };
   });
@@ -489,10 +495,10 @@ test("join adds a person to the Waitlist of an open Event that is Full", async (
     email: "ana@example.com",
   });
 
-  const updated = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const counts = await t.run(async (ctx) => await readRegistrationCounts(ctx, event._id));
 
   expect(result.alreadyJoined).toBe(false);
-  expect(updated?.waitlistCount).toBe(2);
+  expect(counts.waitlistCount).toBe(2);
 });
 
 test("join turns a person away when an open Event has a free spot", async () => {
@@ -601,7 +607,7 @@ test("releasing a Seat hold on a Full Event emails its Waitlist that a spot open
       ...personIndexFields("Waiting", "waiting@example.com"),
       updatedAt: 1_000,
     });
-    await ctx.db.patch("events", seeded._id, { waitlistCount: 1 });
+    await addRegistrationCounts(ctx, seeded._id, { waitlistCount: 1 });
     await holdSeat(ctx, seeded._id);
 
     return seeded;
@@ -691,7 +697,7 @@ async function seedOpenWaitlist(t: TestConvexApp, emails: readonly string[]) {
       );
     }
 
-    await ctx.db.patch("events", event._id, { waitlistCount: emails.length });
+    await addRegistrationCounts(ctx, event._id, { waitlistCount: emails.length });
 
     return { identity: { subject: user.subject }, event, entryIds };
   });
@@ -959,4 +965,221 @@ test("sendWaitlistOpen marks the entry failed as not queued and rethrows unexpec
   expect(entry?.notificationQueuedAt).toBeUndefined();
   expect(entry?.notificationFailure).toEqual({ reason: "email-not-queued" });
   expect(entry?.notificationError).toBeUndefined();
+});
+
+async function waitlistAsShown(
+  t: TestConvexApp,
+  { identity, event }: { identity: { subject: string }; event: Doc<"events"> },
+) {
+  const asAdmin = t.withIdentity(identity);
+
+  const [entries, shown] = await Promise.all([
+    asAdmin.query(api.waitlist.exportPage, {
+      eventId: event._id,
+      paginationOpts: { numItems: 100, cursor: null },
+    }),
+    asAdmin.query(api.events.queries.getById, { eventId: event._id }),
+  ]);
+
+  return { emails: entries.page.map((entry) => entry.email), count: shown?.waitlistCount };
+}
+
+test("registering takes a person off the Waitlist without telling the organiser an entry was deleted", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const seeded = await seedOpenWaitlist(t, ["ana@example.com", "ben@example.com"]);
+
+  await t.run(async (ctx) => {
+    await ctx.db.insert("notifications", {
+      orgId: seeded.event.orgId,
+      enabledEvents: ["waitlist.entry_deleted"],
+      connection: { channel: "discord", webhookUrl: "https://discord.com/api/webhooks/1/token" },
+      verification: { kind: "none" },
+      updatedAt: 1_000,
+    });
+  });
+
+  await registerVerified(t, {
+    eventSlug: seeded.event.slug,
+    attendeeName: "Ana",
+    attendeeEmail: " Ana@Example.com ",
+    answers: {},
+  });
+
+  expect(await waitlistAsShown(t, seeded)).toEqual({ emails: ["ben@example.com"], count: 1 });
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    eventId: seeded.event._id,
+    reason: "spot-opened",
+  });
+
+  expect(await scheduledArgs(t, "sendWaitlistOpen")).toMatchObject([
+    { entryId: itemAt(seeded.entryIds, 1) },
+  ]);
+  expect(await scheduledArgs(t, "deliver")).toEqual([]);
+});
+
+test("a Waitlist email already queued is not sent once the person registers", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const seeded = await seedOpenWaitlist(t, ["ana@example.com"]);
+  const entryId = itemAt(seeded.entryIds, 0);
+
+  const email = { entryId, notificationQueuedAt: 2_000 };
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: 2_000 });
+  });
+
+  expect(await t.query(internal.communications.emailData.waitlistOpenData, email)).not.toBeNull();
+
+  await registerVerified(t, {
+    eventSlug: seeded.event.slug,
+    attendeeName: "Ana",
+    attendeeEmail: "ana@example.com",
+    answers: {},
+  });
+
+  expect(await t.query(internal.communications.emailData.waitlistOpenData, email)).toBeNull();
+});
+
+test("a Checkout leaves the person on the Waitlist until it is paid", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const seeded = await seedOpenWaitlist(t, ["ana@example.com"]);
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", seeded.event._id, { ticketPriceCents: 2_500 });
+  });
+
+  const prepared = await prepareVerified(t, {
+    eventSlug: seeded.event.slug,
+    attendeeName: "Ana",
+    attendeeEmail: "ana@example.com",
+    answers: {},
+    submissionKey: nextSubmissionKey(),
+  });
+
+  if (prepared.kind !== "paid") throw new Error("Expected a paid Checkout");
+
+  expect(await waitlistAsShown(t, seeded)).toEqual({ emails: ["ana@example.com"], count: 1 });
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_waiting",
+  });
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_waiting" });
+
+  expect(await waitlistAsShown(t, seeded)).toEqual({ emails: [], count: 0 });
+});
+
+test("importing Participants takes each new one off the Waitlist", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  const seeded = await seedOpenWaitlist(t, [
+    "ana@example.com",
+    "ben@example.com",
+    "cam@example.com",
+  ]);
+
+  const result = await t.withIdentity(seeded.identity).mutation(api.registrations.importBatch, {
+    eventId: seeded.event._id,
+    rows: ["Ana@example.com", "ben@example.com", "new@example.com"].map((attendeeEmail, index) => ({
+      rowNumber: index + 2,
+      attendeeName: "Imported",
+      attendeeEmail,
+      answers: {},
+    })),
+    sendConfirmationEmails: false,
+  });
+
+  expect(result.created).toHaveLength(3);
+  expect(await waitlistAsShown(t, seeded)).toEqual({ emails: ["cam@example.com"], count: 1 });
+});
+
+test("giving a Ticket to someone on the Waitlist by editing its email takes them off", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const seeded = await seedOpenWaitlist(t, ["ana@example.com"]);
+
+  const { registration } = await t.run(
+    async (ctx) => await insertRegistration(ctx, { event: seeded.event }),
+  );
+
+  await t.withIdentity(seeded.identity).mutation(api.registrations.update, {
+    registrationId: registration._id,
+    attendeeEmail: "ana@example.com",
+  });
+
+  expect(await waitlistAsShown(t, seeded)).toEqual({ emails: [], count: 0 });
+});
+
+test("a person whose Registration was removed can join the Waitlist again", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const seeded = await seedOpenWaitlist(t, ["ana@example.com"]);
+
+  const { registrationId } = await registerVerified(t, {
+    eventSlug: seeded.event.slug,
+    attendeeName: "Ana",
+    attendeeEmail: "ana@example.com",
+    answers: {},
+  });
+
+  await t.withIdentity(seeded.identity).mutation(api.registrations.remove, { registrationId });
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", seeded.event._id, { capacity: 1 });
+    await insertRegistration(ctx, { event: seeded.event });
+  });
+
+  const joined = await joinWaitlistVerified(t, {
+    eventSlug: seeded.event.slug,
+    name: "Ana",
+    email: "ana@example.com",
+  });
+
+  expect(joined.alreadyJoined).toBe(false);
+  expect(await waitlistAsShown(t, seeded)).toEqual({ emails: ["ana@example.com"], count: 1 });
+});
+
+test("people leaving the Waitlist of an unlimited Event as they register do not make each other retry", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const emails = ["ana@example.com", "ben@example.com"];
+  const seeded = await seedOpenWaitlist(t, emails);
+  let shard = 0;
+
+  const random = vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+    if (array instanceof Uint32Array || array instanceof Uint8Array) array.fill(shard);
+
+    return array;
+  });
+
+  const recorded = [];
+
+  for (const email of emails) {
+    shard += 1;
+    recorded.push(
+      await t.run(async (ctx) => {
+        const recording = recordDatabaseAccess(ctx);
+
+        await confirmRegistration(recording.ctx, {
+          event: seeded.event,
+          name: email,
+          email,
+          fieldValues: {},
+        });
+
+        return recording.access;
+      }),
+    );
+  }
+
+  random.mockRestore();
+
+  expect(conflictingWrites(itemAt(recorded, 0), itemAt(recorded, 1))).toEqual([]);
+  expect(conflictingWrites(itemAt(recorded, 1), itemAt(recorded, 0))).toEqual([]);
+  expect(await waitlistAsShown(t, seeded)).toEqual({ emails: [], count: 0 });
 });

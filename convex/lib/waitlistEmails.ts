@@ -18,6 +18,30 @@ export const waitlistEmailReason = v.union(
 /** Reason a Waitlist notification batch was queued, inferred from `waitlistEmailReason`. */
 export type WaitlistEmailReason = Infer<typeof waitlistEmailReason>;
 
+/** Fields of one batch of queued Waitlist Entries to email, and where the sweep that queued it goes on. */
+const notificationBatchFields = {
+  eventId: v.id("events"),
+  reason: waitlistEmailReason,
+  entryIds: v.array(v.id("waitlistEntries")),
+  notificationQueuedAt: v.number(),
+  /** 1 for the first try; a batch that stalls is tried again with the next number. */
+  attempt: v.number(),
+  /** Cursor for the sweep's next batch, or `null` when no batch follows this one. */
+  nextCursor: v.union(v.string(), v.null()),
+};
+
+/** Convex validator for one batch of queued Waitlist Entries to email. */
+export const notificationBatch = v.object(notificationBatchFields);
+
+/** One batch of queued Waitlist Entries to email, inferred from `notificationBatch`. */
+export type NotificationBatch = Infer<typeof notificationBatch>;
+
+/** Arguments of `sendWaitlistOpenBatch`: the batch, and the scheduled `resumeNotificationBatch` that takes over if the action never finishes it. */
+export const notificationBatchSend = v.object({
+  ...notificationBatchFields,
+  resumeJobId: v.id("_scheduled_functions"),
+});
+
 type WaitlistEvent = Pick<Doc<"events">, "status" | "capacity" | "deletingAt"> &
   Pick<RegistrationCounts, "registeredCount" | "heldCount">;
 

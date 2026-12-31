@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
+import type { FunctionArgs } from "convex/server";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
@@ -484,6 +485,14 @@ async function scheduledArgs(t: TestConvexApp, functionName: string) {
   );
 }
 
+/** The Waitlist Entries in every opening batch waiting to be sent, in order. */
+async function batchedEntryIds(t: TestConvexApp) {
+  return z
+    .array(z.object({ entryIds: z.array(z.string()) }))
+    .parse(await scheduledArgs(t, "sendWaitlistOpenBatch"))
+    .flatMap((batch) => batch.entryIds);
+}
+
 test("join adds a person to the Waitlist of an open Event that is Full", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
@@ -573,8 +582,12 @@ test("deleting a Registration on a Full Event emails its Waitlist that a spot op
     reason: "spot-opened",
   });
 
-  expect(await scheduledArgs(t, "sendWaitlistOpen")).toEqual([
-    { entryId, reason: "spot-opened", notificationQueuedAt: expect.any(Number) },
+  expect(await scheduledArgs(t, "sendWaitlistOpenBatch")).toEqual([
+    expect.objectContaining({
+      entryIds: [entryId],
+      reason: "spot-opened",
+      notificationQueuedAt: expect.any(Number),
+    }),
   ]);
 });
 
@@ -635,7 +648,7 @@ test("queueNotificationBatch emails nobody while the Event is Full", async () =>
   const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
 
   expect(entry?.notificationQueuedAt).toBeUndefined();
-  expect(await scheduledArgs(t, "sendWaitlistOpen")).toEqual([]);
+  expect(await scheduledArgs(t, "sendWaitlistOpenBatch")).toEqual([]);
 });
 
 test("opening registrations on a Full Event leaves its Waitlist waiting", async () => {
@@ -724,8 +737,12 @@ test("editing a Waitlist entry's email queues only that entry, not older idle on
 
   expect(result).toMatchObject({ emailsQueued: 1, entry: { notificationStatus: "queued" } });
   expect(older?.notificationQueuedAt).toBeUndefined();
-  expect(await scheduledArgs(t, "sendWaitlistOpen")).toEqual([
-    { entryId: editedId, reason: "registration-opened", notificationQueuedAt: expect.any(Number) },
+  expect(await scheduledArgs(t, "sendWaitlistOpenBatch")).toEqual([
+    expect.objectContaining({
+      entryIds: [editedId],
+      reason: "registration-opened",
+      notificationQueuedAt: expect.any(Number),
+    }),
   ]);
 });
 
@@ -745,18 +762,24 @@ test("a rescheduled queueNotificationBatch moves past entries whose emails faile
 
   await t.mutation(internal.waitlist.queueNotificationBatch, batch);
 
-  const firstBatch = z
-    .array(z.object({ notificationQueuedAt: z.number() }))
-    .length(NOTIFICATION_BATCH_LIMIT)
-    .parse(await scheduledArgs(t, "sendWaitlistOpen"));
+  const sends = await scheduledArgs(t, "sendWaitlistOpenBatch");
 
-  for (const [index, { notificationQueuedAt }] of firstBatch.entries()) {
-    await t.mutation(internal.waitlist.markNotificationFailed, {
-      entryId: itemAt(entryIds, index),
-      notificationQueuedAt,
-      failure: { reason: "email-not-configured" },
-    });
-  }
+  expect(sends).toHaveLength(1);
+
+  // SAFETY: Convex types a job's stored arguments as `any[]`; this job is `sendWaitlistOpenBatch`, whose validator checked them when it was scheduled.
+  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- see above.
+  const firstBatch = itemAt(sends, 0) as FunctionArgs<
+    typeof internal.communications.emails.sendWaitlistOpenBatch
+  >;
+
+  expect(firstBatch.entryIds).toEqual(entryIds.slice(0, NOTIFICATION_BATCH_LIMIT));
+
+  await t.mutation(internal.waitlist.markNotificationsFailed, {
+    entryIds: firstBatch.entryIds,
+    notificationQueuedAt: firstBatch.notificationQueuedAt,
+    failure: { reason: "email-not-configured" },
+  });
+  await t.mutation(internal.waitlist.finishNotificationBatch, firstBatch);
 
   const rescheduled = itemAt(await scheduledArgs(t, "queueNotificationBatch"), 0);
 
@@ -805,9 +828,7 @@ test("no Waitlist entry is emailed twice when an import and the batch both run",
     reason: "registration-opened",
   });
 
-  const emailed = (await scheduledArgs(t, "sendWaitlistOpen")).map(
-    (args) => z.object({ entryId: z.string() }).parse(args).entryId,
-  );
+  const emailed = await batchedEntryIds(t);
 
   expect(emailed.toSorted()).toEqual(
     [...imported.created.map((row) => row.waitlistEntryId), itemAt(entryIds, 0)].toSorted(),
@@ -1013,8 +1034,8 @@ test("registering takes a person off the Waitlist without telling the organiser 
     reason: "spot-opened",
   });
 
-  expect(await scheduledArgs(t, "sendWaitlistOpen")).toMatchObject([
-    { entryId: itemAt(seeded.entryIds, 1) },
+  expect(await scheduledArgs(t, "sendWaitlistOpenBatch")).toMatchObject([
+    { entryIds: [itemAt(seeded.entryIds, 1)] },
   ]);
   expect(await scheduledArgs(t, "deliver")).toEqual([]);
 });

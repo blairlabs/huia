@@ -8,6 +8,7 @@ import {
 import { addRegistrationCounts, withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
+import type { Infer } from "convex/values";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -21,9 +22,12 @@ import { isOpenStatus } from "@/shared/event-status";
 import {
   canEmailWaitlist,
   canJoinWaitlist,
+  notificationBatch,
+  notificationBatchSend,
+  queueWaitlistEmails,
   waitlistEmailReason,
 } from "@/convex/lib/waitlistEmails";
-import type { WaitlistEmailReason } from "@/convex/lib/waitlistEmails";
+import type { NotificationBatch, WaitlistEmailReason } from "@/convex/lib/waitlistEmails";
 import {
   assertTablePageSize,
   emptyPage,
@@ -47,6 +51,7 @@ import * as Match from "effect/Match";
 import * as Result from "effect/Result";
 import { sendEmail } from "@/convex/lib/resend";
 import { writeLog } from "@/convex/lib/log";
+import { errorLogFields } from "@/shared/error-log-fields";
 import {
   checkVerificationCodeFor,
   consumeVerificationCode,
@@ -75,6 +80,12 @@ const BULK_MUTATION_LIMIT = 100;
 
 /** Maximum number of Waitlist Entries queued for opening notification emails per batch mutation. */
 export const NOTIFICATION_BATCH_LIMIT = 50;
+
+/** How long a notification batch may take before it counts as stalled; a full one takes a few seconds. */
+const STALLED_NOTIFICATION_BATCH_MS = 2 * 60 * 1000;
+
+/** How often a notification batch is tried before the entries it never emailed are marked failed. */
+const NOTIFICATION_BATCH_ATTEMPTS = 3;
 
 type WaitlistNotificationEntry = Pick<
   Doc<"waitlistEntries">,
@@ -228,6 +239,71 @@ export function waitlistEntrySnapshot(entry: Doc<"waitlistEntries">) {
   };
 }
 
+/**
+ * Schedule the action that emails `batch`, and a later mutation that resumes the batch if the action crashes.
+ *
+ * Convex runs a scheduled action at most once but a scheduled mutation exactly once, so the batch always ends, and the sweep always goes on.
+ */
+async function startNotificationBatch(ctx: MutationCtx, batch: NotificationBatch) {
+  const resumeJobId = await ctx.scheduler.runAfter(
+    STALLED_NOTIFICATION_BATCH_MS,
+    internal.waitlist.resumeNotificationBatch,
+    batch,
+  );
+
+  await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpenBatch, {
+    ...batch,
+    resumeJobId,
+  });
+}
+
+/** Load the batch's entries that are still queued by it: not yet emailed, failed, removed or changed. */
+async function unsentBatchEntries(ctx: MutationCtx, batch: NotificationBatch) {
+  const entries = await Promise.all(
+    batch.entryIds.map((entryId) => ctx.db.get("waitlistEntries", entryId)),
+  );
+
+  return entries.filter(
+    (entry): entry is Doc<"waitlistEntries"> =>
+      entry !== null &&
+      isQueuedWith(deriveWaitlistNotificationState(entry), batch.notificationQueuedAt),
+  );
+}
+
+async function continueNotificationSweep(ctx: MutationCtx, batch: NotificationBatch) {
+  if (batch.nextCursor === null) return;
+
+  await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
+    eventId: batch.eventId,
+    reason: batch.reason,
+    cursor: batch.nextCursor,
+  });
+}
+
+/**
+ * Release the entries a batch never emailed because the Event closed or filled, and start a new sweep if it can email its Waitlist again already.
+ *
+ * The change that let it do so queued a sweep of its own, but that one may have run while these entries still counted as queued, and passed them by. The new sweep starts from the front, so they still go before people who joined later.
+ */
+async function releaseNotificationBatch(
+  ctx: MutationCtx,
+  batch: NotificationBatch,
+  unsent: Doc<"waitlistEntries">[],
+  event: Doc<"events"> | null,
+) {
+  const now = Date.now();
+
+  for (const entry of unsent) {
+    await applyWaitlistNotificationEvent(ctx, entry, {
+      type: "queue-released",
+      at: now,
+      queuedAt: batch.notificationQueuedAt,
+    });
+  }
+
+  if (event) await queueWaitlistEmails(ctx, event, batch.reason);
+}
+
 async function queueEntryEmails(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -252,12 +328,18 @@ async function queueEntryEmails(
 
     if (transition.outcome !== "applied") continue;
 
-    await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
-      entryId,
-      reason,
-      notificationQueuedAt: now,
-    });
     queued.add(entryId);
+  }
+
+  if (queued.size > 0) {
+    await startNotificationBatch(ctx, {
+      eventId: event._id,
+      reason,
+      entryIds: [...queued],
+      notificationQueuedAt: now,
+      attempt: 1,
+      nextCursor: null,
+    });
   }
 
   return queued;
@@ -737,7 +819,11 @@ export const removeMany = bulkMemberMutation({
   },
 });
 
-/** Queue a bounded batch of pending Waitlist Entries for opening emails when the Event is Open and not Full, rescheduling from `cursor` so one sweep visits each entry at most once. An entry whose email fails is pending again, but waits for the next sweep. */
+/**
+ * Queue the next batch of pending Waitlist Entries for opening emails when the Event is Open and not Full, in the order they joined.
+ *
+ * Batches run one after another: `sendWaitlistOpenBatch` starts the next one from `cursor` when it finishes, so a long Waitlist holds one scheduled job at a time and verification codes and ticket emails are not stuck behind it. One sweep visits each entry at most once: an entry whose email fails is pending again, but waits for the next sweep.
+ */
 export const queueNotificationBatch = internalMutation({
   args: {
     eventId: v.id("events"),
@@ -758,118 +844,155 @@ export const queueNotificationBatch = internalMutation({
       )
       .paginate({ numItems: NOTIFICATION_BATCH_LIMIT, cursor: cursor ?? null });
 
+    const batch: NotificationBatch = {
+      eventId,
+      reason,
+      entryIds: [],
+      notificationQueuedAt: now,
+      attempt: 1,
+      nextCursor: pending.isDone ? null : pending.continueCursor,
+    };
+
     for (const entry of pending.page) {
       const transition = await applyWaitlistNotificationEvent(ctx, entry, {
         type: "notification-queued",
         at: now,
       });
 
-      if (transition.outcome !== "applied") continue;
-
-      await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
-        entryId: entry._id,
-        reason,
-        notificationQueuedAt: now,
-      });
+      if (transition.outcome === "applied") batch.entryIds.push(entry._id);
     }
 
-    if (!pending.isDone) {
-      await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
-        eventId,
-        reason,
-        cursor: pending.continueCursor,
-      });
-    }
+    if (batch.entryIds.length > 0) await startNotificationBatch(ctx, batch);
+    else await continueNotificationSweep(ctx, batch);
   },
 });
 
-/** Check suppression and hand off a queued Waitlist opening email for delivery, updating the entry to `notified` or `failed` when the queued timestamp matches. */
-export const queueWaitlistOpenEmail = internalMutation({
-  args: {
-    entryId: v.id("waitlistEntries"),
-    email: v.string(),
-    notificationQueuedAt: v.number(),
-    recipientName: v.string(),
-    replyTo: v.union(v.string(), v.null()),
-    subject: v.string(),
-    html: v.string(),
+/**
+ * End a batch that `sendWaitlistOpenBatch` got through: start the sweep's next batch, or release the entries it did not email because the Event closed or filled.
+ *
+ * Does nothing once `resumeNotificationBatch` has taken the batch over, so only one of them continues the sweep.
+ */
+export const finishNotificationBatch = internalMutation({
+  args: notificationBatchSend.fields,
+  handler: async (ctx, { resumeJobId, ...batch }) => {
+    const resumeJob = await ctx.db.system.get("_scheduled_functions", resumeJobId);
+
+    if (resumeJob?.state.kind !== "pending") return;
+
+    await ctx.scheduler.cancel(resumeJobId);
+
+    const unsent = await unsentBatchEntries(ctx, batch);
+
+    if (unsent.length > 0) {
+      const event = await ctx.db.get("events", batch.eventId);
+
+      return await releaseNotificationBatch(ctx, batch, unsent, event);
+    }
+
+    await continueNotificationSweep(ctx, batch);
   },
-  handler: async (ctx, args) => {
-    const entry = await ctx.db.get("waitlistEntries", args.entryId);
+});
 
-    if (!entry || entry.email !== args.email) return;
+/**
+ * Take over a batch whose action never finished it: try its unsent entries again, or mark them failed after `NOTIFICATION_BATCH_ATTEMPTS` tries and go on with the sweep. If the Event has closed or filled, release them instead.
+ *
+ * Trying again cannot email anyone twice, even if the first action is still running: a hand-off only takes a queued entry, and moves it on in the same transaction.
+ */
+export const resumeNotificationBatch = internalMutation({
+  args: notificationBatch.fields,
+  handler: async (ctx, batch) => {
+    const [unsent, event] = await Promise.all([
+      unsentBatchEntries(ctx, batch),
+      ctx.db.get("events", batch.eventId),
+    ]);
 
-    const state = deriveWaitlistNotificationState(entry);
+    if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) {
+      return await releaseNotificationBatch(ctx, batch, unsent, event);
+    }
 
-    if (!isQueuedWith(state, args.notificationQueuedAt)) return;
-
-    const sent = await sendEmail(ctx, {
-      to: args.email,
-      toName: args.recipientName,
-      replyTo: args.replyTo,
-      subject: args.subject,
-      html: args.html,
-      seed: {
-        purpose: "waitlist-open",
-        entryId: entry._id,
-        notificationQueuedAt: args.notificationQueuedAt,
-      },
-    });
-
-    if (Result.isFailure(sent)) {
-      writeLog("error", "Waitlist open email could not be queued", {
-        entryId: entry._id,
-        operation: sent.failure.operation,
-        reason: sent.failure.reason,
-      });
-
-      const failure = Match.valueTags(sent.failure, {
-        EmailConfigError: (): WaitlistNotificationFailure => ({ reason: "email-not-configured" }),
-        ResendProviderRejectedError: (): WaitlistNotificationFailure => ({
-          reason: "email-not-queued",
-        }),
-      });
-
-      await applyWaitlistNotificationEvent(ctx, entry, {
-        type: "send-failed",
-        at: Date.now(),
-        queuedAt: args.notificationQueuedAt,
-        failure,
+    if (unsent.length > 0 && batch.attempt < NOTIFICATION_BATCH_ATTEMPTS) {
+      await startNotificationBatch(ctx, {
+        ...batch,
+        entryIds: unsent.map((entry) => entry._id),
+        attempt: batch.attempt + 1,
       });
 
       return;
     }
 
-    if ("suppressed" in sent.success) {
-      await applyWaitlistNotificationEvent(ctx, entry, {
-        type: "send-failed",
-        at: Date.now(),
-        queuedAt: args.notificationQueuedAt,
-        failure: { reason: emailSuppressionFailureReason(sent.success.suppressed) },
-      });
-
-      return;
+    if (unsent.length > 0) {
+      writeLog(
+        "error",
+        "Waitlist open emails were not sent after several tries. The entries are marked failed on the event's waitlist page.",
+        { eventId: batch.eventId, emailsNotSent: unsent.length },
+      );
     }
 
-    await applyWaitlistNotificationEvent(ctx, entry, {
-      type: "email-handed-off",
-      at: Date.now(),
-      queuedAt: args.notificationQueuedAt,
-    });
+    const now = Date.now();
+
+    for (const entry of unsent) {
+      await applyWaitlistNotificationEvent(ctx, entry, {
+        type: "send-failed",
+        at: now,
+        queuedAt: batch.notificationQueuedAt,
+        failure: { reason: "email-not-queued" },
+      });
+    }
+
+    await continueNotificationSweep(ctx, batch);
   },
 });
 
-/** Record a Waitlist opening email failure on an entry if its queued timestamp still matches. */
-export const markNotificationFailed = internalMutation({
-  args: {
-    entryId: v.id("waitlistEntries"),
-    notificationQueuedAt: v.number(),
-    failure: waitlistNotificationFailureValidator,
-  },
-  handler: async (ctx, { entryId, notificationQueuedAt, failure }) => {
-    const entry = await ctx.db.get("waitlistEntries", entryId);
+/** A rendered Waitlist opening email for one queued entry. */
+const renderedWaitlistEmail = v.object({
+  entryId: v.id("waitlistEntries"),
+  email: v.string(),
+  recipientName: v.string(),
+  replyTo: v.union(v.string(), v.null()),
+  subject: v.string(),
+  html: v.string(),
+});
 
-    if (!entry) return;
+/** Hand off one rendered email for an entry still queued with `notificationQueuedAt`, moving the entry to `notified` or `failed`. */
+async function handOffWaitlistEmail(
+  ctx: MutationCtx,
+  rendered: Infer<typeof renderedWaitlistEmail>,
+  notificationQueuedAt: number,
+): Promise<void> {
+  const entry = await ctx.db.get("waitlistEntries", rendered.entryId);
+
+  if (!entry || entry.email !== rendered.email) return;
+
+  const state = deriveWaitlistNotificationState(entry);
+
+  if (!isQueuedWith(state, notificationQueuedAt)) return;
+
+  const sent = await sendEmail(ctx, {
+    to: rendered.email,
+    toName: rendered.recipientName,
+    replyTo: rendered.replyTo,
+    subject: rendered.subject,
+    html: rendered.html,
+    seed: {
+      purpose: "waitlist-open",
+      entryId: entry._id,
+      notificationQueuedAt,
+    },
+  });
+
+  if (Result.isFailure(sent)) {
+    writeLog("error", "Waitlist open email could not be queued", {
+      entryId: entry._id,
+      operation: sent.failure.operation,
+      reason: sent.failure.reason,
+    });
+
+    const failure = Match.valueTags(sent.failure, {
+      EmailConfigError: (): WaitlistNotificationFailure => ({ reason: "email-not-configured" }),
+      ResendProviderRejectedError: (): WaitlistNotificationFailure => ({
+        reason: "email-not-queued",
+      }),
+    });
 
     await applyWaitlistNotificationEvent(ctx, entry, {
       type: "send-failed",
@@ -877,10 +1000,122 @@ export const markNotificationFailed = internalMutation({
       queuedAt: notificationQueuedAt,
       failure,
     });
+
+    return;
+  }
+
+  if ("suppressed" in sent.success) {
+    await applyWaitlistNotificationEvent(ctx, entry, {
+      type: "send-failed",
+      at: Date.now(),
+      queuedAt: notificationQueuedAt,
+      failure: { reason: emailSuppressionFailureReason(sent.success.suppressed) },
+    });
+
+    return;
+  }
+
+  await applyWaitlistNotificationEvent(ctx, entry, {
+    type: "email-handed-off",
+    at: Date.now(),
+    queuedAt: notificationQueuedAt,
+  });
+}
+
+/**
+ * Hand off rendered Waitlist opening emails in one transaction, if the Event is still Open.
+ *
+ * `waitlistOpenBatchData` checks that the Event is not Full just before the emails render. Checking again here would read the Registration counts, so every Registration during a send would conflict with it.
+ *
+ * An entry that was removed, changed or already emailed since it was queued is skipped, so a repeated call emails nobody twice. An email that cannot be queued fails only its own entry.
+ *
+ * @returns `stopped` when the Event has closed, so the rest of the batch must not be sent.
+ */
+export const queueWaitlistOpenEmails = internalMutation({
+  args: {
+    eventId: v.id("events"),
+    notificationQueuedAt: v.number(),
+    emails: v.array(renderedWaitlistEmail),
+  },
+  handler: async (ctx, { eventId, notificationQueuedAt, emails }) => {
+    const event = await ctx.db.get("events", eventId);
+
+    if (!event || event.deletingAt !== undefined || !isOpenStatus(event.status)) {
+      return { stopped: true };
+    }
+
+    for (const email of emails) {
+      try {
+        await handOffWaitlistEmail(ctx, email, notificationQueuedAt);
+      } catch (cause) {
+        writeLog("error", "Waitlist open email could not be queued", {
+          entryId: email.entryId,
+          ...errorLogFields(cause),
+        });
+        await failQueuedNotification(ctx, email.entryId, notificationQueuedAt, {
+          reason: "email-not-queued",
+        });
+      }
+    }
+
+    return { stopped: false };
   },
 });
 
-/** Release a queued Waitlist Entry notification back to `idle` when its queued timestamp matches. */
+/** Record a Waitlist opening email failure on an entry if its queued timestamp still matches. */
+async function failQueuedNotification(
+  ctx: MutationCtx,
+  entryId: Id<"waitlistEntries">,
+  queuedAt: number,
+  failure: WaitlistNotificationFailure,
+): Promise<void> {
+  const entry = await ctx.db.get("waitlistEntries", entryId);
+
+  if (!entry) return;
+
+  await applyWaitlistNotificationEvent(ctx, entry, {
+    type: "send-failed",
+    at: Date.now(),
+    queuedAt,
+    failure,
+  });
+}
+
+/** Record the same opening email failure on several Waitlist Entries, skipping any whose queued timestamp no longer matches. */
+export const markNotificationsFailed = internalMutation({
+  args: {
+    entryIds: v.array(v.id("waitlistEntries")),
+    notificationQueuedAt: v.number(),
+    failure: waitlistNotificationFailureValidator,
+  },
+  handler: async (ctx, { entryIds, notificationQueuedAt, failure }) => {
+    for (const entryId of entryIds) {
+      await failQueuedNotification(ctx, entryId, notificationQueuedAt, failure);
+    }
+  },
+});
+
+/** Check suppression and hand off one queued Waitlist opening email. Only `sendWaitlistOpen` calls it: delete them together. */
+export const queueWaitlistOpenEmail = internalMutation({
+  args: { ...renderedWaitlistEmail.fields, notificationQueuedAt: v.number() },
+  handler: async (ctx, { notificationQueuedAt, ...rendered }) => {
+    await handOffWaitlistEmail(ctx, rendered, notificationQueuedAt);
+  },
+});
+
+/** Record a Waitlist opening email failure on an entry if its queued timestamp still matches. Only `sendWaitlistOpen` calls it: delete them together. */
+export const markNotificationFailed = internalMutation({
+  args: {
+    entryId: v.id("waitlistEntries"),
+    notificationQueuedAt: v.number(),
+    failure: waitlistNotificationFailureValidator,
+  },
+  handler: async (ctx, { entryId, notificationQueuedAt, failure }) => {
+    await failQueuedNotification(ctx, entryId, notificationQueuedAt, failure);
+  },
+});
+
+/** Release a queued Waitlist Entry notification back to `idle` when its queued timestamp matches. Only `sendWaitlistOpen` calls it: delete them together. */
 export const releaseQueuedNotification = internalMutation({
   args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.number() },
   handler: async (ctx, { entryId, notificationQueuedAt }) => {

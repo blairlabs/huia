@@ -20,6 +20,8 @@ trustPolicy: no-downgrade
 # PDF rendering share one fontkit bundle and identical font metrics.
 # html-to-text (through react-email) still asks for domutils 3, which has two high-severity
 # denial-of-service advisories patched in 4.1.0. Remove once it accepts domutils 4.
+# convex@1.52.0 pins ws 8.23.1, which has four high-severity denial-of-service advisories
+# patched in 8.23.4. Remove once convex updates ws to >=8.23.4.
 # Auth uses Convex, not Drizzle; omit the unused schema CLI and its esbuild binary, and the Cloudflare
 # packages that Alchemy, a dev dependency, would otherwise add to a production install through Drizzle's optional peers.
 overrides:
@@ -30,6 +32,7 @@ overrides:
   fontkit: "^3.0.0"
   semver: "^7.8.5"
   vite@*: "catalog:"
+  ws: "^8.23.4"
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
   vite-plus: 1.11.1

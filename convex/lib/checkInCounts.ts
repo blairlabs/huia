@@ -106,8 +106,7 @@ async function checkInCountRows(
 }
 
 /**
- * Read an Event's Check-in counts: its `eventCheckInCounts` shards summed onto the counts the stored Event document held before they moved there.
- * Takes an id and reads the stored Event itself, so a caller can't pass an Event whose counts were already filled in and count them twice.
+ * Read an Event's Check-in counts: the sum of its `eventCheckInCounts` shards, with a count for each Check-in session the Event still has.
  * Reads at most `CHECK_IN_COUNT_SHARDS` rows; a caller in a Check-in mutation would conflict with every concurrent Check-in, so only read counts where they are shown.
  */
 export async function readCheckInCounts(
@@ -119,11 +118,11 @@ export async function readCheckInCounts(
     checkInCountRows(ctx, eventId),
   ]);
 
-  let checkedInCount = event?.checkedInCount ?? 0;
+  let checkedInCount = 0;
   const sessionCheckedInCounts: Record<string, number> = {};
 
   for (const session of event?.checkInSessions ?? []) {
-    sessionCheckedInCounts[session.id] = session.checkedInCount ?? 0;
+    sessionCheckedInCounts[session.id] = 0;
   }
 
   for (const row of rows) {
@@ -141,30 +140,6 @@ export async function readCheckInCounts(
   }
 
   return { checkedInCount: Math.max(0, checkedInCount), sessionCheckedInCounts };
-}
-
-type StoredCheckInSession = Doc<"events">["checkInSessions"][number];
-
-/** An Event without the Check-in counts its document stored before they moved to `eventCheckInCounts`. */
-export type WithoutStoredCheckInCounts<E> = Omit<E, "checkedInCount" | "checkInSessions"> & {
-  checkInSessions: Array<Omit<StoredCheckInSession, "checkedInCount">>;
-};
-
-/**
- * Drop the Check-in counts an Event document stored before they moved to `eventCheckInCounts`.
- * Those values are only the base `readCheckInCounts` adds the shards to, so a query returns the Event without them and no client can show them as the count.
- */
-export function withoutStoredCheckInCounts<
-  E extends Pick<Doc<"events">, "checkedInCount" | "checkInSessions">,
->(event: E): WithoutStoredCheckInCounts<E> {
-  const { checkedInCount: _storedCheckedInCount, checkInSessions, ...rest } = event;
-  const sessions: Array<Omit<StoredCheckInSession, "checkedInCount">> = [];
-
-  for (const { checkedInCount: _storedSessionCount, ...session } of checkInSessions) {
-    sessions.push(session);
-  }
-
-  return { ...rest, checkInSessions: sessions };
 }
 
 /** Return one Check-in session's count from `counts`, or 0 when the session has none. */

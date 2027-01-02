@@ -160,9 +160,7 @@ export const rename = zMemberMutation({
 
     await ctx.db.patch("events", eventId, {
       checkInSessions: event.checkInSessions.map((entry) =>
-        entry.id === sessionId
-          ? { id: entry.id, name, checkedInCount: entry.checkedInCount }
-          : entry,
+        entry.id === sessionId ? { id: entry.id, name } : entry,
       ),
       updatedAt: Date.now(),
     });

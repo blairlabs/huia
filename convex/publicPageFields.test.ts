@@ -108,10 +108,6 @@ async function setUpFilledInEvent() {
       bannerStorageId: storageId,
       bannerVariants: { primaryWidth: 1600 },
       previewToken: "preview-token",
-      registeredCount: 0,
-      checkedInCount: 0,
-      heldCount: 0,
-      releasedRegistrationCount: 0,
     });
 
     const { user } = await insertAdmin(ctx, org._id);

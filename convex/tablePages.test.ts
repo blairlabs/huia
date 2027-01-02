@@ -5,6 +5,7 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import {
   insertAdmin,
@@ -444,7 +445,8 @@ test("join, edit and import keep a Waitlist entry's sort key and search text cur
   const { event, admin } = await setUp(t);
 
   const full = await t.run(async (ctx) => {
-    await ctx.db.patch("events", event._id, { capacity: 1, registeredCount: 1 });
+    await ctx.db.patch("events", event._id, { capacity: 1 });
+    await addRegistrationCounts(ctx, event._id, { registeredCount: 1 });
 
     return event;
   });

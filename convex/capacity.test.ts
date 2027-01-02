@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { MAX_PENDING_CHECKOUTS_PER_EMAIL } from "@/convex/lib/capacity";
 import { eventCapacitySchema } from "@/shared/events";
 import { CHECKOUT_ATTEMPTS_READ_LIMIT, MAX_EVENT_CAPACITY } from "@/shared/limits";
@@ -357,7 +358,7 @@ test("lapsed holds are reclaimed before declaring the Event full", async () => {
   const checkoutId = await t.run(async (ctx) => {
     const checkout = await insertExpiredCheckout(ctx, { event, seatHeld: true });
 
-    await ctx.db.patch("events", event._id, { heldCount: 1, updatedAt: Date.now() });
+    await addRegistrationCounts(ctx, event._id, { heldCount: 1 });
 
     return checkout._id;
   });
@@ -769,7 +770,7 @@ test("a live hold on a full Event is refunded, releasing the Seat hold and the r
       discountCodeId: code._id,
     });
 
-    await ctx.db.patch("events", event._id, { heldCount: 1, updatedAt: Date.now() });
+    await addRegistrationCounts(ctx, event._id, { heldCount: 1 });
 
     return { codeId: code._id, checkoutId: checkout._id };
   });

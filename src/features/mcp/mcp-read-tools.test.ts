@@ -164,7 +164,12 @@ describe("MCP read tools", () => {
       await ctx.db.patch("events", openEvent._id, {
         name: "Tech Night",
         description: richTextDoc("Evening talks and pizza."),
+      });
+      await ctx.db.insert("eventCheckInCounts", {
+        eventId: openEvent._id,
+        shard: 0,
         checkedInCount: 1,
+        sessionCheckedInCounts: {},
       });
 
       const draftEvent = await insertEvent(ctx, {

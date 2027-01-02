@@ -14,6 +14,7 @@ import {
   insertRegistration,
   eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
+import { countCheckIns } from "@/convex/lib/checkInCounts";
 import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
@@ -74,7 +75,7 @@ async function seedOriginal(t: TestApp) {
     const organization = await insertOrganization(ctx);
     const event = await insertEvent(ctx, { orgId: organization._id, status: "open" });
     const { user } = await insertAdmin(ctx, organization._id);
-    const { registration } = await insertRegistration(ctx, { event });
+    const { registration, ticket } = await insertRegistration(ctx, { event });
 
     await ctx.db.insert("participantFields", {
       eventId: event._id,
@@ -201,12 +202,15 @@ async function seedOriginal(t: TestApp) {
       allowMultipleRegistrationsPerEmail: true,
       waitlistConfirmationText: "We will email you.",
       bannerStorageId,
-      releasedRegistrationCount: 1,
-      registeredCount: 3,
-      checkedInCount: 2,
-      heldCount: 5,
     });
-    await addRegistrationCounts(ctx, event._id, { waitlistCount: 1 });
+    await addRegistrationCounts(ctx, event._id, {
+      releasedRegistrationCount: 1,
+      heldCount: 5,
+      waitlistCount: 1,
+    });
+    await countCheckIns(ctx, event._id, [
+      { ticketId: ticket._id, attendees: 1, sessions: { [event.activeCheckInSessionId]: 1 } },
+    ]);
 
     return { event, user, bannerStorageId, sponsorStorageId };
   });
@@ -232,15 +236,8 @@ test("duplicating an event copies its reusable setup into a fresh draft", async 
   expect(duplicated.isPublic).toBe(false);
   expect(duplicated.previewToken).toBeTruthy();
   expect(duplicated.registeredCount).toBe(0);
-  expect(duplicated.releasedRegistrationCount ?? 0).toBe(0);
+  expect(duplicated.releasedRegistrationCount).toBe(0);
   expect(duplicated.checkedInCount).toBe(0);
-
-  const stored = await t.run(async (ctx) => await ctx.db.get("events", duplicatedEventId));
-
-  expect(stored?.registeredCount).toBeUndefined();
-  expect(stored?.heldCount).toBeUndefined();
-  expect(stored?.checkedInCount).toBeUndefined();
-  expect(stored?.releasedRegistrationCount).toBeUndefined();
   expect(duplicated.waitlistCount).toBe(0);
   expect(duplicated.heldCount).toBe(0);
   expect(duplicated.updatedAt).toBeGreaterThanOrEqual(seeded.event.updatedAt);

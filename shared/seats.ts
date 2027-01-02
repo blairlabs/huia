@@ -23,7 +23,7 @@ export function isEventFull(event: CountedEvent): boolean {
   return event.capacity > 0 && freeSeats(event) <= 0;
 }
 
-/** Counts all retained Registrations, including those whose seats have been released, from counts as `readRegistrationCounts` returns them: an Event document's stored counts are optional, so passing one does not typecheck. */
+/** Counts all retained Registrations, including those whose seats have been released, from counts as `readRegistrationCounts` returns them. */
 export function countRegistrations(event: {
   readonly registeredCount: number;
   readonly releasedRegistrationCount: number;

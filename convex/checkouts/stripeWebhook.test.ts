@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
@@ -80,9 +81,10 @@ test("completion reports a missing Checkout and a missing Event separately so th
 
 test("overflow completion also stores the PaymentIntent", async () => {
   const { t, prepared, event } = await setupCheckout();
-  await t.run(
-    async (ctx) => await ctx.db.patch("events", event._id, { capacity: 1, registeredCount: 1 }),
-  );
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { capacity: 1 });
+    await addRegistrationCounts(ctx, event._id, { registeredCount: 1 });
+  });
   expect(
     await t.mutation(internal.checkouts.lifecycle.complete, {
       stripeSessionId: "cs_test_reconcile",

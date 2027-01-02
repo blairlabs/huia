@@ -57,21 +57,9 @@ async function countsRow(
     .unique();
 }
 
-function storedCounts(stored: Doc<"events"> | null): RegistrationCounts {
-  return {
-    registeredCount: stored?.registeredCount ?? 0,
-    heldCount: stored?.heldCount ?? 0,
-    releasedRegistrationCount: stored?.releasedRegistrationCount ?? 0,
-    waitlistCount: 0,
-  };
-}
-
-/** Add `rows` to `base` without flooring. */
-function summedCounts(
-  base: RegistrationCounts,
-  rows: ReadonlyArray<Doc<"eventRegistrationCounts">>,
-): RegistrationCounts {
-  const total = { ...base };
+/** Sum `rows` without flooring. */
+function summedCounts(rows: ReadonlyArray<Doc<"eventRegistrationCounts">>): RegistrationCounts {
+  const total = { ...ZERO_COUNTS };
 
   for (const row of rows) {
     for (const field of COUNT_FIELDS) total[field] += row[field];
@@ -90,24 +78,18 @@ function flooredCounts(counts: RegistrationCounts): RegistrationCounts {
 }
 
 /**
- * Read an Event's Registration counts: its `eventRegistrationCounts` rows added to the counts the stored Event document held before they moved there, each floored at zero.
- * Takes an id and reads the stored Event itself, so a caller can't pass an Event whose counts were already filled in and count them twice.
+ * Read an Event's Registration counts: the sum of its `eventRegistrationCounts` rows, each count floored at zero.
  * Reads at most `REGISTRATION_COUNT_SHARDS` rows, which Registrations, Seat holds, releases and Waitlist changes write, so read them only where counts are used: Capacity checks and pages that show them.
  */
 export async function readRegistrationCounts(
   ctx: QueryCtx,
   eventId: Id<"events">,
 ): Promise<RegistrationCounts> {
-  const [stored, rows] = await Promise.all([
-    ctx.db.get("events", eventId),
-    countsRows(ctx, eventId),
-  ]);
-
-  return flooredCounts(summedCounts(storedCounts(stored), rows));
+  return flooredCounts(summedCounts(await countsRows(ctx, eventId)));
 }
 
 /**
- * Return each Event with its Registration counts. `events` must be documents as stored: their own counts are the base the rows are added to, so passing filled-in Events would count twice.
+ * Return each Event with its Registration counts.
  * Reads the whole `eventRegistrationCounts` table in one range when it holds at most `rowLimit` rows, which is cheaper than one range per Event; otherwise reads per Event.
  */
 export async function withEachRegistrationCounts(
@@ -132,11 +114,11 @@ export async function withEachRegistrationCounts(
 
   return events.map((event) => ({
     ...event,
-    ...flooredCounts(summedCounts(storedCounts(event), rowsByEvent.get(event._id) ?? [])),
+    ...flooredCounts(summedCounts(rowsByEvent.get(event._id) ?? [])),
   }));
 }
 
-/** Return `event` with its Registration counts read by `readRegistrationCounts`, replacing whatever counts `event` carries. */
+/** Return `event` with its Registration counts read by `readRegistrationCounts`. */
 export async function withRegistrationCounts(
   ctx: QueryCtx,
   event: Doc<"events">,
@@ -150,10 +132,9 @@ export async function readIsEventFull(ctx: QueryCtx, event: Doc<"events">): Prom
 }
 
 /**
- * Add `change` to an Event's Registration counts and never write the Event. The rows hold signed changes since counts left the Event; `readRegistrationCounts` adds the stored Event's counts.
- * A capacity-limited Event (or a deleted one) adds to `CAPACITY_SHARD`, reading every row first so each total floors at zero as the counts on the Event did; its Capacity check reads the same rows, so concurrent Registrations conflict and Convex retries them.
+ * Add `change` to an Event's Registration counts and never write the Event. Each row holds the sum of its signed changes, so one row alone can be negative.
+ * A capacity-limited Event (or a deleted one) adds to `CAPACITY_SHARD`, reading every row first so each total floors at zero; its Capacity check reads the same rows, so concurrent Registrations conflict and Convex retries them.
  * An unlimited Event adds to one random row and reads no other, so concurrent Registrations rarely conflict; its totals floor at zero when read. A Capacity change reads every row and writes the Event, so it conflicts with an in-flight unlimited Registration rather than missing it.
- * Takes an id and reads the stored Event itself, like `readRegistrationCounts`, so the base is never a caller's filled-in copy.
  */
 export async function addRegistrationCounts(
   ctx: MutationCtx,
@@ -162,9 +143,9 @@ export async function addRegistrationCounts(
 ): Promise<void> {
   if (COUNT_FIELDS.every((field) => (change[field] ?? 0) === 0)) return;
 
-  const stored = await ctx.db.get("events", eventId);
+  const event = await ctx.db.get("events", eventId);
 
-  if (stored && stored.capacity <= 0) {
+  if (event && event.capacity <= 0) {
     const shard = (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) % REGISTRATION_COUNT_SHARDS;
 
     await addToRow(ctx, eventId, shard, await countsRow(ctx, eventId, shard), change);
@@ -173,7 +154,7 @@ export async function addRegistrationCounts(
   }
 
   const rows = await countsRows(ctx, eventId);
-  const total = summedCounts(storedCounts(stored), rows);
+  const total = summedCounts(rows);
   const floored: Partial<RegistrationCounts> = {};
 
   for (const field of COUNT_FIELDS) {

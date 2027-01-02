@@ -8,6 +8,7 @@ import type { DiscountCodeCounters } from "@/shared/discount-codes";
 import schema from "@/convex/schema";
 import { reserveDiscountUseById } from "@/convex/discountCodes";
 import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { hashVerificationRequest } from "@/convex/lib/verificationCodes";
 import {
   insertAdmin,
@@ -494,7 +495,8 @@ test("a full Event gives a correct and a wrong discount code the same result and
   const { t, event } = await setUpEvent();
 
   await t.run(async (ctx) => {
-    await ctx.db.patch("events", event._id, { capacity: 1, registeredCount: 1 });
+    await ctx.db.patch("events", event._id, { capacity: 1 });
+    await addRegistrationCounts(ctx, event._id, { registeredCount: 1 });
   });
 
   const outcomeFor = async (email: string, discountCode: string) => {

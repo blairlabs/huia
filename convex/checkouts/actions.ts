@@ -387,7 +387,15 @@ export const createCheckout = verifiedSubmissionAction({
         if (paid.submitted.kind === "registered") {
           const consumed = await ctx.runMutation(
             internal.checkouts.lifecycle.consumeCodeForPaidCheckout,
-            { ...args, stripeSessionId: paid.stripeSessionId },
+            {
+              eventId: prep.eventId,
+              email: prep.email,
+              submissionKey: prep.submissionKey,
+              fingerprint: prep.fingerprint,
+              verificationCode: args.verificationCode,
+              verificationRequest: args.verificationRequest,
+              stripeSessionId: paid.stripeSessionId,
+            },
           );
 
           switch (consumed.kind) {

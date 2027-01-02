@@ -1777,16 +1777,16 @@ test("when two different keys race with the same unused code against a paid sess
   const first = await newTab();
   const second = { ...first, submissionKey: nextSubmissionKey() };
   const bothAtStripe = Promise.withResolvers<void>();
-  let expireCalls = 0;
+  let sessionReads = 0;
 
   Object.assign(stripe.first, PAID);
 
   await withFakeStripe(
     async (request) => {
-      if (request.method === "POST" && request.path.endsWith("/expire")) {
-        expireCalls += 1;
+      if (request.method === "GET" && request.path.startsWith("/v1/checkout/sessions/")) {
+        sessionReads += 1;
 
-        if (expireCalls === 2) bothAtStripe.resolve();
+        if (sessionReads === 2) bothAtStripe.resolve();
 
         await bothAtStripe.promise;
       }
@@ -1799,6 +1799,7 @@ test("when two different keys race with the same unused code against a paid sess
         t.action(api.checkouts.actions.createCheckout, second),
       ]);
 
+      expect(sessionReads).toBe(2);
       expect(outcomes.filter((outcome) => outcome.kind === "registered")).toEqual([TICKET_READY]);
       expect(outcomes.filter((outcome) => outcome.kind === "code-rejected")).toHaveLength(1);
     },

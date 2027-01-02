@@ -111,14 +111,14 @@ async function submissionFingerprint(
 /** Checks a Checkout submission's Verification code against its Event and email. */
 async function checkSubmissionCode(
   ctx: MutationCtx,
-  draft: CheckoutDraft,
+  target: { eventId: Id<"events">; email: string },
   args: { verificationCode: string; verificationRequest: string },
 ) {
   return await checkVerificationCodeFor(
     ctx,
     {
-      eventId: draft.event._id,
-      email: draft.email,
+      eventId: target.eventId,
+      email: target.email,
       code: parseOrThrow(verificationCodeSchema, args.verificationCode),
       request: args.verificationRequest,
     },
@@ -666,17 +666,6 @@ async function findCheckout(
   return null;
 }
 
-const checkoutSubmissionArgs = {
-  eventSlug: v.string(),
-  attendeeName: v.string(),
-  attendeeEmail: v.string(),
-  answers: participantAnswers,
-  discountCode: v.optional(v.string()),
-  submissionKey: v.string(),
-  verificationCode: v.string(),
-  verificationRequest: v.string(),
-};
-
 /**
  * Validates a public Checkout submission (Verification code, Allowlist, Discount Code, and
  * Capacity), reuses an eligible completed or pending Checkout attempt when possible, and either
@@ -696,7 +685,14 @@ const checkoutSubmissionArgs = {
  */
 export const prepare = internalMutation({
   args: {
-    ...checkoutSubmissionArgs,
+    eventSlug: v.string(),
+    attendeeName: v.string(),
+    attendeeEmail: v.string(),
+    answers: participantAnswers,
+    discountCode: v.optional(v.string()),
+    submissionKey: v.string(),
+    verificationCode: v.string(),
+    verificationRequest: v.string(),
     allowlistRevision: v.union(v.number(), v.null()),
     closedSessionIds: v.optional(v.array(v.string())),
   },
@@ -711,7 +707,11 @@ export const prepare = internalMutation({
     if (Result.isFailure(loaded)) return refusedCheckout(loaded.failure);
     const draft = loaded.success;
 
-    const check = await checkSubmissionCode(ctx, draft, args);
+    const check = await checkSubmissionCode(
+      ctx,
+      { eventId: draft.event._id, email: draft.email },
+      args,
+    );
 
     if (check.kind === "code-rejected") return check;
 
@@ -825,6 +825,16 @@ export const prepare = internalMutation({
       now,
     );
 
+    if (chosen.kind === "checkouts-to-close") {
+      return {
+        ...chosen,
+        eventId: draft.event._id,
+        email: draft.email,
+        submissionKey,
+        fingerprint,
+      };
+    }
+
     if (chosen.kind !== "chosen") return chosen;
 
     if (unusedCodeId) {
@@ -854,30 +864,34 @@ export const prepare = internalMutation({
 /**
  * Uses up a submission's unused Verification code once closing an earlier payment found it already
  * paid, recording that payment's Checkout so a replay of the same submission returns its Ticket and
- * the code cannot open another Checkout. Accepts a matching replay of the same submission and
- * rejects a code already consumed by a different submission or no longer valid.
+ * the code cannot open another Checkout. Returns `accepted` only after consuming the code or
+ * confirming a matching replay, and rejects any other state.
  *
- * @throws {ConvexError} When the Event is not public or the Participant details are invalid, as `prepare` already checked.
+ * @throws {ConvexError} When `verificationCode` is malformed.
  */
 export const consumeCodeForPaidCheckout = internalMutation({
-  args: { ...checkoutSubmissionArgs, stripeSessionId: v.string() },
+  args: {
+    eventId: v.id("events"),
+    email: v.string(),
+    submissionKey: v.string(),
+    fingerprint: v.string(),
+    verificationCode: v.string(),
+    verificationRequest: v.string(),
+    stripeSessionId: v.string(),
+  },
   handler: async (ctx, args) => {
-    const submissionKey = args.submissionKey.trim();
-    const loaded = await loadCheckoutDraft(ctx, args, submissionKey);
-
-    if (Result.isFailure(loaded)) return { kind: "accepted" as const };
-    const draft = loaded.success;
-
-    const check = await checkSubmissionCode(ctx, draft, args);
+    const check = await checkSubmissionCode(
+      ctx,
+      { eventId: args.eventId, email: args.email },
+      args,
+    );
 
     if (check.kind === "code-rejected") return check;
 
-    const fingerprint = await submissionFingerprint(ctx, draft, args.discountCode);
-
     if (check.kind === "replayed") {
       if (
-        check.outcome.submissionKey !== submissionKey ||
-        check.outcome.fingerprint !== fingerprint
+        check.outcome.submissionKey !== args.submissionKey ||
+        check.outcome.fingerprint !== args.fingerprint
       ) {
         return usedVerificationCodeRejected();
       }
@@ -887,14 +901,12 @@ export const consumeCodeForPaidCheckout = internalMutation({
 
     const paid = await checkoutByStripeSession(ctx, args.stripeSessionId);
 
-    if (paid?.detail.kind !== "completed" || fingerprint === null) {
-      return { kind: "accepted" as const };
-    }
+    if (paid?.detail.kind !== "completed") return usedVerificationCodeRejected();
 
     await consumeVerificationCode(ctx, check.verificationCodeId, {
       flow: "checkout",
-      submissionKey,
-      fingerprint,
+      submissionKey: args.submissionKey,
+      fingerprint: args.fingerprint,
       completedCheckoutId: paid._id,
     });
 

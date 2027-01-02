@@ -4,6 +4,7 @@ import { inTab } from "./browser.ts";
 import { cancelInBrowser, registerInBrowser, typeUntilFull } from "./browserVisitor.ts";
 import type { Person } from "./cast.ts";
 import { attempt, unexpectedReply } from "./client.ts";
+import { watchDashboard } from "./dashboardWatch.ts";
 import { doorsOpen, saveQr } from "./doorScenes.ts";
 import { eventIdOf, openHelper } from "./doors.ts";
 import { importDuringRush, importIntoFullFair, importOwnExport } from "./imports.ts";
@@ -127,6 +128,8 @@ const swarm: Scene = {
   name: "Registrations open and a swarm arrives",
   run: Effect.fnUntraced(function* (world) {
     yield* watchSeats(world);
+    /** The organiser's dashboard stays open until the rush is over. */
+    yield* Effect.forkScoped(carryOn(world)(watchDashboard(world)));
 
     /** The rush starts while one visitor's form is open and half filled in. */
     const opens = yield* Latch.make();

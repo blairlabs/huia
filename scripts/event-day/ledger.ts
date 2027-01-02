@@ -83,6 +83,7 @@ export const MOMENTS = [
   "people registered at the door while an email went out",
   "the organiser imported their own export",
   "the organiser scheduled a reminder during the rush",
+  "the organiser watched the dashboard during the rush",
 ] as const;
 
 /** One of `MOMENTS`. */

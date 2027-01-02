@@ -24,6 +24,11 @@ const BINARIES = path.join(homedir(), ".cache/convex/binaries");
 /** Kept between runs, so only the first one waits for dependencies to be prepared. */
 const VITE_CACHE_DIR = path.join(ROOT, "node_modules/.vite-event-day");
 
+/** The production build the simulation serves. It stays inside the repository, where its server finds the installed packages. */
+const BUILD_DIR = path.join(VITE_CACHE_DIR, "build");
+
+const VITE_PLUS = path.join(ROOT, "node_modules/.bin/vp");
+
 const STRIPE_LINE = "stripeLine";
 const WEBHOOK_LINE = "webhookLine";
 
@@ -80,11 +85,13 @@ const commandFailed = (what: string, output: string) =>
     message: `${what} failed: ${output.trim().slice(-2_000) || "it printed nothing"}. Fix the cause and run the simulation again.`,
   });
 
-const run = Effect.fnUntraced(function* (what: string, command: string, args: readonly string[]) {
-  const { code, stdout, stderr } = yield* runCommand(command, args, {
-    cwd: ROOT,
-    env: isolatedEnv(),
-  }).pipe(
+const run = Effect.fnUntraced(function* (
+  what: string,
+  command: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = isolatedEnv(),
+) {
+  const { code, stdout, stderr } = yield* runCommand(command, args, { cwd: ROOT, env }).pipe(
     Effect.catchTag("CommandSpawnError", ({ message }) =>
       Effect.fail(commandFailed(what, message)),
     ),
@@ -242,7 +249,6 @@ export const startServices = Effect.fn("startServices")(function* (
 
   const authProcess = localAuthService.process(ports);
   const stripeProcess = stripeEmulatorService.process(ports);
-  const appProcess = appService.process(ports);
 
   /** The issuer's own command, with its seed and key files moved into `directory`. */
   const authArgs = authProcess.args.map((arg, index, args) => {
@@ -270,19 +276,34 @@ export const startServices = Effect.fn("startServices")(function* (
     },
     cwd: ROOT,
   });
+
+  /** The build reads these to put them into the page, and its server reads them again when it starts. */
+  const appEnv = {
+    ...isolatedEnv(),
+    ...appService.viteEnv?.(ports),
+    VITE_CONVEX_URL: convexUrl,
+    VITE_CONVEX_SITE_URL: siteUrl,
+    VITE_SENTRY_DSN: "",
+    HUIA_VITE_CACHE_DIR: VITE_CACHE_DIR,
+  };
+
+  /** The crowd meets the app as it is deployed: minified, rendered on the server once, and without the dev server's module graph. */
+  yield* run("Building the app", VITE_PLUS, ["build", ".", "--outDir", BUILD_DIR], appEnv);
   yield* group.start({
     name: appService.name,
-    command: appProcess.command,
-    /** Visitors connect from several IPv4 loopback addresses, and `localhost` alone may mean only IPv6. */
-    args: [...appProcess.args, "--host", LOOPBACK_HOST],
-    env: {
-      ...isolatedEnv(),
-      ...appService.viteEnv?.(ports),
-      VITE_CONVEX_URL: convexUrl,
-      VITE_CONVEX_SITE_URL: siteUrl,
-      VITE_SENTRY_DSN: "",
-      HUIA_VITE_CACHE_DIR: VITE_CACHE_DIR,
-    },
+    command: VITE_PLUS,
+    args: [
+      "preview",
+      "--outDir",
+      BUILD_DIR,
+      "--port",
+      String(portOf(ports, appService.name)),
+      "--strictPort",
+      /** Visitors connect from several IPv4 loopback addresses, and `localhost` alone may mean only IPv6. */
+      "--host",
+      LOOPBACK_HOST,
+    ],
+    env: appEnv,
     cwd: ROOT,
   });
 

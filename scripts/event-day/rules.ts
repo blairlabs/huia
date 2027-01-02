@@ -346,6 +346,13 @@ const CAUSES_BY_STEP = new Map<string, readonly RefusalCause[]>([
 ]);
 
 /** Longest anyone should wait at each step, from what people put up with rather than from how fast the app is today. Solving spam checks is left out, because one computer does it for the whole crowd. */
+/** Dashboard steps the organiser repeats through the rush, each timed as `Browser: <step>`. */
+export const DASHBOARD_STEPS = {
+  participants: "Open the participants during the rush",
+  search: "Search the participants during the rush",
+  overview: "Open the overview during the rush",
+} as const;
+
 const LONGEST_WAIT_SECONDS = {
   "Load the event page": 5,
   "Ask for a verification code": 10,
@@ -356,6 +363,9 @@ const LONGEST_WAIT_SECONDS = {
   "Load a ticket page": 5,
   "Show the ticket QR code": 5,
   "Scan a ticket": 3,
+  [`Browser: ${DASHBOARD_STEPS.participants}`]: 5,
+  [`Browser: ${DASHBOARD_STEPS.search}`]: 3,
+  [`Browser: ${DASHBOARD_STEPS.overview}`]: 5,
 } as const;
 
 /**

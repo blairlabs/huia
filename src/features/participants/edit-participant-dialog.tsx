@@ -4,12 +4,13 @@ import { api } from "@/convex/_generated/api";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/form-dialog";
 import { Stack } from "@/components/layout";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Fieldset, FieldsetLegend } from "@/components/ui/fieldset";
 import { ParticipantAnswerField } from "@/features/participants/participant-answer-field";
 import { participantSchema } from "@/features/participants/participant-form";
 import type { ParticipantFormValues } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
-import { truncate } from "@/shared/notification-content";
 import {
   checkInSessionLabel,
   diffSessionCheckIns,
@@ -64,28 +65,50 @@ function storedAnswers(reg: Registration, fields: ParticipantField[]) {
   );
 }
 
-const SHOWN_VALUE_MAX_CHARS = 200;
+/** Whether any value someone else changed meanwhile is still shown beside its field. */
+function hasChangedMeanwhile(changed: RegistrationDetails, fields: ParticipantField[]): boolean {
+  return (
+    changed.attendeeName !== undefined ||
+    changed.attendeeEmail !== undefined ||
+    fields.some(({ _id }) => changed.answers?.[_id] !== undefined)
+  );
+}
 
-function changedMeanwhileMessage(stored: RegistrationDetails, fields: ParticipantField[]): string {
-  const values = [
-    { label: "Name", value: stored.attendeeName },
-    { label: "Email", value: stored.attendeeEmail },
-    ...fields.map(({ _id, label, options }) => {
-      const answer = stored.answers?.[_id];
-
-      return { label, value: answer === undefined ? undefined : formatAnswer(answer, options) };
-    }),
-  ];
-
-  const changes = values.flatMap(({ label, value }) => {
-    if (value === undefined) return [];
-
-    return value === ""
-      ? [`${label} was cleared`]
-      : [`${label} was changed to "${truncate(value, SHOWN_VALUE_MAX_CHARS)}"`];
-  });
-
-  return `While you were editing: ${changes.join("; ")}. Save again to use your version.`;
+/** Callout beneath a field showing the value someone else saved there while this organiser was editing, with a button to use it. */
+function ChangedMeanwhileCallout({
+  label,
+  value,
+  onUse,
+}: {
+  label: string;
+  value: string;
+  onUse: () => void;
+}) {
+  return (
+    <Alert variant="warning">
+      <AlertTitle>
+        {value === "" ? "Cleared while you were editing." : "Changed while you were editing:"}
+      </AlertTitle>
+      {value === "" ? null : (
+        <AlertDescription className="min-w-0">
+          <p className="max-h-24 select-text overflow-y-auto whitespace-pre-wrap break-words text-foreground">
+            {value}
+          </p>
+        </AlertDescription>
+      )}
+      <AlertAction>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          aria-label={`Use this value for ${label}`}
+          onClick={onUse}
+        >
+          Use this value
+        </Button>
+      </AlertAction>
+    </Alert>
+  );
 }
 
 function EditParticipantFields({
@@ -93,11 +116,15 @@ function EditParticipantFields({
   fields,
   sessions,
   initialCheckIns,
+  changedMeanwhile,
+  onChangedMeanwhile,
 }: {
   reg: Registration;
   fields: ParticipantField[];
   sessions: readonly CheckInSession[];
   initialCheckIns: Readonly<Record<string, boolean>>;
+  changedMeanwhile: RegistrationDetails;
+  onChangedMeanwhile: (changed: RegistrationDetails) => void;
 }) {
   const form = useAppFormContext({
     defaultValues: {
@@ -111,23 +138,49 @@ function EditParticipantFields({
   const restricted = Boolean(reg.ticket?.restriction);
   const soleSession = sessions.length === 1 ? sessions[0] : undefined;
 
+  const { attendeeName: changedName, attendeeEmail: changedEmail, answers } = changedMeanwhile;
+
   return (
     <>
-      <form.AppField name="attendeeName">
-        {(field) => (
-          <field.TextField id={`participant-${reg._id}-name`} label="Name" required autoFocus />
-        )}
-      </form.AppField>
-      <form.AppField name="attendeeEmail">
-        {(field) => (
-          <field.TextField
-            id={`participant-${reg._id}-email`}
-            label="Email"
-            type="email"
-            required
+      <Stack gap={2}>
+        <form.AppField name="attendeeName">
+          {(field) => (
+            <field.TextField id={`participant-${reg._id}-name`} label="Name" required autoFocus />
+          )}
+        </form.AppField>
+        {changedName === undefined ? null : (
+          <ChangedMeanwhileCallout
+            label="Name"
+            value={changedName}
+            onUse={() => {
+              form.setFieldValue("attendeeName", changedName);
+              onChangedMeanwhile({ ...changedMeanwhile, attendeeName: undefined });
+            }}
           />
         )}
-      </form.AppField>
+      </Stack>
+      <Stack gap={2}>
+        <form.AppField name="attendeeEmail">
+          {(field) => (
+            <field.TextField
+              id={`participant-${reg._id}-email`}
+              label="Email"
+              type="email"
+              required
+            />
+          )}
+        </form.AppField>
+        {changedEmail === undefined ? null : (
+          <ChangedMeanwhileCallout
+            label="Email"
+            value={changedEmail}
+            onUse={() => {
+              form.setFieldValue("attendeeEmail", changedEmail);
+              onChangedMeanwhile({ ...changedMeanwhile, attendeeEmail: undefined });
+            }}
+          />
+        )}
+      </Stack>
       {soleSession ? (
         <form.AppField name={`sessionCheckIns.${soleSession.id}`}>
           {(field) => (
@@ -165,18 +218,40 @@ function EditParticipantFields({
           </Stack>
         </Fieldset>
       )}
-      {fields.map((participantField) => (
-        <ParticipantAnswerField
-          key={participantField._id}
-          regId={reg._id}
-          participantField={participantField}
-        />
-      ))}
+      {fields.map((participantField) => {
+        const { _id, label, options } = participantField;
+        const changed = answers?.[_id];
+
+        return (
+          <Stack key={_id} gap={2}>
+            <ParticipantAnswerField regId={reg._id} participantField={participantField} />
+            {changed === undefined ? null : (
+              <ChangedMeanwhileCallout
+                label={label}
+                value={formatAnswer(changed, options)}
+                onUse={() => {
+                  // SAFETY: the path is built from the answer field id and matches the form's answer path, as in ParticipantAnswerField.
+                  form.setFieldValue(
+                    `answers.${_id}` as `answers.${string}`,
+                    initialAnswer(changed),
+                  );
+                  onChangedMeanwhile({
+                    ...changedMeanwhile,
+                    answers: Object.fromEntries(
+                      Object.entries(answers ?? {}).filter(([fieldId]) => fieldId !== _id),
+                    ),
+                  });
+                }}
+              />
+            )}
+          </Stack>
+        );
+      })}
     </>
   );
 }
 
-/** Edit a Registration's details, Participant Field answers, and per-session Check-in status. Saves only what this person changed, and asks before replacing something another person changed while the dialog was open. */
+/** Edit a Registration's details, Participant Field answers, and per-session Check-in status. Saves only what this person changed, and shows beside its field anything another person changed while the dialog was open, so saving again replaces it only on purpose. */
 export function EditParticipantDialog({
   reg,
   fields,
@@ -208,13 +283,17 @@ export function EditParticipantDialog({
   }));
 
   const [shown, setShown] = useState(opened);
+  const [changedMeanwhile, setChangedMeanwhile] = useState<RegistrationDetails>({});
 
   return (
     <FormDialog<ParticipantFormValues>
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        if (!next) setChangedMeanwhile({});
+        onOpenChange(next);
+      }}
       title="Edit participant"
-      submitLabel="Save changes"
+      submitLabel={hasChangedMeanwhile(changedMeanwhile, fields) ? "Save anyway" : "Save changes"}
       errorLabel="Could not update participant"
       requireDirty
       defaultValues={mountedDefaults}
@@ -259,8 +338,9 @@ export function EditParticipantDialog({
             const { answers, ...details } = saved.stored;
 
             setShown({ ...shown, ...details, answers: { ...shown.answers, ...answers } });
+            setChangedMeanwhile(saved.stored);
 
-            return { ok: false, error: changedMeanwhileMessage(saved.stored, fields) };
+            return { ok: false };
           }
 
           default:
@@ -273,6 +353,8 @@ export function EditParticipantDialog({
         fields={fields}
         sessions={sessions}
         initialCheckIns={mountedDefaults.sessionCheckIns}
+        changedMeanwhile={changedMeanwhile}
+        onChangedMeanwhile={setChangedMeanwhile}
       />
     </FormDialog>
   );

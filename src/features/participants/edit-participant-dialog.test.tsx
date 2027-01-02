@@ -7,18 +7,24 @@ import { EditParticipantDialog } from "@/features/participants/edit-participant-
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 import { toast } from "@/lib/toast";
 import { asId } from "@/shared/ids";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const DIETARY = asId<"participantFields">("dietary");
 const NOTES = asId<"participantFields">("notes");
+const TALK = asId<"participantFields">("talk");
 
-function textField(id: typeof DIETARY, label: string): ParticipantField {
+function textField(
+  id: typeof DIETARY,
+  label: string,
+  type: ParticipantField["type"] = "text",
+): ParticipantField {
   return {
     _id: id,
     _creationTime: 0,
     eventId: asId<"events">("event"),
     key: id,
     label,
-    type: "text",
+    type,
     required: false,
     filledBy: "participant",
     order: 0,
@@ -31,7 +37,11 @@ function textField(id: typeof DIETARY, label: string): ParticipantField {
   };
 }
 
-const FIELDS = [textField(DIETARY, "Dietary needs"), textField(NOTES, "Notes")];
+const FIELDS = [
+  textField(DIETARY, "Dietary needs"),
+  textField(NOTES, "Notes"),
+  textField(TALK, "Talk topics", "textarea"),
+];
 
 const REG: Registration = {
   _id: asId<"registrations">("registration"),
@@ -59,6 +69,41 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The input for `field`, a Participant Field id or `name` or `email`. */
+function fieldInput(field: string) {
+  return document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    `#participant-registration-${field}`,
+  );
+}
+
+/** The button whose accessible name is `name`. */
+function buttonNamed(name: string) {
+  const found = [...document.querySelectorAll("button")].find(
+    (candidate) => (candidate.getAttribute("aria-label") ?? candidate.textContent) === name,
+  );
+
+  if (!found) throw new Error(`No button named "${name}"`);
+
+  return found;
+}
+
+/** The callouts showing what someone else changed meanwhile, in page order. */
+function changedMeanwhile() {
+  return [...document.querySelectorAll<HTMLElement>('[role="alert"]')];
+}
+
+/** Whether `second` comes after `first` in the page. */
+function follows(first: Element | null, second: Element | null) {
+  return Boolean(
+    first && second && first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+}
+
+/** Whether `element` comes after `after` and, when given, before `before`. */
+function isBetween(element: Element, after: Element | null, before?: Element | null) {
+  return follows(after, element) && (before === undefined || follows(element, before));
+}
+
 /** Opens the dialog, answering its saves with `results` in order. */
 function openDialog(...results: unknown[]) {
   const convex = new ConvexReactClient("https://example.convex.cloud");
@@ -77,7 +122,7 @@ function openDialog(...results: unknown[]) {
     await convex.close();
   });
 
-  const render = (fields: ParticipantField[]) =>
+  const render = (fields: ParticipantField[], open = true) =>
     act(() =>
       root.render(
         <ConvexProvider client={convex}>
@@ -85,7 +130,7 @@ function openDialog(...results: unknown[]) {
             reg={REG}
             fields={fields}
             sessions={[]}
-            open
+            open={open}
             onOpenChange={onOpenChange}
           />
         </ConvexProvider>,
@@ -99,15 +144,28 @@ function openDialog(...results: unknown[]) {
     save,
     /** Shows a different set of questions, as when someone adds or archives one. */
     showFields: render,
+    /** Closes the dialog with its Cancel button and opens it again. */
+    cancelAndReopen: () => {
+      act(() => buttonNamed("Cancel").click());
+      render(FIELDS, false);
+      render(FIELDS);
+    },
+    input: fieldInput,
+    changedMeanwhile,
+    /** The text of each callout showing what someone else changed meanwhile, in page order. */
+    changedMeanwhileText: () => changedMeanwhile().map((callout) => callout.textContent),
+    submitLabel: () => document.querySelector('button[type="submit"]')?.textContent,
+    click: (name: string) => act(() => buttonNamed(name).click()),
     type: (field: string, value: string) => {
-      const input = document.querySelector<HTMLInputElement>(`#participant-registration-${field}`);
+      const element = fieldInput(field);
 
       act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-          input,
+        if (!element) throw new Error(`No input for ${field}`);
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value")?.set?.call(
+          element,
           value,
         );
-        input?.dispatchEvent(new Event("input", { bubbles: true }));
+        element.dispatchEvent(new Event("input", { bubbles: true }));
       });
     },
     submit: () =>
@@ -138,22 +196,36 @@ test("saving sends only what this organiser changed, and an answer they emptied 
   expect(dialog.onOpenChange).toHaveBeenCalledWith(false);
 });
 
-test("an answer someone else changed is shown before a second save replaces it, and kept if this organiser puts theirs back", async () => {
+test("what someone else changed is shown beneath each clashing field until saving anyway replaces it, and kept if this organiser puts theirs back", async () => {
   const error = vi.spyOn(toast, "error").mockReturnValue();
 
   const dialog = openDialog(
-    { kind: "changedMeanwhile", stored: { answers: { [DIETARY]: "Allergic to nuts" } } },
+    {
+      kind: "changedMeanwhile",
+      stored: { attendeeName: "Anne Tui", answers: { [DIETARY]: "Allergic to nuts" } },
+    },
     { kind: "saved" },
     { kind: "saved" },
   );
 
+  dialog.type("name", "Ana Tui");
   dialog.type(DIETARY, "Vegan");
   await dialog.submit();
 
-  expect(error).toHaveBeenCalledWith(
-    'While you were editing: Dietary needs was changed to "Allergic to nuts". Save again to use your version.',
-  );
+  expect(error).not.toHaveBeenCalled();
   expect(dialog.onOpenChange).not.toHaveBeenCalled();
+
+  const [name, dietary, ...others] = dialog.changedMeanwhile();
+
+  expect(others.map((callout) => callout.textContent)).toEqual([]);
+  expect(name?.textContent).toBe("Changed while you were editing:Anne TuiUse this value");
+  expect(isBetween(itemAt([name], 0), dialog.input("name"), dialog.input("email"))).toBe(true);
+  expect(dietary?.textContent).toBe(
+    "Changed while you were editing:Allergic to nutsUse this value",
+  );
+  expect(isBetween(itemAt([dietary], 0), dialog.input(DIETARY), dialog.input(NOTES))).toBe(true);
+  expect(dialog.input(DIETARY)?.value).toBe("Vegan");
+  expect(dialog.submitLabel()).toBe("Save anyway");
 
   await dialog.submit();
 
@@ -161,14 +233,85 @@ test("an answer someone else changed is shown before a second save replaces it, 
     expect.anything(),
     {
       registrationId: REG._id,
+      attendeeName: "Ana Tui",
       answers: { [DIETARY]: "Vegan" },
-      replacing: { answers: { [DIETARY]: "Allergic to nuts" } },
+      replacing: { attendeeName: "Anne Tui", answers: { [DIETARY]: "Allergic to nuts" } },
     },
     expect.anything(),
   );
   expect(dialog.onOpenChange).toHaveBeenCalledWith(false);
+  expect(dialog.changedMeanwhileText()).toEqual([]);
+  expect(dialog.submitLabel()).toBe("Save changes");
 
   dialog.type(DIETARY, "");
+  dialog.type("email", "anna@example.com");
+  await dialog.submit();
+
+  expect(dialog.save).toHaveBeenLastCalledWith(
+    expect.anything(),
+    {
+      registrationId: REG._id,
+      attendeeName: "Ana Tui",
+      attendeeEmail: "anna@example.com",
+      answers: {},
+      replacing: { attendeeName: "Anne Tui", attendeeEmail: "ana@example.com", answers: {} },
+    },
+    expect.anything(),
+  );
+});
+
+test("a long multi-line answer is shown whole in a scrolling callout, and a cleared one as cleared", async () => {
+  const talk = `Community energy projects.\n\nHow councils can help. ${"More detail. ".repeat(60)}`;
+
+  const dialog = openDialog({
+    kind: "changedMeanwhile",
+    stored: { answers: { [NOTES]: null, [TALK]: talk } },
+  });
+
+  dialog.type(NOTES, "Arrives early");
+  dialog.type(TALK, "Transport");
+  await dialog.submit();
+
+  const [notes, talkTopics, ...others] = dialog.changedMeanwhile();
+
+  expect(others.map((callout) => callout.textContent)).toEqual([]);
+  expect(notes?.textContent).toBe("Cleared while you were editing.Use this value");
+  expect(isBetween(itemAt([notes], 0), dialog.input(NOTES), dialog.input(TALK))).toBe(true);
+  expect(isBetween(itemAt([talkTopics], 0), dialog.input(TALK))).toBe(true);
+
+  const value = talkTopics?.querySelector("p");
+
+  expect(value?.textContent).toBe(talk);
+  expect(value?.className).toContain("whitespace-pre-wrap");
+  expect(value?.className).toContain("max-h-24");
+  expect(value?.className).toContain("overflow-y-auto");
+});
+
+test("using someone else's value fills its field and clears its callout", async () => {
+  const dialog = openDialog(
+    {
+      kind: "changedMeanwhile",
+      stored: { answers: { [DIETARY]: "Allergic to nuts", [NOTES]: null } },
+    },
+    { kind: "saved" },
+  );
+
+  dialog.type(DIETARY, "Vegan");
+  dialog.type(NOTES, "Arrives early");
+  await dialog.submit();
+
+  dialog.click("Use this value for Dietary needs");
+
+  expect(dialog.input(DIETARY)?.value).toBe("Allergic to nuts");
+  expect(dialog.changedMeanwhileText()).toEqual(["Cleared while you were editing.Use this value"]);
+  expect(dialog.submitLabel()).toBe("Save anyway");
+
+  dialog.click("Use this value for Notes");
+
+  expect(dialog.input(NOTES)?.value).toBe("");
+  expect(dialog.changedMeanwhileText()).toEqual([]);
+  expect(dialog.submitLabel()).toBe("Save changes");
+
   dialog.type("name", "Ana Tui");
   await dialog.submit();
 
@@ -177,11 +320,51 @@ test("an answer someone else changed is shown before a second save replaces it, 
     {
       registrationId: REG._id,
       attendeeName: "Ana Tui",
-      answers: {},
-      replacing: { attendeeName: "Anna Tui", answers: {} },
+      answers: { [DIETARY]: "Allergic to nuts", [NOTES]: null },
+      replacing: {
+        attendeeName: "Anna Tui",
+        answers: { [DIETARY]: "Allergic to nuts", [NOTES]: null },
+      },
     },
     expect.anything(),
   );
+});
+
+test("another clash on saving anyway shows only the fields that clashed this time", async () => {
+  const dialog = openDialog(
+    { kind: "changedMeanwhile", stored: { answers: { [DIETARY]: "Allergic to nuts" } } },
+    { kind: "changedMeanwhile", stored: { answers: { [NOTES]: "Leaves early" } } },
+  );
+
+  dialog.type(DIETARY, "Vegan");
+  dialog.type(NOTES, "Arrives early");
+  await dialog.submit();
+  await dialog.submit();
+
+  const [notes, ...others] = dialog.changedMeanwhile();
+
+  expect(others.map((callout) => callout.textContent)).toEqual([]);
+  expect(notes?.textContent).toBe("Changed while you were editing:Leaves earlyUse this value");
+  expect(isBetween(itemAt([notes], 0), dialog.input(NOTES), dialog.input(TALK))).toBe(true);
+  expect(dialog.submitLabel()).toBe("Save anyway");
+});
+
+test("closing the dialog clears what someone else changed, so it reopens as it started", async () => {
+  const dialog = openDialog({
+    kind: "changedMeanwhile",
+    stored: { answers: { [DIETARY]: "Allergic to nuts" } },
+  });
+
+  dialog.type(DIETARY, "Vegan");
+  await dialog.submit();
+
+  expect(dialog.changedMeanwhileText()).toHaveLength(1);
+
+  dialog.cancelAndReopen();
+
+  expect(dialog.onOpenChange).toHaveBeenCalledWith(false);
+  expect(dialog.changedMeanwhileText()).toEqual([]);
+  expect(dialog.submitLabel()).toBe("Save changes");
 });
 
 test("only answers still shown and really changed are sent, with a question added meanwhile as unanswered", async () => {

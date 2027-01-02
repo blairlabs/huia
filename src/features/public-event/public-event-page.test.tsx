@@ -13,37 +13,20 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import { PublicEventPage } from "@/features/public-event/public-event-page";
-import { TEST_PUBLIC_EVENT } from "@/features/public-event/public-event-test-helper";
+import { testPublicEvent } from "@/features/public-event/public-event-test-helper";
+import type { TestPublicEventChange } from "@/features/public-event/public-event-test-helper";
 import {
   registrationFormLoader,
   waitlistFormLoader,
 } from "@/features/public-event/registration-form-loaders";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
-import type { PublicEvent } from "@/features/public-event/use-public-event";
+import {
+  clearCheckoutAttempt,
+  saveCheckoutAttempt,
+} from "@/features/registration/checkout-attempt";
 import { asId } from "@/shared/ids";
 
 const LAST_SEAT_TAKEN = "The last seat was just taken. You can join the waitlist instead.";
-
-function publicEvent(slug: string, isFull: boolean): PublicEvent {
-  return {
-    org: {
-      _id: asId("org"),
-      name: "Wrenfield Commons",
-      timeZone: "Pacific/Auckland",
-      accentColor: undefined,
-      termsUrl: undefined,
-      privacyUrl: undefined,
-      refundPolicyUrl: undefined,
-      links: [],
-      iconUrl: null,
-    },
-    event: { ...TEST_PUBLIC_EVENT, _id: asId(slug), name: slug, slug, isFull },
-    fields: [
-      { _id: asId("diet"), label: "Diet", type: "text", required: false, options: [] },
-      { _id: asId("photos"), label: "Photos", type: "checkbox", required: false, options: [] },
-    ],
-  };
-}
 
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -51,7 +34,7 @@ beforeEach(async () => {
 });
 
 /** Opens the Event's page with its registration form asked for, as `/events/$event/register` does. */
-function openRegisterPage({ isFull }: { isFull: boolean }) {
+function openRegisterPage(event: TestPublicEventChange = {}) {
   const convex = new ConvexReactClient("https://example.convex.cloud");
   vi.spyOn(convex, "mutation").mockReturnValue(new Promise(() => {}));
 
@@ -72,11 +55,13 @@ function openRegisterPage({ isFull }: { isFull: boolean }) {
     await convex.close();
   });
 
-  function show(slug: string, full: boolean) {
-    const loaded = publicEvent(slug, full);
+  /** Shows the page with the Event's latest data, as returned for `submissionKey` when given. */
+  function show(change: TestPublicEventChange, submissionKey?: string) {
+    const loaded = testPublicEvent(change);
+    const { slug } = loaded.event;
 
     act(() => {
-      queryClient.setQueryData(publicEventQuery(slug).queryKey, loaded);
+      queryClient.setQueryData(publicEventQuery(slug, submissionKey).queryKey, loaded);
       root.render(
         <RouterContextProvider router={router}>
           <QueryClientProvider client={queryClient}>
@@ -89,7 +74,7 @@ function openRegisterPage({ isFull }: { isFull: boolean }) {
     });
   }
 
-  show("workshop", isFull);
+  show(event);
 
   return { page, show };
 }
@@ -111,11 +96,11 @@ function type(page: HTMLElement, name: string, value: string) {
 }
 
 test("the waitlist form keeps the name and email typed before the last seat went, and says why it is there", () => {
-  const { page, show } = openRegisterPage({ isFull: false });
+  const { page, show } = openRegisterPage();
   type(page, "attendeeName", "Mere Tane");
   type(page, "attendeeEmail", "mere@example.com");
 
-  show("workshop", true);
+  show({ isFull: true });
 
   expect(usableInput(page, "attendeeName")).toBeUndefined();
   expect(usableInput(page, "name")?.value).toBe("Mere Tane");
@@ -123,24 +108,37 @@ test("the waitlist form keeps the name and email typed before the last seat went
   expect(page.querySelector("[role=alert]")?.textContent).toContain(LAST_SEAT_TAKEN);
 });
 
-test("someone who arrives at a full event gets an empty waitlist form and no message about the last seat", () => {
-  const { page } = openRegisterPage({ isFull: true });
+test("someone back from checkout to an event that was already full sees no message about the last seat", () => {
+  saveCheckoutAttempt("workshop", "submission-key");
+  onTestFinished(() => clearCheckoutAttempt("workshop"));
+  const { page, show } = openRegisterPage({ isFull: true });
+  expect(usableInput(page, "attendeeName")).toBeDefined();
+
+  show({ isFull: true }, "submission-key");
 
   expect(usableInput(page, "name")?.value).toBe("");
-  expect(page.querySelector("[role=alert]")?.textContent).toContain("Every spot for workshop");
-  expect(page.textContent).not.toContain(LAST_SEAT_TAKEN);
+  expect(page.querySelector("[role=alert]")?.textContent).toContain("Every spot for Workshop");
+});
+
+test("a full event that closes and reopens does not say the last seat was just taken", () => {
+  const { page, show } = openRegisterPage();
+
+  show({ status: "closed" });
+  show({ isFull: true });
+
+  expect(page.querySelector("[role=alert]")?.textContent).toContain("Every spot for Workshop");
 });
 
 test("the registration form comes back with every detail when a seat opens again", () => {
-  const { page, show } = openRegisterPage({ isFull: false });
+  const { page, show } = openRegisterPage();
   type(page, "attendeeName", "Mere Tane");
   type(page, "answers.diet", "Vegan");
   type(page, "discountCode", "EARLYBIRD");
   act(() => usableInput(page, "answers.photos")?.click());
 
-  show("workshop", true);
+  show({ isFull: true });
   expect(usableInput(page, "answers.diet")).toBeUndefined();
-  show("workshop", false);
+  show({ isFull: false });
 
   expect(usableInput(page, "attendeeName")?.value).toBe("Mere Tane");
   expect(usableInput(page, "answers.diet")?.value).toBe("Vegan");
@@ -150,10 +148,10 @@ test("the registration form comes back with every detail when a seat opens again
 });
 
 test("details typed for one event do not show on another", () => {
-  const { page, show } = openRegisterPage({ isFull: false });
+  const { page, show } = openRegisterPage();
   type(page, "attendeeName", "Mere Tane");
 
-  show("market", false);
+  show({ _id: asId("market"), slug: "market" });
 
   expect(usableInput(page, "attendeeName")?.value).toBe("");
 });

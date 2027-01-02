@@ -105,6 +105,8 @@ function PublicEventView({
 
   if (showForm && !ev.isFull && !formHadSeat) setFormHadSeat(true);
 
+  if (ev.status !== "open" && formHadSeat) setFormHadSeat(false);
+
   const filledWhileRegistering = registering && formHadSeat && availability.kind === "open-full";
 
   const registerRef = useRef<HTMLButtonElement>(null);

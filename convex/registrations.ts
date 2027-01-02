@@ -112,6 +112,7 @@ import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import {
   checkEmailAvailableForEvent,
   checkFieldValuesWithinTotal,
+  detailsChangedSinceShown,
   findConflictingRegistration,
   confirmRegistration,
   importRowFieldValues,
@@ -1097,7 +1098,7 @@ export const removeMany = bulkMemberMutation({
 });
 
 /**
- * Updates a Registration's Participant details, Participant Field answers (`answers` replace active fields unless `partialAnswers` is set), and Check-in states (`sessionCheckIns` takes precedence over `checkedIn`).
+ * Updates a Registration's Participant details, Participant Field answers, and Check-in states (`sessionCheckIns` takes precedence over `checkedIn`), keeping whatever the caller leaves out. Saves nothing and returns `changedMeanwhile` with the stored values if someone else has changed a value in `replacing`.
  *
  * @throws {ConvexError} When an answer or email is rejected, a Check-in session is missing or being deleted, or a Check-in change is refused for a void or suspended Ticket; the whole edit rolls back.
  */
@@ -1121,53 +1122,43 @@ export const update = zMemberMutation({
     const fieldValues = { ...reg.fieldValues };
     const country = orgCountry(ctx.org);
 
-    if (args.partialAnswers) {
-      const fieldsById = new Map<string, (typeof fields)[number]>(
-        fields.map((field) => [field._id, field]),
-      );
+    const fieldsById = new Map<string, (typeof fields)[number]>(
+      fields.map((field) => [field._id, field]),
+    );
 
-      for (const [fieldId, raw] of Object.entries(args.answers ?? {})) {
-        const field = fieldsById.get(fieldId);
+    for (const [fieldId, raw] of Object.entries(args.answers ?? {})) {
+      const field = fieldsById.get(fieldId);
 
-        if (!field) throw new ConvexError("Field not found");
+      if (!field) throw new ConvexError("Field not found");
 
-        const isArchived = !isActiveParticipantField(field);
+      const isArchived = !isActiveParticipantField(field);
 
-        if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) {
-          if (answerHasValue(raw)) {
-            throw new ConvexError("Cannot add an answer to an archived field");
-          }
-
-          continue;
+      if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) {
+        if (answerHasValue(raw)) {
+          throw new ConvexError("Cannot add an answer to an archived field");
         }
 
-        const value = validatedAnswerFieldValue(field, raw, {
-          archived: isArchived,
-          keptValue: reg.fieldValues[field._id],
-          country,
-        });
-
-        if (Result.isFailure(value)) throw registrationRejection(value.failure);
-
-        fieldValues[field._id] = value.success;
+        continue;
       }
-    } else if (args.answers !== undefined) {
-      for (const field of fields) {
-        const isArchived = !isActiveParticipantField(field);
 
-        if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) continue;
+      const value = validatedAnswerFieldValue(field, raw, {
+        archived: isArchived,
+        keptValue: reg.fieldValues[field._id],
+        country,
+      });
 
-        const value = validatedAnswerFieldValue(field, args.answers[field._id], {
-          archived: isArchived,
-          keptValue: reg.fieldValues[field._id],
-          country,
-        });
+      if (Result.isFailure(value)) throw registrationRejection(value.failure);
 
-        if (Result.isFailure(value)) throw registrationRejection(value.failure);
-
-        fieldValues[field._id] = value.success;
-      }
+      fieldValues[field._id] = value.success;
     }
+
+    const changedMeanwhile = detailsChangedSinceShown(
+      reg,
+      { attendeeName: name, attendeeEmail: email, fieldValues },
+      args.replacing ?? {},
+    );
+
+    if (changedMeanwhile) return { kind: "changedMeanwhile", stored: changedMeanwhile } as const;
 
     const withinTotal = checkFieldValuesWithinTotal(fieldValues);
 
@@ -1261,6 +1252,8 @@ export const update = zMemberMutation({
         url: eventDashboardUrl(event._id, "participants"),
       });
     }
+
+    return { kind: "saved" } as const;
   },
 });
 

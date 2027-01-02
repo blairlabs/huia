@@ -304,7 +304,7 @@ describe.concurrent("check:changed", () => {
     const result = await repo.run();
 
     expect(result).toMatchObject({ status: 0, stderr: "" });
-    expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
+    expect(repo.logged()).toEqual(["--silent exec pnpm fallow"]);
   });
 
   it("a changed module that a script imports also runs every script test, since they start the script as a process", async () => {
@@ -388,8 +388,8 @@ describe.concurrent("check:changed", () => {
     );
     expect(itemAt(repo.logged(), 0)).toBe(LANDING_INSTALL);
     expect(repo.logged().slice(1).toSorted()).toEqual([
-      "--silent exec fallow dead-code",
       "--silent exec pnpm -C site build",
+      "--silent exec pnpm fallow",
       "--silent exec vp fmt --check site/package.json",
       expect.stringMatching(/^--silent exec vp test related .* site\/package\.json$/u),
     ]);

@@ -11,7 +11,13 @@
   ],
   "ignoreExportsUsedInFile": true,
   "rules": {
-    "unresolved-imports": "off"
+    "duplicate-export": "error",
+    "misconfigured-dependency-override": "error",
+    "unresolved-catalog-reference": "error",
+    "unresolved-import": "off",
+    "unused-class-member": "error",
+    "unused-enum-member": "error",
+    "unused-file": "error"
   },
   "supportEntry": ["traits.ts"],
   "entry": [
@@ -24,7 +30,7 @@
   "overrides": [
     {
       "files": ["src/lib/csv-test-helper.ts"],
-      "rules": { "unused-class-members": "off" }
+      "rules": { "unused-class-member": "off" }
     }
   ]
 }

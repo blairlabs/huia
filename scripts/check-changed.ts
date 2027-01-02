@@ -760,7 +760,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
     }
 
     if (addedOrDeleted || configChanged) {
-      steps.push({ name: "fallow dead-code", args: ["fallow", "dead-code"] });
+      steps.push({ name: "fallow", args: ["pnpm", "fallow"] });
     } else {
       skipped.push("fallow: no file added or deleted");
     }

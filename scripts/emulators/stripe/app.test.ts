@@ -85,6 +85,36 @@ it.live("a Checkout Session can be paid, read back and disputed", () =>
   ),
 );
 
+it.live("part of a paid Checkout Session can be refunded, and the API lists it", () =>
+  withEmulator(
+    checkoutWebhooksTestLayer,
+    Effect.fnUntraced(function* (send) {
+      const id = yield* createSession(send);
+      yield* send("POST", `/checkout/${id}/pay`);
+
+      const refund = yield* json(
+        yield* send("POST", `/checkout/${id}/refund`, {
+          body: new URLSearchParams({ amount: "1000" }),
+        }),
+      );
+
+      expect(refund).toMatchObject({ object: "refund", amount: 1000, status: "succeeded" });
+
+      const paymentIntent =
+        isRecord(refund) && Predicate.isString(refund.payment_intent)
+          ? refund.payment_intent
+          : shouldNeverHappen("The emulator refund names no PaymentIntent");
+
+      expect(
+        yield* json(yield* send("GET", `/v1/refunds?payment_intent=${paymentIntent}`)),
+      ).toMatchObject({ data: [refund], has_more: false });
+      expect(yield* json(yield* send("GET", "/v1/refunds?payment_intent=pi_other"))).toMatchObject({
+        data: [],
+      });
+    }),
+  ),
+);
+
 it.live("the API expires an open Checkout Session once, and refuses one that is not open", () =>
   withEmulator(
     checkoutWebhooksTestLayer,

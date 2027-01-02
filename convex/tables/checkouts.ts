@@ -66,6 +66,8 @@ export const checkoutTables = {
     stripePaymentIntentId: v.optional(v.string()),
     disputed: v.optional(v.literal(true)),
     lostDisputeCents: v.optional(v.number()),
+    refundedCents: v.optional(v.number()),
+    refundRevision: v.optional(v.number()),
     submissionKey: v.string(),
     stripeExpiresAt: v.number(),
     expiresAt: v.number(),

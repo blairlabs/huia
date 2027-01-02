@@ -13,7 +13,12 @@ import type { LogFields } from "@/shared/log-line";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
 import { completeWebhookPayment, isPaidSession } from "@/convex/checkouts/stripeCompletion";
 import type { StripePaymentNotAppliedError } from "@/convex/checkouts/stripeCompletion";
-import { StripeClient, stripeClientLayer, stripeFailureFields } from "@/convex/checkouts/stripe";
+import {
+  StripeClient,
+  stripeClientLayer,
+  stripeFailureFields,
+  stripeObjectId,
+} from "@/convex/checkouts/stripe";
 import type {
   StripeConfigError,
   StripeRequestError,
@@ -34,6 +39,50 @@ const stripeWebhookOutcome = v.object({
 /** Result of handling one Stripe webhook delivery, mapped to an HTTP status by the webhook route. */
 export type StripeWebhookOutcome = Infer<typeof stripeWebhookOutcome>;
 
+/** Finds the Checkout a PaymentIntent paid for, first completing it when its own webhook has not arrived yet. */
+const findPaidCheckout = Effect.fn("findPaidCheckout")(function* (
+  ctx: ActionCtx,
+  paymentIntentId: string,
+) {
+  const stripe = yield* StripeClient;
+
+  const findCheckout = (args: { stripePaymentIntentId?: string; stripeSessionId?: string }) =>
+    Effect.promise(() => ctx.runQuery(internal.checkouts.disputes.findPaymentCheckout, args));
+
+  const direct = yield* findCheckout({ stripePaymentIntentId: paymentIntentId });
+
+  if (direct?.settled) return direct;
+
+  const session = yield* stripe.findCheckoutSession(paymentIntentId);
+  const match = direct ?? (session ? yield* findCheckout({ stripeSessionId: session.id }) : null);
+
+  if (match && !match.settled && session && isPaidSession(session))
+    yield* applyWebhookPayment(ctx, session);
+
+  return match;
+});
+
+/** Reads what Stripe has refunded of a payment and records it. Returns `stale` when an overlapping delivery recorded it in between. */
+const recordStripeRefunds = Effect.fn("recordStripeRefunds")(function* (
+  ctx: ActionCtx,
+  paymentIntentId: string,
+) {
+  const stripe = yield* StripeClient;
+  const match = yield* findPaidCheckout(ctx, paymentIntentId);
+
+  if (!match) return null;
+
+  const refundedCents = yield* stripe.refundedCents(paymentIntentId);
+
+  return yield* Effect.promise(() =>
+    ctx.runMutation(internal.checkouts.stripeRefunds.recordRefundedTotal, {
+      checkoutId: match.checkoutId,
+      refundedCents,
+      expectedRevision: match.refundRevision,
+    }),
+  );
+});
+
 /** Reads a dispute from Stripe and records it. Returns `stale` when an overlapping delivery recorded it in between. */
 const recordStripeDispute = Effect.fn("recordStripeDispute")(function* (
   ctx: ActionCtx,
@@ -50,23 +99,7 @@ const recordStripeDispute = Effect.fn("recordStripeDispute")(function* (
 
   if (!parsedStatus.success) return null;
   const { paymentIntentId } = dispute;
-
-  const findCheckout = (args: { stripePaymentIntentId?: string; stripeSessionId?: string }) =>
-    Effect.promise(() => ctx.runQuery(internal.checkouts.disputes.findDisputeCheckout, args));
-
-  const direct = paymentIntentId
-    ? yield* findCheckout({ stripePaymentIntentId: paymentIntentId })
-    : null;
-
-  const session =
-    !paymentIntentId || direct?.settled
-      ? undefined
-      : yield* stripe.findCheckoutSession(paymentIntentId);
-
-  const match = direct ?? (session ? yield* findCheckout({ stripeSessionId: session.id }) : null);
-
-  if (match && !match.settled && session && isPaidSession(session))
-    yield* applyWebhookPayment(ctx, session);
+  const match = paymentIntentId ? yield* findPaidCheckout(ctx, paymentIntentId) : null;
 
   return yield* Effect.promise(() =>
     ctx.runMutation(internal.checkouts.disputes.recordDispute, {
@@ -97,9 +130,9 @@ function releaseCheckout(
 }
 
 /**
- * Verifies a Stripe webhook delivery and applies `charge.dispute.*` and `checkout.session.*`
- * events: records Payment disputes, completes paid Checkouts, extends async-payment holds, and
- * releases expired and failed Checkouts.
+ * Verifies a Stripe webhook delivery and applies `charge.dispute.*`, `refund.*` and
+ * `checkout.session.*` events: records Payment disputes and refunds, completes paid Checkouts,
+ * extends async-payment holds, and releases expired and failed Checkouts.
  *
  * @returns `StripeConfigError` when the webhook secret is missing, `StripeWebhookVerificationError` for a bad signature, `StripeRequestError` when a Stripe lookup fails, or `StripePaymentNotAppliedError` when a payment for this deployment cannot be applied yet.
  */
@@ -127,6 +160,19 @@ export const processStripeWebhook: (
         Effect.repeat({ while: (recorded) => recorded === "stale" }),
         Effect.asVoid,
       );
+    case "refund.created":
+    case "refund.updated":
+    case "refund.failed": {
+      const paymentIntentId = stripeObjectId(event.data.object.payment_intent);
+
+      if (!paymentIntentId) return;
+
+      return yield* recordStripeRefunds(ctx, paymentIntentId).pipe(
+        Effect.repeat({ while: (recorded) => recorded === "stale" }),
+        Effect.asVoid,
+      );
+    }
+
     case "checkout.session.completed":
       if (
         event.data.object.payment_status === "paid" ||

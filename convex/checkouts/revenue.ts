@@ -8,14 +8,16 @@ const REVENUE_READ_BYTES = 8 * 1024 * 1024;
 const REVENUE_READ_RESERVE_BYTES = 2 * 1024 * 1024;
 
 /**
- * What the Organisation kept of a Checkout's payment: what was paid, less the Payment disputes the
- * buyer won. Event revenue is the sum of this over completed Checkouts.
+ * What the Organisation kept of a Checkout's payment: what was paid, less its refunds and the
+ * Payment disputes the buyer won. It is never below zero, so money that was both refunded and
+ * disputed comes off once. Event revenue is the sum of this over completed Checkouts.
  */
 export function keptCents({
   amountCents,
   lostDisputeCents = 0,
-}: Pick<Doc<"checkoutSessions">, "amountCents" | "lostDisputeCents">): number {
-  return Math.max(0, amountCents - lostDisputeCents);
+  refundedCents = 0,
+}: Pick<Doc<"checkoutSessions">, "amountCents" | "lostDisputeCents" | "refundedCents">): number {
+  return Math.max(0, amountCents - lostDisputeCents - refundedCents);
 }
 
 async function eventRevenueRow(ctx: QueryCtx, eventId: Id<"events">) {
@@ -73,7 +75,7 @@ export async function startEventRevenue(ctx: MutationCtx, eventId: Id<"events">)
  */
 export async function countCompletedCheckout(
   ctx: MutationCtx,
-  checkout: Pick<Doc<"checkoutSessions">, "eventId" | "amountCents" | "lostDisputeCents">,
+  checkout: Parameters<typeof keptCents>[0] & Pick<Doc<"checkoutSessions">, "eventId">,
 ): Promise<void> {
   const { eventId } = checkout;
   const row = await eventRevenueRow(ctx, eventId);
@@ -93,10 +95,27 @@ export async function countCompletedCheckout(
   await ctx.db.insert("eventRevenue", { eventId, paidCents: capped ? null : paidCents });
 }
 
+/** Stores what came off a Checkout's payment, and moves its Event's `eventRevenue` total by the change in what the Checkout kept. */
+export async function applyDeductions(
+  ctx: MutationCtx,
+  checkout: Doc<"checkoutSessions">,
+  deductions: Partial<
+    Pick<Doc<"checkoutSessions">, "lostDisputeCents" | "refundedCents" | "refundRevision">
+  >,
+): Promise<void> {
+  await ctx.db.patch("checkoutSessions", checkout._id, deductions);
+
+  if (checkout.status !== "completed") return;
+
+  const row = await eventRevenueRow(ctx, checkout.eventId);
+  const change = keptCents({ ...checkout, ...deductions }) - keptCents(checkout);
+
+  if (row) await addToRevenueRow(ctx, row, change);
+}
+
 /**
- * Sets a Checkout's `lostDisputeCents` to the total of its lost Payment disputes, and moves its
- * Event's `eventRevenue` total by the change in what the Checkout kept. Call it after writing a
- * dispute: it works from every stored dispute, so a repeated or late update changes nothing.
+ * Sets a Checkout's `lostDisputeCents` to the total of its lost Payment disputes. Call it after
+ * writing a dispute: it works from every stored dispute, so a repeated or late update changes nothing.
  */
 export async function applyLostDisputes(
   ctx: MutationCtx,
@@ -114,14 +133,7 @@ export async function applyLostDisputes(
 
   if (lostDisputeCents === (checkout.lostDisputeCents ?? 0)) return;
 
-  await ctx.db.patch("checkoutSessions", checkout._id, { lostDisputeCents });
-
-  if (checkout.status !== "completed") return;
-
-  const row = await eventRevenueRow(ctx, checkout.eventId);
-  const change = keptCents({ ...checkout, lostDisputeCents }) - keptCents(checkout);
-
-  if (row) await addToRevenueRow(ctx, row, change);
+  await applyDeductions(ctx, checkout, { lostDisputeCents });
 }
 
 /** Deletes an Event's `eventRevenue` row, if it has one, as part of deleting the Event. */

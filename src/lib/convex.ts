@@ -2,6 +2,7 @@ import { ConvexReactClient } from "convex/react";
 import { Result } from "effect";
 import { flushSync } from "react-dom";
 import { z } from "zod";
+import { cancelConvexTokenRequest } from "@/lib/convex-token-request";
 import { env } from "@/lib/env";
 import { parseJson } from "@/shared/json";
 
@@ -41,10 +42,12 @@ class OnePersonConvexClient extends ConvexReactClient {
         this.tokenRequests += 1;
         const request = this.tokenRequests;
         const token = await fetchToken(options);
-        const userId = token ? tokenUserId(token) : undefined;
-        const isOutdated = request !== this.tokenRequests;
 
-        if (userId === undefined || isOutdated) return token;
+        if (request !== this.tokenRequests) return null;
+
+        const userId = token ? tokenUserId(token) : undefined;
+
+        if (userId === undefined) return token;
 
         this.userId ??= userId;
         this.isSomebodyElse = userId !== this.userId;
@@ -58,6 +61,13 @@ class OnePersonConvexClient extends ConvexReactClient {
       },
       onRefreshChange,
     );
+  }
+
+  /** Signs Convex out. An answer to an earlier token request is then ignored, however late it arrives. */
+  override clearAuth() {
+    this.tokenRequests += 1;
+    cancelConvexTokenRequest();
+    super.clearAuth();
   }
 }
 

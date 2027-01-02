@@ -2,7 +2,7 @@
 import { convexQuery, ConvexQueryClient } from "@convex-dev/react-query";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import {
-  createMemoryHistory,
+  createBrowserHistory,
   createRootRouteWithContext,
   createRouter,
   RouterProvider,
@@ -40,6 +40,12 @@ let tokenLifetimeSeconds: number;
 /** Holds back the tokens of the sessions it names, each until its promise resolves. */
 let heldTokens: Map<string, Promise<void>>;
 
+type Failing = (signal: AbortSignal) => Promise<Response>;
+
+/** What a token request comes to instead of its answer, while set, and the signal of each such request. */
+let failingTokens: Failing | undefined;
+let failedTokens: AbortSignal[];
+
 const session = (id: string, expiresAt = "2030-01-01T00:00:00.000Z") => ({ id, expiresAt });
 
 /** The user a session such as `ana-1` belongs to. */
@@ -73,11 +79,20 @@ beforeEach(() => {
   sessionServer = Promise.resolve();
   tokenLifetimeSeconds = 900;
   heldTokens = new Map();
+  failingTokens = undefined;
+  failedTokens = [];
 
-  vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
 
     if (url.includes("/convex/token")) {
+      if (failingTokens) {
+        const signal = init?.signal ?? new AbortController().signal;
+        failedTokens.push(signal);
+
+        return await failingTokens(signal);
+      }
+
       const token = browserSession && convexToken(browserSession.id);
 
       await heldTokens.get(browserSession?.id ?? "");
@@ -138,7 +153,9 @@ function PublicLine() {
 }
 
 /** Opens a page with the app's own auth provider, Better Auth client and Convex client, and records each text it shows. */
-async function openPage(pageConvexToken: PageConvexToken = {}) {
+async function openPage(pageConvexToken: PageConvexToken = {}, path = "/") {
+  window.history.replaceState(null, "", path);
+
   const { AppAuthProvider } = await import("@/lib/auth");
   const { authClient } = await import("@/lib/auth-client");
   const { convex } = await import("@/lib/convex");
@@ -160,7 +177,7 @@ async function openPage(pageConvexToken: PageConvexToken = {}) {
   convexQueryClient.connect(queryClient);
 
   const router = createRouter({
-    history: createMemoryHistory(),
+    history: createBrowserHistory(),
     context: { queryClient, pageConvexToken },
     routeTree: createRootRouteWithContext<{
       queryClient: QueryClient;
@@ -205,6 +222,7 @@ async function openPage(pageConvexToken: PageConvexToken = {}) {
     observer.disconnect();
     await convex.close();
     reload.mockRestore();
+    window.history.replaceState(null, "", "/");
     vi.unstubAllGlobals();
   });
 
@@ -213,8 +231,10 @@ async function openPage(pageConvexToken: PageConvexToken = {}) {
 
   return {
     authClient,
+    convex,
     queryClient,
     reload,
+    router,
     server,
     shownAtReload: () => shownAtReload,
     shows,
@@ -248,11 +268,13 @@ function changeInAnotherTab(id: string | null) {
   announceSessionChange();
 }
 
-/** Long enough for the page to act on anything it was told. */
-const settled = () =>
+const wait = (ms: number) =>
   new Promise<void>((resolve) => {
-    setTimeout(resolve, 50);
+    setTimeout(resolve, ms);
   });
+
+/** Long enough for the page to act on anything it was told. */
+const settled = () => wait(50);
 
 /** Each way the browser's account changes, and how long the page's Convex token lasts, if that matters. Convex renews a token 10 seconds before it expires. */
 const PERSON_CHANGES: [string, (page: Page) => Promise<void> | void, number?][] = [
@@ -447,4 +469,246 @@ test("a page opened signed out is not reloaded by the first person to sign in", 
   await page.shows(signedInText("ben-1"));
 
   expect(page.reload).not.toHaveBeenCalled();
+});
+
+const openDashboard = () => openPage({}, "/dashboard/check-in");
+
+/** Long enough for a scheduled renewal, which Convex starts 10 seconds before the token expires. */
+const RENEWED_AT_ONCE = 10.2;
+
+const failedTries = (count: number) =>
+  vi.waitUntil(() => failedTokens.length >= count, { interval: 1, timeout: 3000 });
+
+const networkFailure: Failing = () => Promise.reject(new TypeError("Failed to fetch"));
+
+const answers =
+  (status: number, body: { token: null } | null = null): Failing =>
+  () =>
+    Promise.resolve(Response.json(body, { status }));
+
+/** Never answers, like a request on a network that went dead. */
+const hangs: Failing = (signal) =>
+  new Promise((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+  });
+
+test.each([
+  ["the network fails", networkFailure],
+  ["the server fails", answers(503)],
+  ["the server is too busy", answers(429)],
+])(
+  "when %s during a token renewal, a dashboard page stays signed in and gets its token later",
+  async (_failure, failing) => {
+    tokenLifetimeSeconds = RENEWED_AT_ONCE;
+    const page = await openDashboard();
+    await page.shows(signedInText("ana-1"));
+
+    failingTokens = failing;
+    await failedTries(1);
+    await settled();
+    tokenLifetimeSeconds = 900;
+    failingTokens = undefined;
+    await vi.waitUntil(() => page.server.signedIn.length === 2, { interval: 1, timeout: 3000 });
+    await settled();
+
+    expect(page.texts.join()).not.toContain("Signed out");
+    await page.shows(signedInText("ana-1"));
+  },
+);
+
+test.each([
+  ["that the session has ended", answers(401)],
+  ["with no token", answers(200, { token: null })],
+])(
+  "when the server answers a token renewal %s, a dashboard page signs out at once",
+  async (_answer, answering) => {
+    tokenLifetimeSeconds = RENEWED_AT_ONCE;
+    const page = await openDashboard();
+    await page.shows(signedInText("ana-1"));
+
+    failingTokens = answering;
+    await page.shows("WrenfieldSigned out");
+
+    expect(failedTokens).toHaveLength(1);
+  },
+);
+
+test("a public page does not wait for a token request that fails", async () => {
+  const page = await openPage();
+  await page.shows(signedInText("ana-1"));
+
+  failingTokens = answers(503);
+  page.server.rejectToken();
+  await page.shows("WrenfieldSigned out");
+
+  expect(failedTokens).toHaveLength(1);
+  await expect(page.queryClient.query(previousPageQuery)).resolves.toBeDefined();
+});
+
+test("a public page reached from the dashboard gets its data when the next try fails", async () => {
+  const page = await openDashboard();
+  await page.shows(signedInText("ana-1"));
+
+  failingTokens = answers(503);
+  page.server.rejectToken();
+  await failedTries(1);
+  void page.router.navigate({ to: "/" });
+  await page.shows("WrenfieldSigned out");
+
+  expect(failedTokens).toHaveLength(2);
+  await expect(page.queryClient.query(previousPageQuery)).resolves.toBeDefined();
+});
+
+/** An answer whose status has arrived and whose body follows when `body` resolves. */
+const bodyLater = (body: Promise<string>) =>
+  new Response(
+    new ReadableStream({
+      async start(controller) {
+        controller.enqueue(new TextEncoder().encode(await body));
+        controller.close();
+      },
+    }),
+    { headers: { "content-type": "application/json" } },
+  );
+
+const LATE_ANSWERS: [string, (body: Promise<string>) => Promise<Response>][] = [
+  ["answer", async (body) => new Response(await body)],
+  ["answer's body", (body) => Promise.resolve(bodyLater(body))],
+];
+
+/** Opens a dashboard page and has `ask` start a token request, which waits for the part of its answer that `arrive` delivers. */
+async function openWithLateToken(
+  late: (body: Promise<string>) => Promise<Response>,
+  ask?: (page: Page) => void,
+) {
+  if (!ask) tokenLifetimeSeconds = RENEWED_AT_ONCE;
+
+  const page = await openDashboard();
+  await page.shows(signedInText("ana-1"));
+  const body = Promise.withResolvers<string>();
+
+  failingTokens = () => late(body.promise);
+  ask?.(page);
+  await failedTries(1);
+  await settled();
+  failingTokens = undefined;
+  tokenLifetimeSeconds = 900;
+
+  return { page, arrive: () => body.resolve(JSON.stringify({ token: convexToken("ana-1") })) };
+}
+
+test.each(LATE_ANSWERS)(
+  "a token %s that arrives after signing out is ignored",
+  async (_part, late) => {
+    const { page, arrive } = await openWithLateToken(late, ({ server }) => server.rejectToken());
+
+    changeInAnotherTab(null);
+    await page.shows("WrenfieldSigned out");
+    arrive();
+    await settled();
+
+    expect(page.server.signedIn.filter(Boolean)).toEqual(["ana-1"]);
+    await page.shows("WrenfieldSigned out");
+  },
+);
+
+test.each(LATE_ANSWERS)(
+  "a token %s that arrives after signing out and in again does not disturb the new session",
+  async (_part, late) => {
+    const { page, arrive } = await openWithLateToken(late);
+
+    changeInAnotherTab(null);
+    await page.shows("WrenfieldSigned out");
+    changeInAnotherTab("ana-2");
+    arrive();
+    await page.shows(signedInText("ana-2"));
+    await settled();
+
+    expect(page.server.signedIn.filter(Boolean)).toEqual(["ana-1", "ana-2"]);
+    await page.shows(signedInText("ana-2"));
+  },
+);
+
+test("signing out while token requests fail stops them, so public data still loads", async () => {
+  const page = await openDashboard();
+  await page.shows(signedInText("ana-1"));
+
+  failingTokens = networkFailure;
+  page.server.rejectToken();
+  await failedTries(1);
+  changeInAnotherTab(null);
+  await page.shows("WrenfieldSigned out");
+
+  await expect(page.queryClient.query(previousPageQuery)).resolves.toEqual({
+    email: "null@example.com",
+  });
+
+  expect(failedTokens).toHaveLength(1);
+});
+
+test("when the account changes while token requests fail, the page reloads as theirs", async () => {
+  const page = await openDashboard();
+  await page.shows(signedInText("ana-1"));
+
+  failingTokens = networkFailure;
+  page.server.rejectToken();
+  await failedTries(1);
+  changeInAnotherTab("ben-1");
+  await failedTries(2);
+  failingTokens = undefined;
+
+  await expect(afterReload(page)).resolves.toEqual({
+    ...RELOADED_FOR_BEN,
+    shownAtReload: "WrenfieldSigned out",
+  });
+});
+
+test("a newer token request ends an older one that hangs", async () => {
+  tokenLifetimeSeconds = RENEWED_AT_ONCE;
+  const page = await openDashboard();
+  await page.shows(signedInText("ana-1"));
+
+  failingTokens = hangs;
+  await failedTries(1);
+  page.server.rejectToken();
+  await failedTries(2);
+  await settled();
+
+  expect(failedTokens.map(({ aborted }) => aborted)).toEqual([true, false]);
+  expect(page.texts.join()).not.toContain("Signed out");
+});
+
+test("a dashboard page keeps trying while the browser says it is offline, which can be wrong", async () => {
+  const page = await openDashboard();
+  await page.shows(signedInText("ana-1"));
+  onTestFinished(() => void window.dispatchEvent(new Event("online")));
+
+  window.dispatchEvent(new Event("offline"));
+  failingTokens = networkFailure;
+  page.server.rejectToken();
+  await failedTries(1);
+  failingTokens = undefined;
+  await vi.waitUntil(() => page.server.signedIn.length === 2, { interval: 1, timeout: 3000 });
+
+  expect(page.texts.join()).not.toContain("Signed out");
+});
+
+test("a change made while token requests fail is sent once the same person has a token", async () => {
+  const page = await openDashboard();
+  await page.shows(signedInText("ana-1"));
+  const before = page.server.mutations.length;
+
+  failingTokens = networkFailure;
+  page.server.rejectToken();
+  await failedTries(1);
+  void page.convex.mutation(api.users.ensureCurrent, {});
+  await settled();
+  expect(page.server.mutations).toHaveLength(before);
+  failingTokens = undefined;
+  await vi.waitUntil(() => page.server.mutations.length > before, { interval: 1, timeout: 3000 });
+
+  expect(page.server.mutations.slice(before)).toContainEqual({
+    udfPath: "users:ensureCurrent",
+    session: "ana-1",
+  });
 });

@@ -78,7 +78,7 @@
     "convex-helpers": "^0.1.140",
     "effect": "^4.2.2",
     "fontkit": "^3.1.1",
-    "isbot": "^5.2.6",
+    "isbot": "^5.2.8",
     "libphonenumber-js": "^1.13.19",
     "lucide-react": "^1.94.0",
     "maplibre-gl": "^6.23.0",

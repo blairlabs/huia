@@ -32,6 +32,14 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # Version 6 ships only .woff2 files, which crash fontkit when it renders badge and door list PDFs.
+      - dependency-name: "@fontsource/*"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@fontsource-variable/*"
+        update-types:
+          - version-update:semver-major
     groups:
       tanstack:
         patterns:

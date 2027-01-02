@@ -7,26 +7,13 @@ export type WaitlistNotificationFailure = NonNullable<
   Doc<"waitlistEntries">["notificationFailure"]
 >;
 
-/** Stored failure fields of a Waitlist Entry, including the legacy text. */
-export type WaitlistNotificationFailureSource = Pick<
-  Doc<"waitlistEntries">,
-  "notificationFailure" | "notificationError"
->;
-
-/** Read a Waitlist Entry's recorded failure, or `null` when it has none. An entry with only the legacy `notificationError` text reads as `email-not-queued`. */
-export function waitlistNotificationFailure(
-  entry: WaitlistNotificationFailureSource,
-): WaitlistNotificationFailure | null {
-  if (entry.notificationFailure !== undefined) return entry.notificationFailure;
-
-  return entry.notificationError === undefined ? null : { reason: "email-not-queued" };
-}
-
 /** Explain a Waitlist Entry's recorded failure for the CSV export and MCP, or `null` when it has none. */
-export function waitlistNotificationError(entry: WaitlistNotificationFailureSource): string | null {
-  const failure = waitlistNotificationFailure(entry);
+export function waitlistNotificationError(
+  entry: Pick<Doc<"waitlistEntries">, "notificationFailure">,
+): string | null {
+  const failure = entry.notificationFailure;
 
-  if (failure === null) return null;
+  if (failure === undefined) return null;
 
   switch (failure.reason) {
     case "email-not-configured":

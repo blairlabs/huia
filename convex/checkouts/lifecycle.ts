@@ -56,7 +56,6 @@ import {
 } from "@/convex/lib/verificationCodes";
 import { DISCOUNT_CODE_REJECTED_MESSAGE } from "@/shared/discount-codes";
 import { verificationCodeSchema } from "@/shared/verification-code";
-import { orgCountry } from "@/shared/phone";
 import { allowlistGate } from "@/convex/lib/allowlist";
 import { logSweep, writeLog } from "@/convex/lib/log";
 import { casesHandled } from "@/shared/defects";
@@ -285,7 +284,7 @@ async function loadCheckoutDraft(
     ctx,
     event,
     args.answers,
-    orgCountry(org),
+    org.country,
     attempts[0]?.fieldValues ?? {},
   );
 

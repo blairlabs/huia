@@ -29,9 +29,7 @@ function clearedPendingUpload(now: number) {
 async function sweepEventImageUploads(ctx: MutationCtx, now: number) {
   const uploads = await ctx.db
     .query("eventImageUploads")
-    .withIndex("by_pending_expires_at", (q) =>
-      q.gt("pendingExpiresAt", 0).lte("pendingExpiresAt", now),
-    )
+    .withIndex("by_pending_expires_at", (q) => q.lte("pendingExpiresAt", now))
     .take(SWEEP_BATCH);
 
   for (const upload of uploads) {

@@ -62,23 +62,6 @@ test("updateCountry refuses a country the number parser does not support", async
   expect(org?.country).toBe(FALLBACK_COUNTRY);
 });
 
-test("an organisation document without a country passes the schema and reads as NZ", async () => {
-  const t = convexTest(schema, modules);
-
-  await t.run((ctx) =>
-    ctx.db.insert("organizations", {
-      name: "Legacy Organisation",
-      timeZone: DEFAULT_TIME_ZONE,
-      links: [],
-      updatedAt: Date.now(),
-    }),
-  );
-
-  const org = await t.run((ctx) => ctx.db.query("organizations").first());
-  expect(org?.country).toBeUndefined();
-  expect((await t.query(api.organizations.getPublicPage, {}))?.org.country).toBe(FALLBACK_COUNTRY);
-});
-
 test("updateTimeZone rejects an unknown zone", async () => {
   const t = convexTest(schema, modules);
   const { identity } = await seedOrgWithAdmin(t);

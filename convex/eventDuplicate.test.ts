@@ -132,7 +132,7 @@ async function seedOriginal(t: TestApp) {
     const bannerStorageId = await ctx.storage.store(new Blob(["banner"]));
     const sponsorStorageId = await ctx.storage.store(new Blob(["sponsor"]));
 
-    await ctx.db.insert("badgeTemplates", {
+    const templateId = await ctx.db.insert("badgeTemplates", {
       eventId: event._id,
       paperSize: "a4",
       badge: { widthMm: 80, heightMm: 50 },
@@ -156,6 +156,14 @@ async function seedOriginal(t: TestApp) {
         },
       ],
       sponsorLogos: [{ storageId: sponsorStorageId, order: 0 }],
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("badgeSponsorLogoUploads", {
+      orgId: organization._id,
+      eventId: event._id,
+      templateId,
+      claimedStorageId: sponsorStorageId,
       updatedAt: Date.now(),
     });
 
@@ -379,4 +387,29 @@ test("deleting a duplicate keeps the original event's banner and sponsor logos",
 
   expect(remainingStorage.banner).toBe(true);
   expect(remainingStorage.sponsor).toBe(true);
+});
+
+test("deleting the original keeps its duplicate's banner and sponsor logos", async () => {
+  const t = setUpApp();
+  const seeded = await seedOriginal(t);
+  const asAdmin = t.withIdentity({ subject: seeded.user.subject });
+
+  const duplicatedEventId = await asAdmin.mutation(api.events.edit.duplicate, {
+    eventId: seeded.event._id,
+    name: "Autumn Meetup Copy",
+  });
+
+  await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: seeded.event._id });
+
+  expect((await eventChildren(t, seeded.event._id)).template).toBeNull();
+  expect((await eventChildren(t, duplicatedEventId)).template?.sponsorLogos).toEqual([
+    { storageId: seeded.sponsorStorageId, order: 0 },
+  ]);
+
+  const remainingStorage = await t.run(async (ctx) => ({
+    banner: (await ctx.storage.get(seeded.bannerStorageId)) !== null,
+    sponsor: (await ctx.storage.get(seeded.sponsorStorageId)) !== null,
+  }));
+
+  expect(remainingStorage).toEqual({ banner: true, sponsor: true });
 });

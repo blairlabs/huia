@@ -40,6 +40,7 @@ test("a write conflicts with a read of its document or of an index range it ente
       fields: [],
       createdByUserId: user._id,
       recipientCount: 0,
+      dispatchedCount: 0,
       batchesStarted: 0,
       updatedAt: 1,
     };

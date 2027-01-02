@@ -143,8 +143,6 @@ export const eventTables = {
     notificationQueuedAt: v.optional(v.number()),
     notifiedAt: v.optional(v.number()),
     notificationFailure: v.optional(waitlistNotificationFailureValidator),
-    /** Legacy failure text, no longer written; drop once live documents are cleared. */
-    notificationError: v.optional(v.string()),
     updatedAt: v.number(),
   })
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists entries by creation time; by_event_and_email filters by email.

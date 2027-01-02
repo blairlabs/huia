@@ -127,8 +127,6 @@ export const dispatch = internalMutation({
 
       patch.dispatchedCount = 0;
       patch.recipientCount = event ? await countCampaignAudience(ctx, event) : 0;
-    } else if (campaign.dispatchedCount === undefined) {
-      patch.recipientCount = campaign.recipientCount + deliveryIds.length;
     }
 
     if (hasBatch) {
@@ -195,15 +193,11 @@ async function countHandedOffDeliveries(
 
   const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
-  if (campaign?.dispatchedCount === undefined) return;
+  if (!campaign) return;
 
   await ctx.db.patch("emailCampaigns", campaignId, {
     dispatchedCount: campaign.dispatchedCount + handedOff,
   });
-}
-
-function dispatchedCampaignCount(campaign: Doc<"emailCampaigns">): number {
-  return campaign.dispatchedCount ?? campaign.recipientCount;
 }
 
 async function continueOrFinish(
@@ -231,7 +225,7 @@ async function continueOrFinish(
 
   if (transition.outcome !== "applied") return;
 
-  const recipientCount = dispatchedCampaignCount(campaign);
+  const recipientCount = campaign.dispatchedCount;
 
   await ctx.db.patch("emailCampaigns", campaignId, { recipientCount });
 

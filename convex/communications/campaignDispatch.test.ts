@@ -206,6 +206,7 @@ test("stalled-batch recovery reaches a stalled batch behind 100 stalled campaign
         status: "sending",
         createdByUserId: user._id,
         recipientCount: 0,
+        dispatchedCount: 0,
         batchesStarted: 0,
         updatedAt: stalledAt - 1000 - index,
       });
@@ -243,6 +244,7 @@ test("stalled-batch recovery settles more full batches than one transaction can 
         dispatchStartedAt: stalledAt,
         createdByUserId: user._id,
         recipientCount: 100,
+        dispatchedCount: 0,
         batchesStarted: 1,
         updatedAt: stalledAt,
       });
@@ -666,7 +668,12 @@ test("sendTest translates prepareTestSend failure variants into ConvexError mess
     const now = Date.now();
 
     for (let count = 0; count < 5; count += 1) {
-      await ctx.db.insert("campaignTestSends", { userId: fixture.user._id, sentAt: now - count });
+      await ctx.db.insert("campaignTestSends", {
+        userId: fixture.user._id,
+        eventId: fixture.openEvent._id,
+        testId: crypto.randomUUID(),
+        sentAt: now - count,
+      });
     }
   });
 
@@ -1066,6 +1073,7 @@ test("enqueueDeliveries records an expected EmailConfigError on the delivery ins
       status: "sending",
       createdByUserId: user._id,
       recipientCount: 1,
+      dispatchedCount: 0,
       batchesStarted: 1,
       updatedAt: Date.now(),
     });
@@ -1182,6 +1190,7 @@ test("sendBatch isolates an enqueueDeliveries defect to its recipient, finishes 
       dispatchStartedAt: Date.now(),
       createdByUserId: user._id,
       recipientCount: 2,
+      dispatchedCount: 0,
       batchesStarted: 1,
       updatedAt: Date.now(),
     });
@@ -1375,6 +1384,7 @@ test("sendTest retried with the same testId sends one email and spends one rate-
     for (let count = 0; count < 4; count += 1) {
       await ctx.db.insert("campaignTestSends", {
         userId: fixture.user._id,
+        eventId: fixture.event._id,
         testId: crypto.randomUUID(),
         sentAt: Date.now(),
       });
@@ -1696,6 +1706,7 @@ async function setUpAnswerCampaign(
       status: "scheduled",
       createdByUserId: user._id,
       recipientCount: 0,
+      dispatchedCount: 0,
       batchesStarted: 0,
       updatedAt: Date.now(),
     });

@@ -15,14 +15,9 @@ import type { ParticipantFieldKeyRef } from "@/shared/participant-answers";
 import { participantFieldTypeSchema } from "@/shared/participant-fields";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
 import { PAYMENT_STATES } from "@/shared/payments";
-import { orgCountry } from "@/shared/phone";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { spotsRemaining } from "@/shared/seats";
-import {
-  waitlistNotificationError,
-  waitlistNotificationFailure,
-} from "@/shared/waitlist-notification-failure";
-import type { WaitlistNotificationFailureSource } from "@/shared/waitlist-notification-failure";
+import { waitlistNotificationError } from "@/shared/waitlist-notification-failure";
 
 /** Zod schema for the complete stored Event status enum, including Draft. */
 export const eventStatusSchema = z.enum(EVENT_STATUSES);
@@ -267,7 +262,7 @@ export function organizationOutputFromDoc(
     id: org._id,
     name: org.name,
     timeZone: org.timeZone,
-    country: orgCountry(org),
+    country: org.country,
     currency: CURRENCY_CODE,
     accentColor: org.accentColor ?? null,
     publicDescription: richTextToPlainText(org.publicDescription) || null,
@@ -335,14 +330,16 @@ export function registrationFromRow(
 }
 
 function waitlistNotificationStatus(
-  entry: Pick<Doc<"waitlistEntries">, "notificationQueuedAt" | "notifiedAt"> &
-    WaitlistNotificationFailureSource,
+  entry: Pick<
+    Doc<"waitlistEntries">,
+    "notificationQueuedAt" | "notifiedAt" | "notificationFailure"
+  >,
 ): z.output<typeof waitlistNotificationStatusSchema> {
   if (entry.notifiedAt !== undefined) return "notified";
 
   if (entry.notificationQueuedAt !== undefined) return "queued";
 
-  if (waitlistNotificationFailure(entry) !== null) return "failed";
+  if (entry.notificationFailure !== undefined) return "failed";
 
   return "idle";
 }

@@ -34,6 +34,7 @@ test("an expired event image upload is deleted with its uncommitted storage", as
     const uploadId = await ctx.db.insert("eventImageUploads", {
       orgId: org._id,
       eventId: event._id,
+      widths: null,
       pendingStorageId,
       pendingExpiresAt: EXPIRED,
       updatedAt: EXPIRED,
@@ -82,6 +83,7 @@ test("an expired event image upload keeps storage that is the event banner", asy
     const uploadId = await ctx.db.insert("eventImageUploads", {
       orgId: org._id,
       eventId: event._id,
+      widths: null,
       pendingStorageId,
       pendingExpiresAt: EXPIRED,
       updatedAt: EXPIRED,

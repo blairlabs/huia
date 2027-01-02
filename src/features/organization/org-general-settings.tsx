@@ -9,7 +9,7 @@ import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settin
 import { parseRichTextField } from "@/components/rich-text/rich-text-content";
 import { OrgSettingsPage } from "@/features/organization/org-settings-page";
 import { supportedTimeZones } from "@/lib/format";
-import { orgCountry, phoneCountries } from "@/shared/phone";
+import { phoneCountries } from "@/shared/phone";
 import { organizationNameSchema, publicDescriptionError } from "@/shared/organizations";
 import { schemaValidator } from "@/lib/schema-validator";
 
@@ -107,7 +107,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
           <SettingsRow label="Country" htmlFor="org-country" control="narrow">
             <AutoSaveSelect
               id="org-country"
-              value={orgCountry(org)}
+              value={org.country}
               options={countryOptions}
               disabled={!isAdmin}
               errorLabel="Could not save the country. Try again."

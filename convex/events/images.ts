@@ -119,11 +119,7 @@ export const registerImageStorage = memberMutation({
     const event = await requireEventWithMembership(ctx, eventId);
     const upload = await ctx.db.get("eventImageUploads", uploadId);
 
-    if (
-      !isCurrentUpload(event, upload) ||
-      upload.widths === undefined ||
-      (upload.pendingExpiresAt ?? 0) <= Date.now()
-    )
+    if (!isCurrentUpload(event, upload) || upload.pendingExpiresAt <= Date.now())
       throw new ConvexError(INVALID_UPLOAD);
 
     const slot = eventImagePendingSlots
@@ -175,7 +171,7 @@ async function registeredEventImage(ctx: MutationCtx, upload: Doc<"eventImageUpl
   const candidates = [];
   let totalBytes = 0;
 
-  for (const [index, width] of (upload.widths ?? []).entries()) {
+  for (const [index, width] of upload.widths.entries()) {
     const slot = eventImagePendingSlots[index];
 
     const { storageId, size, contentType } = await registeredEventImageFile(
@@ -213,7 +209,7 @@ export const setImage = memberMutation({
     const event = await requireEventWithMembership(ctx, eventId);
     const upload = await ctx.db.get("eventImageUploads", uploadId);
 
-    if (!isCurrentUpload(event, upload) || (upload.pendingExpiresAt ?? 0) <= Date.now()) {
+    if (!isCurrentUpload(event, upload) || upload.pendingExpiresAt <= Date.now()) {
       throw new ConvexError(INVALID_UPLOAD);
     }
 

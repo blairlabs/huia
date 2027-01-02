@@ -21,7 +21,6 @@ import { CURRENCY_CODE } from "@/shared/money";
 import { participantAnswersByFieldKey } from "@/shared/participant-answers";
 import type { ParticipantFieldKeyRef } from "@/shared/participant-answers";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
-import { orgCountry } from "@/shared/phone";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { spotsRemaining } from "@/shared/seats";
 
@@ -97,7 +96,7 @@ export const callerContext = memberQuery({
       id: ctx.org._id,
       name: ctx.org.name,
       timeZone: ctx.org.timeZone,
-      country: orgCountry(ctx.org),
+      country: ctx.org.country,
       currency: CURRENCY_CODE,
     },
     role: ctx.role,

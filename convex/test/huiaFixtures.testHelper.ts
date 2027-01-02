@@ -287,6 +287,7 @@ export async function insertCampaign(
     fields?: Doc<"emailCampaigns">["fields"];
     status?: Doc<"emailCampaigns">["status"];
     recipientCount?: number;
+    dispatchedCount?: number;
     batchesStarted?: number;
     scheduledFor?: number;
     sentAt?: number;
@@ -299,6 +300,7 @@ export async function insertCampaign(
     status: args.status ?? "sending",
     createdByUserId: args.createdByUserId,
     recipientCount: args.recipientCount ?? 0,
+    dispatchedCount: args.dispatchedCount ?? 0,
     batchesStarted: args.batchesStarted ?? 0,
     scheduledFor: args.scheduledFor,
     sentAt: args.sentAt,

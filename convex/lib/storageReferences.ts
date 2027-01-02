@@ -126,7 +126,7 @@ const PENDING_UPLOAD_TABLES: readonly PendingUploadTable[] = [
   "badgeSponsorLogoUploads",
 ];
 
-/** Idempotently record that a stored Sponsor logo is claimed by a Badge Template so cleanup preserves it. */
+/** Record that a stored Sponsor logo is claimed by a new Badge Template, so cleanup preserves it. */
 export async function claimSponsorLogoStorage(
   ctx: MutationCtx,
   {
@@ -141,22 +141,12 @@ export async function claimSponsorLogoStorage(
     storageId: Id<"_storage">;
   },
 ): Promise<void> {
-  const claimed = await ctx.db
-    .query("badgeSponsorLogoUploads")
-    .withIndex("by_template_and_claimed_storage", (q) =>
-      q.eq("templateId", templateId).eq("claimedStorageId", storageId),
-    )
-    .first();
-
-  if (claimed) return;
-
-  const now = Date.now();
   await ctx.db.insert("badgeSponsorLogoUploads", {
     orgId,
     eventId,
     templateId,
     claimedStorageId: storageId,
-    updatedAt: now,
+    updatedAt: Date.now(),
   });
 }
 

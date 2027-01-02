@@ -48,7 +48,6 @@ import {
 import { refuseIfEditedMeanwhile } from "@/convex/lib/editedMeanwhile";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 import { eventSchedule } from "@/shared/event-schedule";
-import { orgCountry } from "@/shared/phone";
 import { todayInTimeZone } from "@/shared/time-zone";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { eventImageUrl, publicEventImage } from "@/convex/lib/eventImages";
@@ -122,7 +121,7 @@ export async function toPublicEventOrg(ctx: QueryCtx, org: Doc<"organizations">)
   };
 }
 
-/** Projects an organisation document into the fields the Organisation page and its feeds use: those of `toPublicEventOrg`, the defaulted Country, the public description and the logo's resolved URL. */
+/** Projects an organisation document into the fields the Organisation page and its feeds use: those of `toPublicEventOrg`, the Country, the public description and the logo's resolved URL. */
 export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
   const [eventOrg, logoUrl] = await Promise.all([
     toPublicEventOrg(ctx, org),
@@ -131,7 +130,7 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
 
   return {
     ...eventOrg,
-    country: orgCountry(org),
+    country: org.country,
     publicDescription: org.publicDescription,
     logoUrl,
   };

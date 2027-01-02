@@ -59,10 +59,7 @@ import {
 } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import { emailSuppressionFailureReason } from "@/shared/email-suppression";
-import {
-  waitlistNotificationError,
-  waitlistNotificationFailure,
-} from "@/shared/waitlist-notification-failure";
+import { waitlistNotificationError } from "@/shared/waitlist-notification-failure";
 import type { WaitlistNotificationFailure } from "@/shared/waitlist-notification-failure";
 import { waitlistNotificationFailureValidator } from "@/convex/tables/events";
 import {
@@ -90,7 +87,7 @@ const NOTIFICATION_BATCH_ATTEMPTS = 3;
 
 type WaitlistNotificationEntry = Pick<
   Doc<"waitlistEntries">,
-  "notificationQueuedAt" | "notifiedAt" | "notificationFailure" | "notificationError"
+  "notificationQueuedAt" | "notifiedAt" | "notificationFailure"
 >;
 
 /** Derived notification lifecycle state for a Waitlist Entry (`idle`, `queued`, `notified`, or `failed`). */
@@ -110,12 +107,7 @@ export type WaitlistNotificationEvent =
   | { type: "rejoined"; at: number };
 
 type WaitlistNotificationFields = {
-  [
-    Field in keyof Required<Omit<WaitlistNotificationEntry, "notificationError">>
-  ]: WaitlistNotificationEntry[Field];
-} & {
-  /** Only ever cleared: failures are written to `notificationFailure`. */
-  notificationError: undefined;
+  [Field in keyof Required<WaitlistNotificationEntry>]: WaitlistNotificationEntry[Field];
 } & Pick<Doc<"waitlistEntries">, "updatedAt">;
 
 /** Transition result carrying the next `WaitlistNotificationState` and patched database fields when applied. */
@@ -140,9 +132,9 @@ export function deriveWaitlistNotificationState(
     return { kind: "queued", queuedAt: entry.notificationQueuedAt };
   }
 
-  const failure = waitlistNotificationFailure(entry);
-
-  return failure === null ? { kind: "idle" } : { kind: "failed", failure };
+  return entry.notificationFailure === undefined
+    ? { kind: "idle" }
+    : { kind: "failed", failure: entry.notificationFailure };
 }
 
 /** Map a `WaitlistNotificationState` and timestamp to `waitlistEntries` patch fields, clearing fields for inactive states. */
@@ -157,7 +149,6 @@ export function waitlistNotificationFields(
         : undefined,
     notifiedAt: state.kind === "notified" ? state.notifiedAt : undefined,
     notificationFailure: state.kind === "failed" ? state.failure : undefined,
-    notificationError: undefined,
     updatedAt: at,
   };
 }

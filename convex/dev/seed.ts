@@ -31,7 +31,7 @@ import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSchema } from "@/shared/person";
 import { slugify } from "@/convex/lib/slug";
 import { DEFAULT_TIME_ZONE, zonedWallClockToInstant } from "@/shared/time-zone";
-import { FALLBACK_COUNTRY, orgCountry } from "@/shared/phone";
+import { FALLBACK_COUNTRY } from "@/shared/phone";
 import { createCheckInSessionId } from "@/shared/check-in-sessions";
 import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { NotificationEventType } from "@/shared/notification-events";
@@ -291,7 +291,7 @@ async function insertRegistrations(
   const checkIns: { registrationId: Id<"registrations">; sessionId: string; at: number }[] = [];
   const org = await ctx.db.get("organizations", event.orgId);
   const timeZone = org?.timeZone ?? DEFAULT_TIME_ZONE;
-  const country = org ? orgCountry(org) : FALLBACK_COUNTRY;
+  const country = org?.country ?? FALLBACK_COUNTRY;
 
   for (const registration of fixture.registrations ?? []) {
     const { name, email } = parseOrThrow(personSchema, registration);
@@ -413,6 +413,7 @@ async function insertCampaign(
       status: "scheduled",
       scheduledFor,
       recipientCount: 0,
+      dispatchedCount: 0,
       batchesStarted: 0,
     });
 
@@ -434,6 +435,7 @@ async function insertCampaign(
     status: "sent",
     sentAt: now - campaign.daysBeforeSeed * DAY_MS,
     recipientCount: registrations.length,
+    dispatchedCount: registrations.length,
     batchesStarted: 1,
   });
 

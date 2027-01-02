@@ -188,7 +188,6 @@ test("queue moves idle and failed entries to queued", () => {
         notificationQueuedAt: 30,
         notifiedAt: undefined,
         notificationFailure: undefined,
-        notificationError: undefined,
         updatedAt: 30,
       },
     });
@@ -218,7 +217,6 @@ test("email-handed-off moves a matching queued entry to notified", () => {
       notificationQueuedAt: 10,
       notifiedAt: 40,
       notificationFailure: undefined,
-      notificationError: undefined,
       updatedAt: 40,
     },
   });
@@ -264,7 +262,6 @@ test("send-failed records the failure only for the queue it was sent from", () =
       notificationQueuedAt: undefined,
       notifiedAt: undefined,
       notificationFailure: failure,
-      notificationError: undefined,
       updatedAt: 50,
     },
   });
@@ -294,7 +291,6 @@ test("release returns an entry to idle only from the queue it was sent from", ()
       notificationQueuedAt: undefined,
       notifiedAt: undefined,
       notificationFailure: undefined,
-      notificationError: undefined,
       updatedAt: 60,
     },
   });
@@ -325,7 +321,6 @@ test("email-changed resets every notification state to idle", () => {
         notificationQueuedAt: undefined,
         notifiedAt: undefined,
         notificationFailure: undefined,
-        notificationError: undefined,
         updatedAt: 70,
       },
     });
@@ -342,7 +337,6 @@ test("rejoined resets a notified entry to idle and ignores every other state", (
       notificationQueuedAt: undefined,
       notifiedAt: undefined,
       notificationFailure: undefined,
-      notificationError: undefined,
       updatedAt: 80,
     },
   });
@@ -405,7 +399,7 @@ test("changing an entry's email resets a notified entry to idle", async () => {
     await ctx.db.patch("waitlistEntries", entryId, {
       notificationQueuedAt: 1_000,
       notifiedAt: 2_000,
-      notificationError: "Bounced",
+      notificationFailure: { reason: "email-suppressed-bounce" },
       updatedAt: 2_000,
     });
   });
@@ -421,7 +415,7 @@ test("changing an entry's email resets a notified entry to idle", async () => {
   expect(entry?.email).toBe("renamed@example.com");
   expect(entry?.notificationQueuedAt).toBeUndefined();
   expect(entry?.notifiedAt).toBeUndefined();
-  expect(entry?.notificationError).toBeUndefined();
+  expect(entry?.notificationFailure).toBeUndefined();
 });
 
 test("renaming an entry keeps its notification state", async () => {

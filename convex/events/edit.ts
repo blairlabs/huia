@@ -239,20 +239,14 @@ export const duplicate = zMemberMutation({
       });
 
       await Promise.all(
-        template.sponsorLogos.flatMap((logo) => [
-          claimSponsorLogoStorage(ctx, {
-            orgId: source.orgId,
-            eventId,
-            templateId: template._id,
-            storageId: logo.storageId,
-          }),
+        template.sponsorLogos.map((logo) =>
           claimSponsorLogoStorage(ctx, {
             orgId: source.orgId,
             eventId: duplicatedEventId,
             templateId: duplicatedTemplateId,
             storageId: logo.storageId,
           }),
-        ]),
+        ),
       );
     }
 

@@ -578,6 +578,8 @@ async function setUpManifestFixture() {
     const eventImageUploadId = await ctx.db.insert("eventImageUploads", {
       orgId: org._id,
       eventId: event._id,
+      widths: null,
+      pendingExpiresAt: Date.now(),
       updatedAt: Date.now(),
     });
 

@@ -51,11 +51,6 @@ export function countryOrDefault(code: string | undefined): string {
   return code && isPhoneCountry(code) ? code : FALLBACK_COUNTRY;
 }
 
-/** Resolves the Organisation's country for national phone input, not the browser's locale. */
-export function orgCountry(org: { country?: string }): string {
-  return countryOrDefault(org.country);
-}
-
 /** Checks the editable answer shape without validating the country or phone text. */
 export function isPhoneAnswerInput(value: unknown): value is PhoneAnswerInput {
   return (

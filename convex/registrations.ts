@@ -2,7 +2,6 @@ import type { FunctionArgs, PaginationOptions, PaginationResult } from "convex/s
 import { auditActor } from "@/convex/lib/auditLog";
 import { spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
-import { orgCountry } from "@/shared/phone";
 import { v, ConvexError } from "convex/values";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -215,12 +214,7 @@ export const completeRegistration = zInternalMutation({
 
     if (gate) return gate;
 
-    const fieldValues = await validateAndBuildFieldValues(
-      ctx,
-      event,
-      args.answers,
-      orgCountry(org),
-    );
+    const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers, org.country);
 
     if (Result.isFailure(fieldValues)) throw registrationRejection(fieldValues.failure);
 
@@ -697,7 +691,7 @@ export const importByRegistrationId = bulkMemberMutation({
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const candidates: { reg: Doc<"registrations">; fieldValues: FieldValues }[] = [];
     const seen = new Set<Id<"registrations">>();
-    const country = orgCountry(ctx.org);
+    const country = ctx.org.country;
 
     for (const row of rows) {
       const rejectRow = (reason: string) => {
@@ -819,7 +813,7 @@ export const importBatch = bulkMemberMutation({
     const importedEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const fieldDeltas = new Map<Id<"participantFields">, FieldAnswerDelta>();
-    const country = orgCountry(ctx.org);
+    const country = ctx.org.country;
 
     const successfulCandidates: {
       rowNumber: number;
@@ -1120,7 +1114,7 @@ export const update = zMemberMutation({
 
     const fields = await listParticipantFields(ctx, event._id);
     const fieldValues = { ...reg.fieldValues };
-    const country = orgCountry(ctx.org);
+    const country = ctx.org.country;
 
     const fieldsById = new Map<string, (typeof fields)[number]>(
       fields.map((field) => [field._id, field]),

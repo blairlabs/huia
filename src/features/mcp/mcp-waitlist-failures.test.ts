@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { Doc } from "@/convex/_generated/dataModel";
 import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { insertEvent } from "@/convex/test/huiaFixtures.testHelper";
@@ -18,7 +18,7 @@ const failureOutputSchema = z.object({
 
 async function seedEntry(
   helper: McpTestHelper,
-  notification: Partial<Pick<Doc<"waitlistEntries">, "notificationFailure" | "notificationError">>,
+  notification: Pick<Doc<"waitlistEntries">, "notificationFailure">,
 ) {
   return await helper.t.run(async (ctx) => {
     const org = await ctx.db.query("organizations").first();
@@ -76,10 +76,6 @@ function failedOutput(message: string) {
   return { csvError: message, listed: [output], fetched: output };
 }
 
-async function storedEntry(helper: McpTestHelper, entryId: Id<"waitlistEntries">) {
-  return await helper.t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
-}
-
 describe("Waitlist notification failures", () => {
   beforeAll(preloadMcpTestModules);
 
@@ -101,30 +97,6 @@ describe("Waitlist notification failures", () => {
 
         expect(await readFailure(helper, admin, seeded)).toEqual(failedOutput(message));
       }
-    } finally {
-      await admin.close();
-    }
-  });
-
-  it("reads an entry with only the legacy error as not queued, then clears it when the email changes", async () => {
-    const helper = await createMcpTestHelper();
-    const admin = await helper.connect();
-    const seeded = await seedEntry(helper, { notificationError: "Old stored text" });
-
-    try {
-      expect(await readFailure(helper, admin, seeded)).toEqual(
-        failedOutput("Email could not be queued"),
-      );
-
-      await helper.t
-        .withIdentity(seeded.identity)
-        .mutation(api.waitlist.update, { entryId: seeded.entryId, email: "new@example.com" });
-
-      const stored = await storedEntry(helper, seeded.entryId);
-
-      expect(stored?.notificationQueuedAt).toBeTypeOf("number");
-      expect(stored).not.toHaveProperty("notificationError");
-      expect(stored).not.toHaveProperty("notificationFailure");
     } finally {
       await admin.close();
     }

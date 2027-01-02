@@ -9,7 +9,6 @@ import type { PlaceQueryError, PlaceResult } from "@/convex/lib/geo";
 import { PlaceSearch } from "@/convex/lib/placeSearch";
 import { casesHandled } from "@/shared/defects";
 import { PLACE_QUERY_MAX_CHARS } from "@/shared/limits";
-import { orgCountry } from "@/shared/phone";
 import { PLACE_QUERY_TOO_SHORT_MESSAGE } from "@/shared/place-search";
 
 const UNAVAILABLE_MESSAGE = "Location search is unavailable right now";
@@ -41,7 +40,7 @@ export const search = memberAction({
     return await runConvexAction(
       PlaceSearch.pipe(
         Effect.flatMap((places) => places.search(query.success)),
-        Effect.map((candidates) => rankPlacesByCountry(candidates, orgCountry(ctx.org))),
+        Effect.map((candidates) => rankPlacesByCountry(candidates, ctx.org.country)),
       ),
       Match.valueTags({
         PhotonRequestError: () => new ConvexError(UNAVAILABLE_MESSAGE),

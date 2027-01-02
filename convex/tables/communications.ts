@@ -43,7 +43,7 @@ export const communicationTables = {
     createdByUserId: v.id("users"),
     dispatchFunctionId: v.optional(v.id("_scheduled_functions")),
     recipientCount: v.number(),
-    dispatchedCount: v.optional(v.number()),
+    dispatchedCount: v.number(),
     batchesStarted: v.number(),
     dispatchStartedAt: v.optional(v.number()),
     failureNotifiedAt: v.optional(v.number()),
@@ -71,10 +71,10 @@ export const communicationTables = {
 
   campaignTestSends: defineTable({
     userId: v.id("users"),
-    /** Client-minted id of the click that spent this slot; optional because rows written before it had none, and they expire within the rate-limit window. */
-    testId: v.optional(v.string()),
-    /** Event the test was sent for; optional for the same reason as `testId`. */
-    eventId: v.optional(v.id("events")),
+    /** Client-minted id of the click that spent this slot. */
+    testId: v.string(),
+    /** Event the test was sent for. */
+    eventId: v.id("events"),
     sentAt: v.number(),
   })
     .index("by_user_and_sent_at", ["userId", "sentAt"])

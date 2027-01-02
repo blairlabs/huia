@@ -1,4 +1,4 @@
-import { act, useLayoutEffect } from "react";
+import { act, useLayoutEffect, useState } from "react";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { useCameraQrScanner } from "@/features/check-in/use-camera-qr-scanner";
 import type { QrDecodeRequest, QrWorkerResponse } from "@/features/check-in/qr-decoder-protocol";
@@ -74,12 +74,15 @@ function stubCamera({
 
 function openScanner(video: ReturnType<typeof stubCamera>["video"], onScan: ScanHandler) {
   return renderHook(() => {
-    const { videoRef } = useCameraQrScanner({ onScan });
+    const [handler, setHandler] = useState(() => onScan);
+    const { videoRef } = useCameraQrScanner({ onScan: handler });
 
     useLayoutEffect(() => {
       // @ts-expect-error -- The scanner uses only the stubbed parts of the video element.
       videoRef.current = video;
     }, [videoRef]);
+
+    return { changeHandler: (next: ScanHandler) => setHandler(() => next) };
   });
 }
 
@@ -158,6 +161,7 @@ function watchView(onScan: ScanHandler) {
 
       await nextFrameRequested();
     },
+    changeHandler: (next: ScanHandler) => act(() => scanner.current().changeHandler(next)),
     close: () => {
       scanner.unmount();
       clock.mockRestore();
@@ -186,6 +190,7 @@ test("another ticket scans straight away, and one shown again later scans again"
 
   await view.show(ANA, 1);
   await view.show(BEN, 0.1);
+  await view.show(ANA, 0.1);
   expect(onScan.mock.calls.map(([value]) => value)).toEqual([ANA, BEN]);
 
   await view.show(null, 3);
@@ -193,6 +198,20 @@ test("another ticket scans straight away, and one shown again later scans again"
   view.close();
 
   expect(onScan.mock.calls.map(([value]) => value)).toEqual([ANA, BEN, ANA]);
+});
+
+test("a ticket still in view when the handler changes is scanned once by the new handler", async () => {
+  const onScan = vi.fn<ScanHandler>();
+  const onScanNextSession = vi.fn<ScanHandler>();
+  const view = watchView(onScan);
+
+  await view.show(ANA, 1);
+  view.changeHandler(onScanNextSession);
+  await view.show(ANA, 6);
+  view.close();
+
+  expect(onScan).toHaveBeenCalledExactlyOnceWith(ANA);
+  expect(onScanNextSession).toHaveBeenCalledExactlyOnceWith(ANA);
 });
 
 test("after a failed scan, the same code waits but the ticket's next code is tried", async () => {

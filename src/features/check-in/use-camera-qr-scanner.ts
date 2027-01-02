@@ -732,6 +732,9 @@ export type ScanHandler = (value: string) => Promise<boolean> | void;
 
 type SeenCode = { value: string; lastSeenAt: number; failed: boolean };
 
+/** A scan handler with the codes it has seen, kept together so a late frame can't mark a code as seen for the next handler. */
+type ScanTarget = { onScan: ScanHandler; seenCodes: Map<string, SeenCode> };
+
 /** Identifies a code across Rolling QR code changes: the Ticket ID, or the whole value of any other code. */
 function scannedCodeKey(value: string) {
   return Result.match(parseRollingTicketPayload(value), {
@@ -744,22 +747,22 @@ function scannedCodeKey(value: string) {
  * Attaches a camera stream (preferring the rear camera) to `videoRef` and reports support and
  * errors. `onScan` receives each Ticket once while it stays in view, and again once it has been out
  * of view for 2500 ms. If that scan failed, the Ticket's next Rolling QR code is also passed on.
+ * A new `onScan` starts afresh, so keep its identity stable between renders.
  */
 export function useCameraQrScanner({ onScan }: { onScan: ScanHandler }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<ScannerStatus>({ kind: "working" });
-  const seenCodesRef = useRef(new Map<string, SeenCode>());
-  const onScanRef = useRef(onScan);
+  const scanTargetRef = useRef<ScanTarget>({ onScan, seenCodes: new Map() });
 
   useEffect(() => {
-    onScanRef.current = onScan;
+    scanTargetRef.current = { onScan, seenCodes: new Map() };
   }, [onScan]);
 
   useEffect(() => {
-    async function emitOncePerView(value: string, handleScan: ScanHandler) {
+    async function emitOncePerView(value: string, target: ScanTarget) {
       const now = Date.now();
       const key = scannedCodeKey(value);
-      const seen = seenCodesRef.current.get(key);
+      const seen = target.seenCodes.get(key);
 
       if (
         seen &&
@@ -772,8 +775,8 @@ export function useCameraQrScanner({ onScan }: { onScan: ScanHandler }) {
       }
 
       const code: SeenCode = { value, lastSeenAt: now, failed: false };
-      seenCodesRef.current.set(key, code);
-      code.failed = (await handleScan(value)) === false;
+      target.seenCodes.set(key, code);
+      code.failed = (await target.onScan(value)) === false;
     }
 
     const video = videoRef.current;
@@ -782,9 +785,9 @@ export function useCameraQrScanner({ onScan }: { onScan: ScanHandler }) {
     const scanner = runCameraQrScanner({
       videoRef,
       scanHandler: () => {
-        const handleScan = onScanRef.current;
+        const target = scanTargetRef.current;
 
-        return (value) => void emitOncePerView(value, handleScan);
+        return (value) => void emitOncePerView(value, target);
       },
     });
 

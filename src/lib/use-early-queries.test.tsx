@@ -11,6 +11,7 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import { fakeConvexServer } from "@/lib/convex-server-test-helper";
+import { endSessionStore } from "@/lib/end-session-store-test-helper";
 import type { RouterContext } from "@/lib/router-context";
 import { asId } from "@/shared/ids";
 
@@ -112,6 +113,7 @@ async function openPage() {
   onTestFinished(async () => {
     vi.useRealTimers();
     root.unmount();
+    await endSessionStore();
     await convex.close();
     reload.mockRestore();
     vi.unstubAllGlobals();

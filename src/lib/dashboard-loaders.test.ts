@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter } from "@tanstack/react-router";
+import { getSsrStatus } from "@tanstack/react-router/ssr/server";
 import { Redacted } from "effect";
 import { expect, test, vi } from "vite-plus/test";
 import type { EarlyQuery, RouterContext } from "@/lib/router-context";
@@ -55,8 +56,9 @@ const EVENT_DETAILS = ask("events/queries:getById", EVENT);
 test.each([...PAGES])(
   "the server render of %s lists queries for the browser and sends none",
   async (path) => {
-    const { sent, earlyQueries } = await openOnServer(path);
+    const { router, sent, earlyQueries } = await openOnServer(path);
 
+    expect(getSsrStatus(router)).toBe(200);
     expect(earlyQueries).not.toEqual([]);
     expect(sent).not.toHaveBeenCalled();
   },

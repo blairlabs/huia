@@ -391,7 +391,7 @@ export function RegistrationForm({
     onSubmit: async ({ value }) => {
       const parsed = parseValidated(registrationSchema, value);
 
-      if (!(await checkoutCancellationSettled())) return;
+      if (!(await checkoutCancellationSettled(event.slug))) return;
 
       try {
         const sent = await requestCode(parsed.attendeeEmail);

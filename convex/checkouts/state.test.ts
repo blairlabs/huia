@@ -478,11 +478,19 @@ test("an async payment extends the hold and schedules its release", async () => 
     ),
   );
 
-  expect(held.fields).toEqual({ expiresAt: NOW + 60_000, updatedAt: NOW });
-  expect(held.state).toMatchObject({ kind: "pending", lapsed: false });
+  expect(held.fields).toEqual({
+    expiresAt: NOW + 60_000,
+    updatedAt: NOW,
+    detail: { kind: "pending", seatHeld: true, discountReserved: false, asyncHoldApplied: true },
+  });
+  expect(held.state).toMatchObject({ kind: "pending", lapsed: false, asyncHoldApplied: true });
   expect(held.effects).toEqual([
     { type: "scheduleHoldRelease", checkoutId: ids.checkoutId, at: NOW + 60_000 },
   ]);
+
+  const later = { ...checkoutEvents["async-payment-started"], now: NOW + 30_000 };
+
+  expect(transitionCheckout(held.state, later).outcome).toBe("ignored");
 
   const unheld = allowedTransition(
     transitionCheckout(

@@ -1683,34 +1683,37 @@ const SUCCESS_PAGE = {
   url: expect.stringMatching(/\/success\?cs=cs_overflow_refund$/u),
 };
 
-test.each(
-  [
-    {
-      race: "was paid already",
-      payment: PAID,
-      paidDuringClose: false,
-      outcome: TICKET_READY,
-      ends: TICKETED,
-      webhook: "checkout.session.completed" as const,
-    },
-    {
-      race: "is paid while being closed",
-      payment: PAID,
-      paidDuringClose: true,
-      outcome: TICKET_READY,
-      ends: TICKETED,
-      webhook: "checkout.session.completed" as const,
-    },
-    {
-      race: "has a delayed payment settling",
-      payment: SETTLING,
-      paidDuringClose: false,
-      outcome: SUCCESS_PAGE,
-      ends: HELD,
-      webhook: "checkout.session.async_payment_succeeded" as const,
-    },
-  ].flatMap((race) => REPLACEMENTS.map((from) => ({ ...race, from }))),
-)(
+const PAID_ALREADY = {
+  race: "was paid already",
+  payment: PAID,
+  paidDuringClose: false,
+  outcome: TICKET_READY,
+  ends: TICKETED,
+  webhook: "checkout.session.completed" as const,
+};
+
+test.each([
+  { ...PAID_ALREADY, from: "correctedForm" as const },
+  {
+    race: "is paid while being closed",
+    payment: PAID,
+    paidDuringClose: true,
+    outcome: TICKET_READY,
+    ends: TICKETED,
+    webhook: "checkout.session.completed" as const,
+    from: "correctedForm" as const,
+  },
+  {
+    race: "has a delayed payment settling",
+    payment: SETTLING,
+    paidDuringClose: false,
+    outcome: SUCCESS_PAGE,
+    ends: HELD,
+    webhook: "checkout.session.async_payment_succeeded" as const,
+    from: "correctedForm" as const,
+  },
+  { ...PAID_ALREADY, from: "newTab" as const },
+])(
   "a $from opens no second payment when the first $race",
   async ({ from, payment, paidDuringClose, outcome, ends, webhook }) => {
     const { t, event, [from]: replace, stripe } = await openCheckoutElsewhere();

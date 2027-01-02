@@ -148,6 +148,7 @@ export function saveCheckoutAttempt(event: string, key: string): void {
 /** Keep the Event's Registration details in session storage until the attempt is cleared or the tab closes. */
 export function saveRegistrationDraft(event: string, draft: RegistrationDraft): void {
   writeTabStorage((storage) => storage.setItem(draftStorageKey(event), JSON.stringify(draft)));
+  notifyCheckoutAttempt();
 }
 
 /** Return the Event's stored Registration details as JSON, a stable snapshot for React, or null when there are none. */

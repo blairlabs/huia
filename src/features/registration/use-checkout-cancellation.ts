@@ -7,13 +7,11 @@ import { currentCheckoutAttempt } from "@/features/registration/checkout-attempt
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { clientRequest, runClientEffect } from "@/lib/run-client-effect";
 
-const MAY_SUBMIT = Promise.resolve(true);
+const cancellations = new Map<string, Promise<boolean>>();
 
-let cancellation: Promise<boolean> = MAY_SUBMIT;
-
-/** Waits for a cancellation this page started, and returns `false` when it opened a payment result instead of leaving the visitor on the form. */
-export async function checkoutCancellationSettled(): Promise<boolean> {
-  return await cancellation;
+/** Waits for a cancellation this page started for the Event, and returns `false` when it opened a payment result instead of leaving the visitor on the form. */
+export async function checkoutCancellationSettled(event: string): Promise<boolean> {
+  return (await cancellations.get(event)) ?? true;
 }
 
 /**
@@ -25,6 +23,7 @@ export function useCheckoutCancellation(event: string, checkoutId: string | unde
   const cancelCheckout = useAction(api.checkouts.actions.cancelCheckout);
   const navigate = useNavigate();
   const started = useRef(false);
+  const mounted = useRef(true);
 
   async function cancelOnReturn(cancelledId: string): Promise<boolean> {
     const submissionKey = currentCheckoutAttempt(event);
@@ -49,7 +48,7 @@ export function useCheckoutCancellation(event: string, checkoutId: string | unde
       return true;
     }
 
-    if (cancelled.success.kind !== "payment-submitted") return true;
+    if (cancelled.success.kind !== "payment-submitted" || !mounted.current) return true;
 
     await navigate({
       to: "/events/$event/success",
@@ -65,10 +64,20 @@ export function useCheckoutCancellation(event: string, checkoutId: string | unde
     if (checkoutId === undefined || started.current) return;
 
     started.current = true;
-    cancellation = cancelOnReturn(checkoutId).finally(() => {
-      cancellation = MAY_SUBMIT;
+
+    const pending = cancelOnReturn(checkoutId).finally(() => {
+      if (cancellations.get(event) === pending) cancellations.delete(event);
     });
+
+    cancellations.set(event, pending);
   });
 
-  useEffect(() => startCancellation(), []);
+  useEffect(() => {
+    mounted.current = true;
+    startCancellation();
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 }

@@ -415,13 +415,14 @@ function findReusableCheckout(
   );
 }
 
+/** Expires replaced Checkouts whose Stripe sessions are already confirmed closed, so none needs closing again. */
 async function expireSupersededAttempts(
   ctx: MutationCtx,
   attempts: Doc<"checkoutSessions">[],
   now: number,
 ): Promise<void> {
   for (const superseded of attempts) {
-    await applyCheckoutEventById(ctx, superseded._id, { type: "checkout-superseded", now });
+    await applyCheckoutEventById(ctx, superseded._id, { type: "checkout-expired", now });
   }
 }
 
@@ -433,6 +434,7 @@ async function hasSeatForAttempt(
   return (await reserveSeats(ctx, event, 1, { releasedHolds: seatHoldCount(attempts) })) !== null;
 }
 
+/** Picks the Checkout a submission continues. A replayed Verification code only resumes its own open Checkout, never replacing another or opening a new one. */
 async function chooseCheckoutAttempt(
   ctx: MutationCtx,
   draft: CheckoutDraft,
@@ -440,11 +442,13 @@ async function chooseCheckoutAttempt(
   fingerprint: string,
   attempts: CheckoutAttempts,
   closedSessionIds: readonly string[],
+  verificationCode: "unused" | "replayed",
   now: number,
 ): Promise<
   | { kind: "full" }
   | { kind: "checkouts-to-close"; stripeSessionIds: string[] }
   | { kind: "chosen"; reusable?: Doc<"checkoutSessions"> }
+  | ReturnType<typeof usedVerificationCodeRejected>
 > {
   const reusable = findReusableCheckout(
     attempts.pendingForSubmission,
@@ -454,11 +458,15 @@ async function chooseCheckoutAttempt(
     now,
   );
 
+  const replaced = supersededAttempts(attempts).filter(({ _id }) => _id !== reusable?._id);
+
+  if (verificationCode === "replayed" && (!reusable || replaced.length > 0))
+    return usedVerificationCodeRejected();
+
   if (!reusable && !(await hasSeatForAttempt(ctx, draft.event, attempts))) {
     return { kind: "full" };
   }
 
-  const replaced = supersededAttempts(attempts).filter(({ _id }) => _id !== reusable?._id);
   const stripeSessionIds = openReplacedSessions(replaced, closedSessionIds);
 
   if (stripeSessionIds.length > 0) return { kind: "checkouts-to-close", stripeSessionIds };
@@ -613,7 +621,8 @@ async function findCheckout(
  * Capacity), reuses an eligible completed or pending Checkout attempt when possible, and either
  * creates a free Registration or a pending paid Checkout, with a Seat hold when Capacity is
  * limited. A replay of a used Verification code continues only for the same submission key and
- * details, skipping the Allowlist and never spending an attempt on the used code.
+ * details, skipping the Allowlist and never spending an attempt on the used code, and only returns
+ * that key's Ticket or resumes its own open Checkout without replacing another.
  *
  * When the submission would replace open payments, from its own key or the same email, it writes
  * nothing, leaves the code unused and returns `checkouts-to-close`. The caller closes those Stripe
@@ -766,6 +775,7 @@ export const prepare = internalMutation({
       fingerprint,
       attempts,
       args.closedSessionIds ?? [],
+      unusedCodeId === null ? "replayed" : "unused",
       now,
     );
 
@@ -855,8 +865,9 @@ export type CompletionOutcome = Infer<typeof completionOutcome>;
 
 /**
  * Idempotently completes a paid Stripe Checkout by creating its Registration and Ticket, or marks
- * the Checkout for overflow refund when the email already has a conflicting Registration or the
- * Event, Capacity, or Discount Code can no longer be fulfilled.
+ * the Checkout for overflow refund when its submission key already has a Ticket, the email already
+ * has a conflicting Registration, or the Event, Capacity, or Discount Code can no longer be
+ * fulfilled.
  *
  * @returns `registered` with the Ticket access token, `refunded`, `already-completed` when the Ticket is gone, or `checkout-missing` / `event-missing` so the caller can retry.
  */
@@ -905,7 +916,12 @@ export const complete = internalMutation({
 
     const discountCodeId = discountUseToConsume(state);
 
+    const ticketedForSubmission = (
+      await loadAttemptsForSubmission(ctx, checkout.eventId, checkout.submissionKey)
+    ).some(({ _id, status }) => _id !== checkout._id && status === "completed");
+
     if (
+      ticketedForSubmission ||
       (await findConflictingRegistration(ctx, event, checkout.attendeeEmail)) ||
       (discountCodeId !== null && (await isDiscountCodeExhaustedById(ctx, discountCodeId)))
     ) {

@@ -77,6 +77,7 @@ function openRegisterPage(
 
   return {
     cancel,
+    unmount: page.unmount,
     address: () => router.history.location.href,
     entries: () => router.history.length,
   };
@@ -107,44 +108,44 @@ test("opening the form without the marker, as Back does, leaves the Checkout alo
   expect(openRegisterPage(undefined).cancel).not.toHaveBeenCalled();
 });
 
-test("a Checkout that was already paid opens its payment result", async () => {
-  saveCheckoutAttempt("workshop", KEY);
-
-  const page = openRegisterPage(CHECKOUT_ID, {
-    kind: "payment-submitted",
-    stripeSessionId: "cs_paid",
-  });
-
-  await vi.waitFor(() => expect(page.address()).toBe("/events/workshop/success?cs=cs_paid"));
-});
+const PAID_RESULT = "/events/workshop/success?cs=cs_paid";
 
 test.each([
-  { reply: RELEASED, maySubmit: true },
-  { reply: new Error("offline"), maySubmit: true },
-  { reply: { kind: "payment-submitted", stripeSessionId: "cs_paid" } as const, maySubmit: false },
+  { reply: RELEASED, maySubmit: true, address: FORM },
+  { reply: new Error("offline"), maySubmit: true, address: FORM },
+  {
+    reply: { kind: "payment-submitted", stripeSessionId: "cs_paid" } as const,
+    maySubmit: false,
+    address: PAID_RESULT,
+  },
 ])(
   "the form waits for the cancellation, then may submit: $maySubmit",
-  async ({ reply, maySubmit }) => {
+  async ({ reply, maySubmit, address }) => {
     saveCheckoutAttempt("workshop", KEY);
     const cancelling = Promise.withResolvers<CancelReply>();
-    openRegisterPage(CHECKOUT_ID, cancelling.promise);
+    const page = openRegisterPage(CHECKOUT_ID, cancelling.promise);
     const settled = vi.fn<(maySubmit: boolean) => void>();
 
-    void checkoutCancellationSettled().then(settled);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    void checkoutCancellationSettled("workshop").then(settled);
+    await vi.waitFor(() => expect(page.cancel).toHaveBeenCalledOnce());
     expect(settled).not.toHaveBeenCalled();
+    await expect(checkoutCancellationSettled("another-event")).resolves.toBe(true);
 
     cancelling.resolve(reply);
     await vi.waitFor(() => expect(settled).toHaveBeenCalledExactlyOnceWith(maySubmit));
+    expect(page.address()).toBe(address);
   },
 );
 
-test("a cancellation that cannot reach the server leaves the visitor on the form", async () => {
+test("leaving the form before a paid cancellation settles stays where the visitor went", async () => {
   saveCheckoutAttempt("workshop", KEY);
-  const page = openRegisterPage(CHECKOUT_ID, new Error("offline"));
+  const cancelling = Promise.withResolvers<CancelReply>();
+  const page = openRegisterPage(CHECKOUT_ID, cancelling.promise);
 
-  await vi.waitFor(() => expect(page.address()).toBe(FORM));
-  expect(page.cancel).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(page.cancel).toHaveBeenCalledOnce());
+  page.unmount();
+  cancelling.resolve({ kind: "payment-submitted", stripeSessionId: "cs_paid" });
+
+  await expect(checkoutCancellationSettled("workshop")).resolves.toBe(true);
+  expect(page.address()).toBe(FORM);
 });

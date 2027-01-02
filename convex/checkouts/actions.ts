@@ -225,6 +225,15 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
       return yield* submittedPaymentResult(payment, existing.id, prep.eventSlug);
     }
 
+    if (existing.status === "expired") {
+      yield* Effect.promise(() =>
+        ctx.runMutation(internal.checkouts.lifecycle.release, {
+          checkoutId: prep.checkoutId,
+          reason: "expired",
+        }),
+      );
+    }
+
     return yield* checkoutUnavailable(prep, "SessionClosed", existing.id);
   }
 

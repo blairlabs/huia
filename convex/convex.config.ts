@@ -14,8 +14,6 @@ const app = defineApp({
     OIDC_CLIENT_ID: v.optional(v.string()),
     OIDC_CLIENT_SECRET: v.optional(v.string()),
     OIDC_NAME: v.optional(v.string()),
-    AUTHENTIK_ISSUER: v.optional(v.string()),
-    AUTHENTIK_CLIENT_ID: v.optional(v.string()),
     LOCAL_AUTH_ISSUER: v.optional(v.string()),
     STRIPE_SECRET_KEY: v.optional(v.string()),
     STRIPE_WEBHOOK_SECRET: v.optional(v.string()),

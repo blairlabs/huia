@@ -5,7 +5,7 @@ import { isLocalDeployment } from "@/convex/lib/localMode";
 import { LOCAL_AUTH_CLIENT_ID } from "@/shared/local-auth";
 
 /** Environment variables that can hold the OIDC issuer URL. */
-export type OidcIssuerEnvName = "LOCAL_AUTH_ISSUER" | "OIDC_ISSUER" | "AUTHENTIK_ISSUER";
+export type OidcIssuerEnvName = "LOCAL_AUTH_ISSUER" | "OIDC_ISSUER";
 
 /** Resolved OpenID Connect provider configuration used for user sign-in. */
 export type OidcProvider = {
@@ -19,7 +19,7 @@ export type OidcProvider = {
 
 const DEFAULT_OIDC_NAME = "SSO";
 
-/** Resolve the configured OIDC provider, preferring local auth in local deployments, then `OIDC_*` over `AUTHENTIK_*` env vars, or `null` when incomplete. */
+/** Resolve the configured OIDC provider, preferring local auth in local deployments over the `OIDC_*` env vars, or `null` when incomplete. */
 export function findOidcProvider(): OidcProvider | null {
   if (isLocalDeployment() && env.LOCAL_AUTH_ISSUER) {
     return {
@@ -31,15 +31,14 @@ export function findOidcProvider(): OidcProvider | null {
     };
   }
 
-  const issuerEnvName = env.OIDC_ISSUER ? "OIDC_ISSUER" : "AUTHENTIK_ISSUER";
-  const issuer = env[issuerEnvName];
-  const clientId = env.OIDC_CLIENT_ID || env.AUTHENTIK_CLIENT_ID;
+  const issuer = env.OIDC_ISSUER;
+  const clientId = env.OIDC_CLIENT_ID;
 
   if (!issuer || !clientId) return null;
 
   return {
     issuer,
-    issuerEnvName,
+    issuerEnvName: "OIDC_ISSUER",
     clientId,
     clientSecret: env.OIDC_CLIENT_SECRET || undefined,
     name: env.OIDC_NAME || DEFAULT_OIDC_NAME,

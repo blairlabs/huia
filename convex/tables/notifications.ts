@@ -53,9 +53,7 @@ const notificationVerification = v.union(
     expiresAt: v.number(),
     sentAt: v.optional(v.number()),
     attempts: v.number(),
-    failure: v.optional(notificationFailureValidator),
-    /** Legacy failure text, no longer written; drop once live documents are cleared. */
-    error: v.optional(v.string()),
+    failure: notificationFailureValidator,
   }),
   v.object({ kind: v.literal("locked-out") }),
   v.object({ kind: v.literal("verified"), verifiedAt: v.number() }),

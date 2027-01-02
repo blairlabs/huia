@@ -14,7 +14,8 @@ import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
 import { getActiveCheckInSession, ticketCheckInForSession } from "@/shared/check-in-sessions";
 import { eventSchedule } from "@/shared/event-schedule";
 import { isPublicEventStatus } from "@/shared/event-status";
-import { parseRollingTicketPayload, verifyTotp } from "@/convex/lib/totp";
+import { parseRollingTicketPayload } from "@/shared/rolling-ticket-payload";
+import { verifyTotp } from "@/convex/lib/totp";
 
 /** Fetch a Ticket's public view by access token, limited to the fields the Ticket page uses and without a non-public Event's slug, or `null` if not found. */
 export const getByAccessToken = ticketQuery({

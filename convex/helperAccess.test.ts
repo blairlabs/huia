@@ -11,7 +11,8 @@ import {
   insertPaymentDispute,
   insertRegistration,
 } from "@/convex/test/huiaFixtures.testHelper";
-import { generateTotp, rollingTicketPayload } from "@/convex/lib/totp";
+import { generateTotp } from "@/convex/lib/totp";
+import { rollingTicketPayload } from "@/shared/rolling-ticket-payload";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

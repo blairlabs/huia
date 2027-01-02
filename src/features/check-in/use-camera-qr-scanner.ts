@@ -25,6 +25,7 @@ import {
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { runClientEffect, untilAborted } from "@/lib/run-client-effect";
 import { casesHandled } from "@/shared/defects";
+import { parseRollingTicketPayload } from "@/shared/rolling-ticket-payload";
 
 type BarcodeDetectorInstance = {
   detect: (source: HTMLVideoElement) => Promise<{ rawValue?: string }[]>;
@@ -723,29 +724,59 @@ function statusForFailure(failure: CameraQrScannerFailure): ScannerStatus {
   });
 }
 
-/** Attaches a camera stream (preferring the rear camera) to `videoRef` and reports support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within 2500 ms. */
-export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void }) {
+/**
+ * Acts on a decoded QR value. Resolve to `false` if that failed, so the same Ticket's next Rolling
+ * QR code is tried without the Ticket leaving the camera's view first.
+ */
+export type ScanHandler = (value: string) => Promise<boolean> | void;
+
+type SeenCode = { value: string; lastSeenAt: number; failed: boolean };
+
+/** A scan handler with the codes it has seen, kept together so a late frame can't mark a code as seen for the next handler. */
+type ScanTarget = { onScan: ScanHandler; seenCodes: Map<string, SeenCode> };
+
+/** Identifies a code across Rolling QR code changes: the Ticket ID, or the whole value of any other code. */
+function scannedCodeKey(value: string) {
+  return Result.match(parseRollingTicketPayload(value), {
+    onSuccess: ({ ticketId }) => ticketId,
+    onFailure: () => value,
+  });
+}
+
+/**
+ * Attaches a camera stream (preferring the rear camera) to `videoRef` and reports support and
+ * errors. `onScan` receives each Ticket once while it stays in view, and again once it has been out
+ * of view for 2500 ms. If that scan failed, the Ticket's next Rolling QR code is also passed on.
+ * A new `onScan` starts afresh, so keep its identity stable between renders.
+ */
+export function useCameraQrScanner({ onScan }: { onScan: ScanHandler }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<ScannerStatus>({ kind: "working" });
-  const lastScanRef = useRef<{ value: string; at: number } | null>(null);
-  const onScanRef = useRef(onScan);
+  const scanTargetRef = useRef<ScanTarget>({ onScan, seenCodes: new Map() });
 
   useEffect(() => {
-    onScanRef.current = onScan;
+    scanTargetRef.current = { onScan, seenCodes: new Map() };
   }, [onScan]);
 
   useEffect(() => {
-    function shouldEmitScan(value: string) {
+    async function emitOncePerView(value: string, target: ScanTarget) {
       const now = Date.now();
-      const lastScan = lastScanRef.current;
+      const key = scannedCodeKey(value);
+      const seen = target.seenCodes.get(key);
 
-      if (lastScan && lastScan.value === value && now - lastScan.at <= DUPLICATE_SCAN_COOLDOWN_MS) {
-        return false;
+      if (
+        seen &&
+        now - seen.lastSeenAt <= DUPLICATE_SCAN_COOLDOWN_MS &&
+        (seen.value === value || !seen.failed)
+      ) {
+        seen.lastSeenAt = now;
+
+        return;
       }
 
-      lastScanRef.current = { value, at: now };
-
-      return true;
+      const code: SeenCode = { value, lastSeenAt: now, failed: false };
+      target.seenCodes.set(key, code);
+      code.failed = (await target.onScan(value)) === false;
     }
 
     const video = videoRef.current;
@@ -754,11 +785,9 @@ export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void
     const scanner = runCameraQrScanner({
       videoRef,
       scanHandler: () => {
-        const handleScan = onScanRef.current;
+        const target = scanTargetRef.current;
 
-        return (value) => {
-          if (shouldEmitScan(value)) handleScan(value);
-        };
+        return (value) => void emitOncePerView(value, target);
       },
     });
 

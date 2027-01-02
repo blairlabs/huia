@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { parseCsvFile, normalizeCsvHeader } from "@/lib/csv";
+import { parseCsvFile } from "@/lib/csv";
 import type { ParsedCsv } from "@/lib/csv";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -40,134 +40,21 @@ import { Stack } from "@/components/layout";
 import { IconText } from "@/components/icon-text";
 import { Text } from "@/components/text";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
-import { activeParticipantFieldOptions, optionLabelKey } from "@/shared/participant-fields";
 import type { ParticipantField } from "@/features/participants/participant-types";
-import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { PhoneCountryPicker } from "@/components/ui/phone-input";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { useOrgCountry } from "@/hooks/use-org-country";
 import {
+  autoMappings,
+  buildRows,
   checkParticipantImportLimit,
   ID_IMPORT_LIMIT,
+  mappingComplete,
+  targetForField,
 } from "@/features/participants/participant-import";
-import { casesHandled } from "@/shared/defects";
+import type { MappingState } from "@/features/participants/participant-import";
 
 const IMPORT_BATCH_SIZE = 50;
-
-type MappingState = Record<string, string>;
-
-function targetForField(field: ParticipantField) {
-  return `field:${field._id}`;
-}
-
-function headerValue(row: string[], indexValue: string | undefined) {
-  if (!indexValue) return "";
-  const index = Number(indexValue);
-
-  if (!Number.isInteger(index)) return "";
-
-  return row[index] ?? "";
-}
-
-function checkboxValue(raw: string): ParticipantAnswerInput {
-  const value = raw.trim().toLowerCase();
-
-  if (["1", "true", "yes", "y", "checked"].includes(value)) return true;
-
-  if (["", "0", "false", "no", "n", "unchecked"].includes(value)) return false;
-
-  return raw.trim();
-}
-
-function answerValue(
-  field: ParticipantField,
-  raw: string,
-  phoneCountry: string,
-): ParticipantAnswerInput {
-  switch (field.type) {
-    case "checkbox":
-      return checkboxValue(raw);
-    case "phone":
-      return { country: phoneCountry, text: raw.trim() };
-    case "select": {
-      const label = raw.trim();
-
-      if (label === "") return null;
-
-      const option = activeParticipantFieldOptions(field.options).find(
-        (candidate) => optionLabelKey(candidate.label) === optionLabelKey(label),
-      );
-
-      return option ? { optionId: option.id, label: option.label } : { unmatchedLabel: label };
-    }
-
-    case "text":
-    case "textarea":
-      return raw.trim();
-    default:
-      return casesHandled(field.type);
-  }
-}
-
-function autoMappings(headers: string[], fields: ParticipantField[]) {
-  const normalized = headers.map(normalizeCsvHeader);
-
-  function findHeader(candidates: string[]) {
-    const index = normalized.findIndex((header) => candidates.includes(header));
-
-    return index === -1 ? "" : String(index);
-  }
-
-  const mappings: MappingState = {};
-
-  mappings.registrationId = findHeader(["registrationid"]);
-  mappings.name = findHeader(["name", "fullname", "attendeename", "participantname"]);
-  mappings.email = findHeader(["email", "emailaddress", "attendeeemail", "participantemail"]);
-
-  for (const field of fields) {
-    mappings[targetForField(field)] = findHeader([
-      normalizeCsvHeader(field.label),
-      normalizeCsvHeader(field.key),
-    ]);
-  }
-
-  return mappings;
-}
-
-function mappingComplete(mappings: MappingState, fields: ParticipantField[]) {
-  if (mappings.registrationId) return true;
-
-  if (!mappings.name || !mappings.email) return false;
-
-  return fields.every((field) => !field.required || Boolean(mappings[targetForField(field)]));
-}
-
-function buildRows(
-  csv: ParsedCsv,
-  mappings: MappingState,
-  fields: ParticipantField[],
-  phoneCountry: string,
-) {
-  return csv.rows.map((row, index) => {
-    const answers = fields.reduce<Record<string, ParticipantAnswerInput>>((acc, field) => {
-      const mappedHeader = mappings[targetForField(field)];
-
-      if (mappedHeader) {
-        acc[field._id] = answerValue(field, headerValue(row, mappedHeader), phoneCountry);
-      }
-
-      return acc;
-    }, {});
-
-    return {
-      rowNumber: index + 2,
-      registrationId: headerValue(row, mappings.registrationId),
-      attendeeName: headerValue(row, mappings.name),
-      attendeeEmail: headerValue(row, mappings.email),
-      answers,
-    };
-  });
-}
 
 function describeImportedParticipants(count: number) {
   return `${count} participant(s)`;

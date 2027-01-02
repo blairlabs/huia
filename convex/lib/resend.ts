@@ -206,8 +206,12 @@ export function isEmailConfigured(): boolean {
   return emailTransport() !== null;
 }
 
+function headerText(text: string): string {
+  return text.replaceAll(/\p{Cc}/gu, " ").trim();
+}
+
 function formatRecipient(name: string | undefined, address: string): string {
-  const displayName = name?.replaceAll(/\p{Cc}/gu, " ").trim();
+  const displayName = name && headerText(name);
 
   if (!displayName) return address;
 
@@ -239,6 +243,7 @@ type PreparedEmail = {
   transport: EmailTransport;
   from: string;
   recipient: string;
+  subject: string;
   idempotencyKey: string;
 };
 
@@ -272,6 +277,7 @@ async function prepareEmail(
     transport,
     from: env.EMAIL_FROM ?? "tickets@events.local",
     recipient: formatRecipient(email.toName, email.to),
+    subject: headerText(email.subject),
     idempotencyKey: emailIdempotencyKey(email.seed),
   });
 }
@@ -287,7 +293,7 @@ async function captureInDevOutbox(
       from: prepared.from,
       to: prepared.recipient,
       replyTo: email.replyTo ?? undefined,
-      subject: email.subject,
+      subject: prepared.subject,
       html: email.html,
       attachments,
       idempotencyKey: prepared.idempotencyKey,
@@ -351,7 +357,7 @@ export async function sendEmail(
           from: prepared.success.from,
           to: prepared.success.recipient,
           replyTo: email.replyTo ? [email.replyTo] : undefined,
-          subject: email.subject,
+          subject: prepared.success.subject,
           html: email.html,
           idempotencyKey: prepared.success.idempotencyKey,
         });
@@ -444,7 +450,7 @@ const sendManualEmail = Effect.fnUntraced(function* (
         from: prepared.from,
         to: prepared.recipient,
         replyTo,
-        subject: email.subject,
+        subject: prepared.subject,
       }),
     ),
   );
@@ -459,7 +465,7 @@ const sendManualEmail = Effect.fnUntraced(function* (
         from: prepared.from,
         to: [prepared.recipient],
         reply_to: replyTo,
-        subject: email.subject,
+        subject: prepared.subject,
         html: email.html,
         attachments: attachments.map((attachment) => ({
           filename: attachment.filename,

@@ -44,12 +44,13 @@ export class CsvHeaderMissing extends Data.TaggedError("CsvHeaderMissing")<{
 /** Failure returned by `parseCsvFile`: an unreadable file, malformed rows, or a missing header. */
 export type CsvParseError = CsvUnreadable | CsvMalformed | CsvHeaderMissing;
 
-const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+/** Also matches a trigger behind typed apostrophes, so that `'-` is escaped too and reads back with its own apostrophe. */
+const FORMULA_TRIGGER = /^'*[=+\-@\t\r]/;
 
 /** Line ending between CSV rows; join separately built chunks of one file with it, because the parser accepts only one line ending per file. */
 export const CSV_LINE_ENDING = "\r\n";
 
-/** Serialises rows to CSV text, escaping leading formula-trigger characters (`=`, `+`, `-`, `@`, tab, CR) and returning `""` for empty input. */
+/** Serialises rows to CSV text, escaping leading formula-trigger characters (`=`, `+`, `-`, `@`, tab, CR), even behind apostrophes, and returning `""` for empty input. */
 export function buildCsv(data: unknown[][]): string {
   if (data.length === 0) return "";
 
@@ -93,13 +94,16 @@ export function csvFilename(slug: string, suffix: string) {
   return `${safeSlug}-${suffix}.csv`;
 }
 
-/** Normalises a CSV column header for matching by lowercasing and stripping everything except ASCII letters and digits. */
+/** Normalises a CSV column header for matching by lowercasing and stripping everything except letters and digits, in any script. */
 export function normalizeCsvHeader(value: string) {
-  return value.toLowerCase().replaceAll(/[^a-z0-9]+/g, "");
+  return value
+    .normalize("NFC")
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{M}\p{N}]+/gu, "");
 }
 
 /**
- * Parses a CSV `File` into `ParsedCsv`, skipping empty lines/rows and undoing `buildCsv`'s formula escaping in data cells.
+ * Parses a CSV `File` into `ParsedCsv`, skipping empty lines/rows and undoing `buildCsv`'s formula escaping.
  *
  * @returns The parsed CSV, or fails with `CsvUnreadable` when the browser cannot read the file, `CsvHeaderMissing` when the file has no header row (including an empty or whitespace-only file), or `CsvMalformed` when PapaParse reports a malformed row or file. A defect thrown while handling the parsed rows or a read failure rejects the promise.
  */
@@ -185,7 +189,7 @@ function parsedCsvResult(
   }
 
   const [rawHeaders, ...rows] = result.data;
-  const headers = (rawHeaders ?? []).map((header) => (header ?? "").trim());
+  const headers = (rawHeaders ?? []).map((header) => unescapeFormula((header ?? "").trim()));
 
   if (headers.every((header) => header === "")) {
     return Result.fail(

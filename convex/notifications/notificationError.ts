@@ -1,4 +1,5 @@
 import type { Doc } from "@/convex/_generated/dataModel";
+import { cutText } from "@/shared/cut-text";
 import type { NotificationFailure } from "@/shared/notification-failure";
 
 const DETAIL_MAX_CHARS = 300;
@@ -17,7 +18,7 @@ function redactDetail(notification: Doc<"notifications">, value: string): string
     detail = detail.replaceAll(notification.connection.address, "[email address]");
   }
 
-  return detail.slice(0, DETAIL_MAX_CHARS);
+  return cutText(detail, DETAIL_MAX_CHARS);
 }
 
 /** Scrub Discord webhook URLs, Pushover credentials, and email addresses from a failure's provider `detail`, then cap it at 300 characters. */

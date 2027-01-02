@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { asId } from "@/shared/ids";
-import { participantAnswerError, resolveAnswerString } from "@/shared/participant-answers";
+import {
+  participantAnswerError,
+  resolveAnswerString,
+  storedAnswerValue,
+} from "@/shared/participant-answers";
 import type { AnswerFieldForValidation } from "@/shared/participant-answers";
 
 type ResolvableAnswerField = Pick<AnswerFieldForValidation, "type" | "options">;
@@ -16,6 +20,12 @@ const shirtField: ResolvableAnswerField = {
 const phoneField: ResolvableAnswerField = { type: "phone" };
 
 const textField: ResolvableAnswerField = { type: "text" };
+
+describe("storedAnswerValue", () => {
+  it("trims a text answer but keeps the spacing inside it", () => {
+    expect(storedAnswerValue(" no  nuts,\n\n  no soy \n")).toBe("no  nuts,\n\n  no soy");
+  });
+});
 
 describe("resolveAnswerString", () => {
   it("resolves a select answer by label case-insensitively, then by option id", () => {

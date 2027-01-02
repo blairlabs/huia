@@ -30,7 +30,7 @@ type UnverifiedEmail =
   | { kind: "awaiting-code"; address: string }
   | { kind: "expired"; address: string }
   | { kind: "locked-out"; address: string }
-  | { kind: "send-failed"; failure: NotificationFailure | null };
+  | { kind: "send-failed"; failure: NotificationFailure };
 
 function codeExpiresAt(notification: NotificationRecord): number | null {
   return notification.verification.kind === "code-sent"
@@ -70,7 +70,7 @@ function unverifiedEmail(
     case "verified":
       return null;
     case "send-failed":
-      return { kind: "send-failed", failure: verification.failure ?? null };
+      return { kind: "send-failed", failure: verification.failure };
     case "locked-out":
       return { kind: "locked-out", address: notification.connection.address };
     case "code-sent":
@@ -103,7 +103,7 @@ function deliveryFailureTitle(attemptedAt: number | null, timeZone: string): str
   return `Last delivery attempt ${formatDateTime(attemptedAt, timeZone)} failed.`;
 }
 
-/** Alert for a failed Notification delivery or verification email: the reason with its next step, and the provider's redacted text on a second line, or `title` and a generic next step for a legacy verification failure without a recorded reason. */
+/** Alert for a failed Notification delivery or verification email: the reason with its next step, and the provider's redacted text on a second line. */
 export function NotificationFailureAlert({
   title,
   failure,
@@ -111,21 +111,17 @@ export function NotificationFailureAlert({
   context,
 }: {
   title: string;
+  failure: NotificationFailure;
   channel: NotificationChannel;
-} & (
-  | { context: "delivery"; failure: NotificationFailure }
-  | { context: "verification"; failure: NotificationFailure | null }
-)) {
-  const detail = failure === null ? null : notificationFailureDetail(failure, channel);
+  context: "delivery" | "verification";
+}) {
+  const detail = notificationFailureDetail(failure, channel);
 
   return (
     <Alert variant="error">
       <Stack gap={1}>
         <span>
-          {title}{" "}
-          {failure === null
-            ? "Resend the code."
-            : notificationFailureMessage(failure, channel, context)}
+          {title} {notificationFailureMessage(failure, channel, context)}
         </span>
         {detail === null ? null : <Text variant="caption">{detail}</Text>}
       </Stack>

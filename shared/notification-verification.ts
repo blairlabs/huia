@@ -23,7 +23,7 @@ type StoredVerificationOf<TKind extends StoredVerification["kind"]> = Extract<
 export type EmailVerificationView =
   | StoredVerificationOf<"none">
   | Omit<StoredVerificationOf<"code-sent">, "code">
-  | Omit<StoredVerificationOf<"send-failed">, "code" | "error">
+  | Omit<StoredVerificationOf<"send-failed">, "code">
   | StoredVerificationOf<"locked-out">
   | StoredVerificationOf<"verified">;
 
@@ -45,7 +45,7 @@ export type EmailVerificationState =
   | { kind: "awaiting-code" }
   | { kind: "code-sent"; code: EmailVerificationCode }
   | { kind: "expired"; code: EmailVerificationCode }
-  | { kind: "send-failed"; code: EmailVerificationCode; failure: NotificationFailure | null }
+  | { kind: "send-failed"; code: EmailVerificationCode; failure: NotificationFailure }
   | { kind: "locked-out" }
   | { kind: "verified"; verifiedAt: number };
 
@@ -101,7 +101,7 @@ export function deriveEmailVerificationState(
       return {
         kind: "send-failed",
         code: verificationCode(verification),
-        failure: verification.failure ?? null,
+        failure: verification.failure,
       };
     case "code-sent": {
       const code = verificationCode(verification);
@@ -168,7 +168,7 @@ export function emailVerificationValue(state: EmailVerificationState): StoredVer
       return {
         ...codeSentValue(state.code),
         kind: "send-failed",
-        failure: state.failure ?? undefined,
+        failure: state.failure,
       };
     case "verified":
       return { kind: "verified", verifiedAt: state.verifiedAt };

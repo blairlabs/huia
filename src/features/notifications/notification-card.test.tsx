@@ -23,21 +23,6 @@ test("a failure shows its next step and the provider's own text on a second line
   expect(markup).toContain("Pushover said: user key is invalid");
 });
 
-test("a legacy verification failure without a recorded reason shows the title and a generic next step", () => {
-  const markup = renderToStaticMarkup(
-    <NotificationFailureAlert
-      title="Could not send the verification email."
-      failure={null}
-      channel="email"
-      context="verification"
-    />,
-  );
-
-  expect(markup).toContain("Could not send the verification email.");
-  expect(markup).toContain("Resend the code.");
-  expect(markup).not.toContain("said:");
-});
-
 const ADDRESS = "alerts@example.org";
 
 function emailNotification(verification: NotificationRecord["verification"]): NotificationRecord {

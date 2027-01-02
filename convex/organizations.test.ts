@@ -473,10 +473,10 @@ async function seedDecemberEvents(timeZone: string) {
     }
   });
 
-  return async (day: { now?: number; today?: number }) => {
+  return async (now: number) => {
     const page = await t.query(api.organizations.listPublicEvents, {
       paginationOpts: { numItems: 10, cursor: null },
-      ...day,
+      now,
     });
 
     return page.page.map((event) => event.slug);
@@ -496,22 +496,6 @@ test("public Events start from the organisation's calendar day at `now`, either 
   for (const { timeZone, now, slugs } of cases) {
     const listSlugs = await seedDecemberEvents(timeZone);
 
-    expect({ timeZone, now, slugs: await listSlugs({ now }) }).toEqual({ timeZone, now, slugs });
+    expect({ timeZone, now, slugs: await listSlugs(now) }).toEqual({ timeZone, now, slugs });
   }
-});
-
-test("public Events still honour `today` from tabs loaded before `now` replaced it", async () => {
-  for (const timeZone of ["Pacific/Auckland", "UTC"]) {
-    const listSlugs = await seedDecemberEvents(timeZone);
-
-    expect(await listSlugs({ today: december2026(26) })).toEqual(["dec-26", "dec-27"]);
-    expect(await listSlugs({ today: december2026(27) })).toEqual(["dec-27"]);
-  }
-});
-
-test("public Events prefer `now` over `today` and refuse a request with neither", async () => {
-  const listSlugs = await seedDecemberEvents("Pacific/Auckland");
-
-  expect(await listSlugs({ now: aucklandMidnight, today: december2026(25) })).toEqual(["dec-27"]);
-  await expect(listSlugs({})).rejects.toThrow("Pass `now` to list public events");
 });

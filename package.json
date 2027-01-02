@@ -69,7 +69,7 @@
     "@tiptap/pm": "^3.35.3",
     "@tiptap/react": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
-    "altcha": "^3.9.1",
+    "altcha": "^3.9.2",
     "altcha-lib": "^2.10.0",
     "better-auth": "1.7.32",
     "class-variance-authority": "^0.7.1",

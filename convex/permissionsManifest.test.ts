@@ -215,6 +215,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "registrations:importBatch": { kind: "member", permission: "participants:manage" },
   "registrations:importByRegistrationId": { kind: "member", permission: "participants:manage" },
   "registrations:listPage": { kind: "member", permission: "participants:read" },
+  "registrations:missingCheckIns": { kind: "member", permission: "check-in:read" },
   "registrations:register": { kind: "verified-submission" },
   "registrations:remove": { kind: "member", permission: "participants:manage" },
   "registrations:removeMany": { kind: "member", permission: "participants:manage" },

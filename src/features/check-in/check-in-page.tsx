@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import type { Ref } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -22,16 +23,20 @@ import { checkInSearchQuery } from "@/features/check-in/check-in-search-query";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
 import { DoorListButton } from "@/features/door-list/door-list-button";
 import { announceWaitingCheckIn } from "@/features/check-in/announce-waiting-check-in";
+import { noteUntilAnswered } from "@/features/check-in/unconfirmed-check-ins";
+import { UnconfirmedCheckInsNotice } from "@/features/check-in/unconfirmed-check-ins-notice";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
 import type { UndoCheckInTarget } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
 import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
+import { currentUserQuery } from "@/lib/convex-queries";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { EmptyState } from "@/components/empty-state";
 import { getActiveCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessions";
 import type { CheckInSession } from "@/shared/check-in-sessions";
+import { parseRollingTicketPayload } from "@/shared/rolling-ticket-payload";
 
 type CheckInSearchMatch = FunctionReturnType<typeof api.registrations.searchForCheckIn>[number];
 
@@ -136,6 +141,7 @@ function ManualLookupRow({
 }
 
 function ManualLookupPanel({
+  searchRef,
   search,
   onSearchChange,
   hasSearch,
@@ -147,6 +153,7 @@ function ManualLookupPanel({
   onPrint,
   onCheckIn,
 }: {
+  searchRef: Ref<HTMLInputElement>;
   search: string;
   onSearchChange: (next: string) => void;
   hasSearch: boolean;
@@ -161,6 +168,7 @@ function ManualLookupPanel({
   return (
     <SettingsSection title="Manual lookup">
       <Input
+        ref={searchRef}
         aria-label="Search participants"
         placeholder="Search by name or email"
         value={search}
@@ -232,6 +240,8 @@ async function checkInAndToast(call: () => Promise<CheckInResult>, attendeeName?
 export function CheckInPage() {
   const { eventId, event } = useEvent();
   const { can } = useOrg();
+  const userId = useQuery(currentUserQuery()).data?._id;
+  const searchRef = useRef<HTMLInputElement>(null);
   const { printCheckInBadge, printingRegistrationId } = useBadgePrint();
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search.trim(), { wait: 250 });
@@ -249,18 +259,30 @@ export function CheckInPage() {
   const handleScan = useCallback(
     (value: string) =>
       checkInAndToast(() =>
-        checkInWithRollingQr({ eventId, payload: value, expectedSessionId: activeSessionId }),
+        noteUntilAnswered(
+          {
+            userId,
+            eventId,
+            sessionId: activeSessionId,
+            ticketId: Result.getOrUndefined(parseRollingTicketPayload(value))?.ticketId,
+          },
+          () =>
+            checkInWithRollingQr({ eventId, payload: value, expectedSessionId: activeSessionId }),
+        ),
       ),
-    [activeSessionId, checkInWithRollingQr, eventId],
+    [activeSessionId, checkInWithRollingQr, eventId, userId],
   );
 
   const handleManualCheckIn = useCallback(
     (ticketId: Id<"tickets">, attendeeName: string, expectedSessionId?: string) =>
       checkInAndToast(
-        () => checkInByTicketId({ eventId, ticketId, expectedSessionId }),
+        () =>
+          noteUntilAnswered({ userId, eventId, sessionId: expectedSessionId, ticketId }, () =>
+            checkInByTicketId({ eventId, ticketId, expectedSessionId }),
+          ),
         attendeeName,
       ),
-    [checkInByTicketId, eventId],
+    [checkInByTicketId, eventId, userId],
   );
 
   if (event === null) throw notFound();
@@ -295,12 +317,23 @@ export function CheckInPage() {
         </Row>
       }
     >
+      {userId ? (
+        <UnconfirmedCheckInsNotice
+          event={event}
+          userId={userId}
+          onLookUp={(attendeeName) => {
+            setSearch(attendeeName);
+            searchRef.current?.scrollIntoView({ block: "center" });
+          }}
+        />
+      ) : null}
       <div className="grid items-start gap-10 lg:grid-cols-2 lg:gap-8">
         <SettingsSection title="Scan QR code">
           <QrScanner onScan={handleScan} />
         </SettingsSection>
 
         <ManualLookupPanel
+          searchRef={searchRef}
           search={search}
           onSearchChange={setSearch}
           hasSearch={hasSearch}

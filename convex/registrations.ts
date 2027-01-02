@@ -523,6 +523,34 @@ export const searchForCheckIn = memberQuery({
   },
 });
 
+/** Returns which of the given Check-ins an Event has no record of. `attendeeName` is `null` when it has no such Ticket: a scanned code can name anything, so `ticketId` is a plain string. */
+export const missingCheckIns = memberQuery({
+  permission: "check-in:read",
+  args: {
+    eventId: v.id("events"),
+    checkIns: v.array(v.object({ ticketId: v.string(), sessionId: v.string() })),
+  },
+  handler: async (ctx, { eventId, checkIns }) => {
+    await requireEventWithMembership(ctx, eventId);
+
+    const missing = await Promise.all(
+      checkIns.map(async (checkIn) => {
+        const id = ctx.db.normalizeId("tickets", checkIn.ticketId);
+        const ticket = id ? await ctx.db.get("tickets", id) : null;
+
+        if (ticket?.eventId !== eventId) return [{ ...checkIn, attendeeName: null }];
+
+        if (isTicketCheckedInForSession(ticket.checkIns, checkIn.sessionId)) return [];
+        const registration = await ctx.db.get("registrations", ticket.registrationId);
+
+        return [{ ...checkIn, attendeeName: registration?.attendeeName ?? null }];
+      }),
+    );
+
+    return missing.flat();
+  },
+});
+
 const registrationPageConfig = {
   args: {
     eventId: v.id("events"),

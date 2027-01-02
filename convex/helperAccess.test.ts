@@ -339,6 +339,37 @@ test("check-in manual lookup returns only name, email, active-session state, and
   ).rejects.toThrow("Event not found");
 });
 
+test("helpers can ask which check-ins were never recorded, learning names only for tickets of an event they can see", async () => {
+  const { publicEvent, draftEvent, publicReg, draftReg, asHelper } = await setUpHelperScenario();
+  const ticketId: string = publicReg.ticket._id;
+  const sessionId = publicEvent.activeCheckInSessionId;
+
+  await asHelper.mutation(api.tickets.checkInByTicketId, {
+    eventId: publicEvent._id,
+    ticketId: publicReg.ticket._id,
+  });
+
+  await expect(
+    asHelper.query(api.registrations.missingCheckIns, {
+      eventId: publicEvent._id,
+      checkIns: [
+        { ticketId, sessionId },
+        { ticketId, sessionId: "s_other" },
+        { ticketId: draftReg.ticket._id, sessionId },
+        { ticketId: "not-a-ticket", sessionId },
+      ],
+    }),
+  ).resolves.toEqual([
+    { ticketId, sessionId: "s_other", attendeeName: "Alice Ng" },
+    { ticketId: draftReg.ticket._id, sessionId, attendeeName: null },
+    { ticketId: "not-a-ticket", sessionId, attendeeName: null },
+  ]);
+
+  await expect(
+    asHelper.query(api.registrations.missingCheckIns, { eventId: draftEvent._id, checkIns: [] }),
+  ).rejects.toThrow("Event not found");
+});
+
 test("helpers can check in by QR or ticket ID and undo check-in on non-draft events, attributed to their membership", async () => {
   const { t, helper, publicEvent, draftEvent, publicReg, draftReg, asHelper } =
     await setUpHelperScenario();

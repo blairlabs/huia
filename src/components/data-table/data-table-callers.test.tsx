@@ -120,6 +120,7 @@ function registration(index: number): Registration {
       },
     },
     createdDay: 0,
+    createdDayShard: 0,
     updatedAt: 0,
     ticket: {
       _id: asId<"tickets">(`ticket-${index}`),

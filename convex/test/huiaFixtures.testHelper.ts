@@ -220,6 +220,7 @@ export async function insertRegistration(
     ...personIndexFields(args.name ?? "Test Participant", attendeeEmail),
     fieldValues: args.fieldValues ?? {},
     createdDay: todayInTimeZone(DEFAULT_TIME_ZONE, now),
+    createdDayShard: 0,
     updatedAt: now,
   });
 

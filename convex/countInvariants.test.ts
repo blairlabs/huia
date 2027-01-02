@@ -162,6 +162,7 @@ async function insertUncountedRegistration(
     ...personIndexFields("Legacy Participant", email),
     fieldValues: {},
     createdDay: todayInTimeZone(DEFAULT_TIME_ZONE, now),
+    createdDayShard: 0,
     capacityReleasedAt: extra.capacityReleasedAt,
     updatedAt: now,
   });

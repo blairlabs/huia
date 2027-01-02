@@ -54,6 +54,7 @@ const REG: Registration = {
     [NOTES]: { labelSnapshot: "Notes", typeSnapshot: "text", value: "Arrives late" },
   },
   createdDay: 0,
+  createdDayShard: 0,
   nameSortKey: "",
   searchText: "",
   updatedAt: 0,

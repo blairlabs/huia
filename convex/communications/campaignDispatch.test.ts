@@ -1531,7 +1531,7 @@ test("handing off a batch again sends no email twice and counts none twice", asy
   expect(await readCampaign(t, campaignId)).toMatchObject({ dispatchedCount: 3 });
 });
 
-test("a batch that was sending during the deploy still hands off its emails one at a time", async () => {
+test("an email whose Participant's address changed since rendering is returned as stale, not sent or counted", async () => {
   useDevOutbox();
   const { t, campaignId } = await setUpCampaign(2);
 
@@ -1541,13 +1541,12 @@ test("a batch that was sending during the deploy still hands off its emails one 
 
   if (!first || !second) throw new Error("Expected two rendered emails");
 
-  const { enqueueDelivery } = internal.communications.campaignDispatch;
-
-  expect(await t.mutation(enqueueDelivery, first)).toEqual({ kind: "done" });
-  expect(await t.mutation(enqueueDelivery, first)).toEqual({ kind: "done" });
-  expect(await t.mutation(enqueueDelivery, { ...second, toAddress: "old@example.com" })).toEqual({
-    kind: "stale",
-  });
+  expect(
+    await t.mutation(internal.communications.campaignDispatch.enqueueDeliveries, {
+      campaignId,
+      emails: [first, { ...second, toAddress: "old@example.com" }],
+    }),
+  ).toEqual({ staleDeliveryIds: [second.deliveryId] });
 
   expect(await outboxRecipients(t)).toEqual([first.toAddress]);
   expect(await readCampaign(t, campaignId)).toMatchObject({ dispatchedCount: 1 });

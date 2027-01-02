@@ -28,18 +28,14 @@ export async function registrationDayAt(
   return todayInTimeZone(org?.timeZone ?? DEFAULT_TIME_ZONE, instant);
 }
 
-/**
- * Adjusts the daily `registrationDays` rollup for `orgId` by `delta` for each of `registrations`, deleting rows whose count drops to zero or below.
- *
- * A Registration counted before the rollup was sharded has no `createdDayShard`, which matches the day's row with no `shard`.
- */
+/** Adjusts the daily `registrationDays` rollup for `orgId` by `delta` for each of `registrations`, deleting rows whose count drops to zero or below. */
 export async function countRegistrationDays(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
   registrations: ReadonlyArray<Pick<Doc<"registrations">, "createdDay" | "createdDayShard">>,
   delta: 1 | -1,
 ): Promise<void> {
-  const changes = new Map<string, { day: number; shard: number | undefined; change: number }>();
+  const changes = new Map<string, { day: number; shard: number; change: number }>();
 
   for (const { createdDay: day, createdDayShard: shard } of registrations) {
     const key = `${day}:${shard}`;

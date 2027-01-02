@@ -287,8 +287,8 @@ importers:
         specifier: ^5.3.3
         version: 5.3.3
       '@fontsource/noto-sans':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource/noto-sans-arabic':
         specifier: ^5.3.1
         version: 5.3.1
@@ -1824,8 +1824,8 @@ packages:
   '@fontsource/noto-sans-thai@5.3.1':
     resolution: {integrity: sha512-M+qikKwXc9QFa788AL0/ML9/4YMM9FZ5+sJw7d0N3IzhV6n4qcau+aLVuHhMb1jKl0Eyv5qDvtWoC5Pv2+iBFg==}
 
-  '@fontsource/noto-sans@5.3.1':
-    resolution: {integrity: sha512-jCGTbYXOPiAZJXQdxQU9DXhjBxLyfd4htSC8rcy0S7KQg0jsHQ7XfCasA4Uoth4ehDe4r+dhSpFb+Jy7ZRoohA==}
+  '@fontsource/noto-sans@6.0.0':
+    resolution: {integrity: sha512-GQIUNMLKGxMXnGtRVtYgpuaE7rkDj4YhrEQUqUgmZT4k5lMZ/r3O6IxaXJ4YXkFDtTbbEiOoGw4ajhDAYlA0CQ==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -7285,7 +7285,7 @@ snapshots:
 
   '@fontsource/noto-sans-thai@5.3.1': {}
 
-  '@fontsource/noto-sans@5.3.1': {}
+  '@fontsource/noto-sans@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

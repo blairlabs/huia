@@ -24,6 +24,11 @@ import type { NotAllowlisted } from "@/features/verification/allowlist-refusal";
 import { submissionRefusalMessage } from "@/features/verification/submission-refusal";
 import { parseValidated } from "@/lib/schema-validator";
 
+/** The name and email someone joins the Waitlist with. */
+export type WaitlistPerson = { readonly name: string; readonly email: string };
+
+const NOBODY: WaitlistPerson = { name: "", email: "" };
+
 type WaitlistFormState =
   | { kind: "form" }
   | { kind: "code"; name: string; email: string; verificationRequest: string }
@@ -38,23 +43,27 @@ const waitlistHelp = {
 /**
  * Renders the public Waitlist form using a Verification code and checking the Allowlist when
  * required, choosing its copy for an Event on the Waitlist or an Open Event that is Full.
+ * `readInitialPerson` gives the details the form starts with and is read once, when the form mounts.
  */
 export function WaitlistForm({
   event,
   emailTrigger,
   confirmationText,
+  readInitialPerson,
 }: {
   event: string;
   emailTrigger: WaitlistEmailTrigger;
   confirmationText?: string;
+  readInitialPerson?: () => WaitlistPerson | undefined;
 }) {
+  const [initialPerson] = useState(() => readInitialPerson?.() ?? NOBODY);
   const join = useAction(api.waitlist.join);
   const { altchaRef, requestCode } = useVerificationCodeRequest(event);
   const [formState, setFormState] = useState<WaitlistFormState>({ kind: "form" });
   const formId = useId();
 
   const form = useTextForm({
-    defaultValues: { name: "", email: "" },
+    defaultValues: initialPerson,
     validators: { onSubmit: personSchema },
     onSubmit: async ({ value }) => {
       try {

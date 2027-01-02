@@ -17,6 +17,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
+import { TEST_PUBLIC_EVENT } from "@/features/public-event/public-event-test-helper";
 import {
   clearCheckoutAttempt,
   questionSnapshots,
@@ -28,26 +29,7 @@ import { asId } from "@/shared/ids";
 import { participantFieldTypeSchema } from "@/shared/participant-fields";
 import type { ParticipantFieldType } from "@/shared/participant-fields";
 
-const event = {
-  _id: asId<"events">("event"),
-  slug: "tech-night",
-  name: "Tech Night",
-  status: "open" as const,
-  description: undefined,
-  location: undefined,
-  latitude: undefined,
-  longitude: undefined,
-  startDate: undefined,
-  endDate: undefined,
-  startTime: undefined,
-  endTime: undefined,
-  contactEmail: undefined,
-  ticketPriceCents: 0,
-  waitlistConfirmationText: undefined,
-  isFull: false,
-  imageUrl: null,
-  imageSrcSet: null,
-};
+const event = { ...TEST_PUBLIC_EVENT, ticketPriceCents: 0 };
 
 /** For every question type, what the browser puts in its input early and the answer the form then sends. */
 const earlyAnswers = {

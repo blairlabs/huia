@@ -43,6 +43,7 @@ export function PublicEventPage({
 
   return (
     <PublicEventView
+      key={view.publicEvent.event._id}
       eventSlug={event}
       data={view.publicEvent}
       availability={view.availability}
@@ -98,6 +99,13 @@ function PublicEventView({
   const canRegister = availability.kind === "open-available";
 
   const showForm = registering && (canRegister || (verifying && availability.kind === "open-full"));
+
+  /** False while `isFull` still has to count the visitor's own Seat hold, so an Event that was full all along doesn't look newly filled. */
+  const [formHadSeat, setFormHadSeat] = useState(false);
+
+  if (showForm && !ev.isFull && !formHadSeat) setFormHadSeat(true);
+
+  const filledWhileRegistering = registering && formHadSeat && availability.kind === "open-full";
 
   const registerRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
@@ -182,6 +190,7 @@ function PublicEventView({
               data={data}
               availability={availability}
               registering={showForm}
+              filledWhileRegistering={filledWhileRegistering}
               onRegister={openRegistration}
               onBack={closeRegistration}
               onVerifyingChange={setVerifying}

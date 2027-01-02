@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { Stack } from "@/components/layout";
 import type { ReactNode } from "react";
 import type { FormValidateOrFn } from "@tanstack/react-form";
@@ -28,7 +29,8 @@ type FormDialogProps<TFormData> = {
   title: React.ReactNode;
   description?: ReactNode;
   size?: React.ComponentProps<typeof DialogPopup>["size"];
-  submitLabel: string;
+  /** The submit button's label, or a function deriving it from the current draft. */
+  submitLabel: string | ((values: TFormData) => string);
   pendingLabel?: string;
   errorLabel?: string;
   requireDirty?: boolean;
@@ -108,13 +110,21 @@ export function FormDialog<TFormData>({
             <DialogPanel render={<Stack />}>{children}</DialogPanel>
             <DialogFooter>
               <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-              <form.SubmitButton
-                pendingLabel={pendingLabel}
-                requireDirty={requireDirty}
-                requireNonEmpty={requireNonEmpty}
+              <form.Subscribe
+                selector={(state) =>
+                  Predicate.isString(submitLabel) ? submitLabel : submitLabel(state.values)
+                }
               >
-                {submitLabel}
-              </form.SubmitButton>
+                {(label) => (
+                  <form.SubmitButton
+                    pendingLabel={pendingLabel}
+                    requireDirty={requireDirty}
+                    requireNonEmpty={requireNonEmpty}
+                  >
+                    {label}
+                  </form.SubmitButton>
+                )}
+              </form.Subscribe>
             </DialogFooter>
           </form.AppForm>
         </form>

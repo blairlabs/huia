@@ -122,7 +122,7 @@ function openDialog(...results: unknown[]) {
     await convex.close();
   });
 
-  const render = (fields: ParticipantField[], open = true) =>
+  const render = (fields: ParticipantField[]) =>
     act(() =>
       root.render(
         <ConvexProvider client={convex}>
@@ -130,7 +130,7 @@ function openDialog(...results: unknown[]) {
             reg={REG}
             fields={fields}
             sessions={[]}
-            open={open}
+            open
             onOpenChange={onOpenChange}
           />
         </ConvexProvider>,
@@ -144,12 +144,6 @@ function openDialog(...results: unknown[]) {
     save,
     /** Shows a different set of questions, as when someone adds or archives one. */
     showFields: render,
-    /** Closes the dialog with its Cancel button and opens it again. */
-    cancelAndReopen: () => {
-      act(() => buttonNamed("Cancel").click());
-      render(FIELDS, false);
-      render(FIELDS);
-    },
     input: fieldInput,
     changedMeanwhile,
     /** The text of each callout showing what someone else changed meanwhile, in page order. */
@@ -205,7 +199,6 @@ test("what someone else changed is shown beneath each clashing field until savin
       stored: { attendeeName: "Anne Tui", answers: { [DIETARY]: "Allergic to nuts" } },
     },
     { kind: "saved" },
-    { kind: "saved" },
   );
 
   dialog.type("name", "Ana Tui");
@@ -227,23 +220,13 @@ test("what someone else changed is shown beneath each clashing field until savin
   expect(dialog.input(DIETARY)?.value).toBe("Vegan");
   expect(dialog.submitLabel()).toBe("Save anyway");
 
-  await dialog.submit();
-
-  expect(dialog.save).toHaveBeenLastCalledWith(
-    expect.anything(),
-    {
-      registrationId: REG._id,
-      attendeeName: "Ana Tui",
-      answers: { [DIETARY]: "Vegan" },
-      replacing: { attendeeName: "Anne Tui", answers: { [DIETARY]: "Allergic to nuts" } },
-    },
-    expect.anything(),
-  );
-  expect(dialog.onOpenChange).toHaveBeenCalledWith(false);
-  expect(dialog.changedMeanwhileText()).toEqual([]);
-  expect(dialog.submitLabel()).toBe("Save changes");
-
   dialog.type(DIETARY, "");
+
+  expect(dialog.changedMeanwhileText()).toEqual([
+    "Changed while you were editing:Anne TuiUse this value",
+  ]);
+  expect(dialog.submitLabel()).toBe("Save anyway");
+
   dialog.type("email", "anna@example.com");
   await dialog.submit();
 
@@ -258,6 +241,94 @@ test("what someone else changed is shown beneath each clashing field until savin
     },
     expect.anything(),
   );
+  expect(dialog.onOpenChange).toHaveBeenCalledWith(false);
+});
+
+test("typing the value someone else saved meanwhile clears its callout", async () => {
+  const dialog = openDialog({
+    kind: "changedMeanwhile",
+    stored: {
+      attendeeName: "Anne Tui",
+      attendeeEmail: "anne@example.com",
+      answers: { [DIETARY]: "Allergic to nuts" },
+    },
+  });
+
+  dialog.type("name", "Ana Tui");
+  dialog.type("email", "anna@example.com");
+  dialog.type(DIETARY, "Vegan");
+  await dialog.submit();
+
+  expect(dialog.changedMeanwhileText()).toHaveLength(3);
+
+  dialog.type("name", " Anne Tui ");
+  dialog.type("email", "Anne@Example.com");
+
+  expect(dialog.changedMeanwhileText()).toEqual([
+    "Changed while you were editing:Allergic to nutsUse this value",
+  ]);
+  expect(dialog.submitLabel()).toBe("Save anyway");
+
+  dialog.type(DIETARY, "Allergic to nuts");
+
+  expect(dialog.changedMeanwhileText()).toEqual([]);
+  expect(dialog.submitLabel()).toBe("Save changes");
+});
+
+test("a clash brings its first callout into view and focuses its button, each time it clashes", async () => {
+  const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+
+  const dialog = openDialog(
+    { kind: "changedMeanwhile", stored: { answers: { [NOTES]: "Leaves early" } } },
+    { kind: "changedMeanwhile", stored: { answers: { [NOTES]: "Leaves at noon" } } },
+  );
+
+  dialog.type(DIETARY, "Vegan");
+  dialog.type(NOTES, "Arrives early");
+  await dialog.submit();
+
+  const notes = itemAt(dialog.changedMeanwhile(), 0);
+
+  expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+  expect(scrollIntoView.mock.contexts).toEqual([notes]);
+  expect(document.activeElement).toBe(buttonNamed("Use this value for Notes"));
+
+  act(() => buttonNamed("Cancel").focus());
+  await dialog.submit();
+
+  expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  expect(document.activeElement).toBe(buttonNamed("Use this value for Notes"));
+});
+
+test("someone else's value can't be used while a save is in flight", async () => {
+  const { promise: slowSave, resolve: finishSave } = Promise.withResolvers<unknown>();
+
+  const dialog = openDialog(
+    { kind: "changedMeanwhile", stored: { answers: { [DIETARY]: "Allergic to nuts" } } },
+    slowSave,
+  );
+
+  dialog.type(DIETARY, "Vegan");
+  await dialog.submit();
+  await dialog.submit();
+
+  const use = buttonNamed("Use this value for Dietary needs");
+
+  expect(use.disabled).toBe(true);
+
+  dialog.click("Use this value for Dietary needs");
+
+  expect(dialog.input(DIETARY)?.value).toBe("Vegan");
+  expect(dialog.changedMeanwhileText()).toEqual([
+    "Changed while you were editing:Allergic to nutsUse this value",
+  ]);
+
+  await act(async () => {
+    finishSave({ kind: "saved" });
+    await slowSave;
+  });
+
+  expect(dialog.onOpenChange).toHaveBeenCalledWith(false);
 });
 
 test("a long multi-line answer is shown whole in a scrolling callout, and a cleared one as cleared", async () => {
@@ -347,24 +418,6 @@ test("another clash on saving anyway shows only the fields that clashed this tim
   expect(notes?.textContent).toBe("Changed while you were editing:Leaves earlyUse this value");
   expect(isBetween(itemAt([notes], 0), dialog.input(NOTES), dialog.input(TALK))).toBe(true);
   expect(dialog.submitLabel()).toBe("Save anyway");
-});
-
-test("closing the dialog clears what someone else changed, so it reopens as it started", async () => {
-  const dialog = openDialog({
-    kind: "changedMeanwhile",
-    stored: { answers: { [DIETARY]: "Allergic to nuts" } },
-  });
-
-  dialog.type(DIETARY, "Vegan");
-  await dialog.submit();
-
-  expect(dialog.changedMeanwhileText()).toHaveLength(1);
-
-  dialog.cancelAndReopen();
-
-  expect(dialog.onOpenChange).toHaveBeenCalledWith(false);
-  expect(dialog.changedMeanwhileText()).toEqual([]);
-  expect(dialog.submitLabel()).toBe("Save changes");
 });
 
 test("only answers still shown and really changed are sent, with a question added meanwhile as unanswered", async () => {

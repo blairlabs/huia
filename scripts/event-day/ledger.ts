@@ -150,8 +150,8 @@ export type Ledger = {
   readonly tickets: HeldTicket[];
   /** Emails asked to be sent again, by someone who had already registered. */
   readonly resends: { readonly event: EventKey; readonly email: string }[];
-  /** Every "you're on the waitlist" answer, in the order people received them. */
-  readonly waitlisted: { readonly event: EventKey; readonly email: string }[];
+  /** Every "you're on the waitlist" answer, in the order people received them, with when they asked to join. */
+  readonly waitlisted: { readonly event: EventKey; readonly email: string; readonly at: number }[];
   readonly payments: {
     readonly event: EventKey;
     readonly email: string;
@@ -321,6 +321,32 @@ export function waitingFor(ledger: Ledger, event: EventKey): string[] {
       ),
     ),
   ];
+}
+
+/**
+ * People waiting at `event` whom the next freed seat should email: the app emails a waitlist entry once, and joining again after that email queues it for the next seat.
+ *
+ * `offers` are the "a spot has opened" emails for `event` so far.
+ */
+export function queuedFor(
+  ledger: Ledger,
+  event: EventKey,
+  offers: readonly { readonly to: string; readonly at: number }[],
+): string[] {
+  return waitingFor(ledger, event).filter((email) => {
+    const joined = Math.max(
+      ...ledger.waitlisted.flatMap((entry) =>
+        entry.event === event && entry.email === email ? [entry.at] : [],
+      ),
+    );
+
+    const told = Math.max(
+      Number.NEGATIVE_INFINITY,
+      ...offers.flatMap(({ to, at }) => (to === email ? [at] : [])),
+    );
+
+    return joined > told;
+  });
 }
 
 /** Records that the simulation stepped around a limit, so that the summary can say so. */

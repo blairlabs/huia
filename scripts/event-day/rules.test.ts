@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { itemAt } from "@/shared/item-at-test-helper";
 import { MARKUP_NAME, PROFILES, planEvents } from "./cast.ts";
 import type { FinalState } from "./finalState.ts";
-import { MOMENTS, newLedger } from "./ledger.ts";
+import { MOMENTS, newLedger, queuedFor } from "./ledger.ts";
 import type { HeldTicket, Ledger } from "./ledger.ts";
 import { FINAL_RULES, PAYMENT_RULES, SWARM_RULES, brokenRules } from "./rules.ts";
 import type { Rule } from "./rules.ts";
@@ -56,7 +56,7 @@ function goodDay(): Day {
     openings: [],
     reached: new Set(MOMENTS),
     tickets: structuredClone(TICKETS),
-    waitlisted: [{ event: "fair", email: "wes@example.org" }],
+    waitlisted: [{ event: "fair", email: "wes@example.org", at: 0 }],
     payments: [{ event: "dinner", email: DINER.email, sessionId: "cs_1", cents: 4_500 }],
     campaigns: [
       {
@@ -80,7 +80,7 @@ function goodDay(): Day {
 
   const state: Writable<FinalState> = {
     readAt: 0,
-    seatsLeft: { fair: 0, dinner: 1, conference: null, tasting: 6, workshop: null },
+    isFull: { fair: true, dinner: false, conference: false, tasting: false, workshop: false },
     registrations: TICKETS.map(({ event, email, name, answers, accessToken }) => ({
       id: `registration-${email}`,
       event,
@@ -360,10 +360,10 @@ describe("event day rules", () => {
       },
     ],
     [
-      "The event page shows the seats that are really left",
+      "The event page says it is full only when no seat is left",
       "an expired payment keeps its seat",
       ({ state }) => {
-        state.seatsLeft.dinner = 0;
+        state.isFull.dinner = true;
       },
     ],
     [
@@ -487,7 +487,7 @@ describe("event day rules", () => {
       broken(SWARM_RULES, ({ ledger, state }) => {
         ledger.tickets.splice(1, 1);
         state.registrations.splice(1, 1);
-        state.seatsLeft.fair = 1;
+        state.isFull.fair = false;
 
         for (const who of ["ana", "ben", "wes"]) {
           ledger.outcomes.set(who, { event: "fair", outcome: "registered" });
@@ -509,7 +509,7 @@ describe("event day rules", () => {
           status: "pending",
           registrationId: null,
         });
-        state.seatsLeft.dinner = 0;
+        state.isFull.dinner = true;
       }),
     ).toEqual(["Cancelling at payment gives the seat back"]);
   });
@@ -540,15 +540,43 @@ describe("event day rules", () => {
         ledger.openings.push(...structuredClone(openings));
         state.emails.push(...offers);
       }),
-    ).toEqual(["Everyone waiting is told once each time a full event gets a free seat"]);
+    ).toEqual([
+      "Each waitlist entry is told once when a seat frees, and again only after joining again",
+    ]);
   });
 
-  it("accepts one offer to each person for each freed seat", () => {
+  it("accepts a second offer to someone who joined again after the first", () => {
     expect(
       broken(FINAL_RULES, ({ ledger, state }) => {
         ledger.openings.push(opening(1, [wes]), opening(5, [wes]));
         state.emails.push(offerOf(wes, 2), offerOf(wes, 6));
       }),
     ).toEqual([]);
+  });
+});
+
+describe("queuedFor", () => {
+  const ledger = newLedger(0);
+  const [wes, xia] = ["wes@example.org", "xia@example.org"];
+
+  ledger.waitlisted.push(
+    { event: "fair", email: wes, at: 1 },
+    { event: "fair", email: xia, at: 1 },
+  );
+
+  it("queues everyone waiting who hasn't been emailed", () => {
+    expect(queuedFor(ledger, "fair", [])).toEqual([wes, xia]);
+  });
+
+  it("leaves out someone already emailed", () => {
+    expect(queuedFor(ledger, "fair", [{ to: wes, at: 2 }])).toEqual([xia]);
+  });
+
+  it("queues someone again once they join after the email", () => {
+    const rejoined = structuredClone(ledger);
+
+    rejoined.waitlisted.push({ event: "fair", email: wes, at: 3 });
+
+    expect(queuedFor(rejoined, "fair", [{ to: wes, at: 2 }])).toEqual([wes, xia]);
   });
 });

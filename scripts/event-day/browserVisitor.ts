@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import type { Page } from "playwright-core";
 import { inBrowser, openBrowserPage, typeCode } from "./browser.ts";
 import { MARKUP_NAME } from "./cast.ts";
@@ -251,8 +251,9 @@ export const registerInBrowser = Effect.fnUntraced(function* (
       ({ to, subject }) => to === email && subject.endsWith(`verification code for ${eventName}`),
     );
 
-  const joinedWaitlist = () => {
-    world.ledger.waitlisted.push({ event, email });
+  /** `at` is when the visitor asked to join, before the page answered. */
+  const joinedWaitlist = (at: number) => {
+    world.ledger.waitlisted.push({ event, email, at });
     world.ledger.outcomes.set(`${event}-browser`, { event, outcome: "joined the waitlist" });
   };
 
@@ -270,12 +271,14 @@ export const registerInBrowser = Effect.fnUntraced(function* (
       codes().at(-1),
     );
 
+    const at = yield* Clock.currentTimeMillis;
+
     yield* inBrowser(world, "Enter the emailed code", async () => {
       await typeCode(page, waitlistCode.subject.slice(0, 6));
       await page.getByRole("heading", { name: `Thanks, ${name}.` }).waitFor();
     });
 
-    return joinedWaitlist();
+    return joinedWaitlist(at);
   }
 
   const firstCode = yield* waitFor("The browser visitor's verification email", () => codes()[0]);
@@ -315,12 +318,14 @@ export const registerInBrowser = Effect.fnUntraced(function* (
   const isFull = yield* enterCode(code.subject.slice(0, 6));
 
   if (isFull) {
+    const at = yield* Clock.currentTimeMillis;
+
     yield* inBrowser(world, "Join the waitlist in the form", async () => {
       await page.getByRole("button", { name: "Join the waitlist" }).click();
       await page.getByRole("heading", { name: `Thanks, ${name}.` }).waitFor();
     });
 
-    return joinedWaitlist();
+    return joinedWaitlist(at);
   }
 
   if (event === "dinner") {

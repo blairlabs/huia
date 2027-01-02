@@ -191,12 +191,19 @@ const verifyEmail = Effect.fn("verifyEmail")(function* (world: World, person: Pe
   }
 });
 
+/**
+ * Joins the waitlist with a verified code and records when the person asked, so that a later freed seat knows whether they joined again after being emailed.
+ *
+ * @returns Nothing, or fails with `Refused` when the app turned the request away and `Broken` when it did not answer properly. A reply other than "joined" is reported as a problem.
+ */
 export const joinWaitlist = Effect.fn("joinWaitlist")(function* (
   world: World,
   client: ConvexClient,
   person: Person,
   verification: Verification,
 ) {
+  const at = yield* Clock.currentTimeMillis;
+
   const joined = yield* attempt(world.ledger, "Join the waitlist", () =>
     client.action(api.waitlist.join, {
       eventSlug: world.events[person.event].slug,
@@ -210,7 +217,7 @@ export const joinWaitlist = Effect.fn("joinWaitlist")(function* (
     return yield* reportProblem(world, `${person.id} could not join the waitlist: ${joined.kind}`);
   }
 
-  world.ledger.waitlisted.push({ event: person.event, email: person.email });
+  world.ledger.waitlisted.push({ event: person.event, email: person.email, at });
 });
 
 /** Records that someone was told they have a ticket. Being told twice about one ticket is not two tickets. */

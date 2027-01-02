@@ -3,7 +3,7 @@ import type { EventKey, Person } from "./cast.ts";
 import type { Broken, Refused } from "./client.ts";
 import { readStoredState } from "./finalState.ts";
 import type { StoredState } from "./finalState.ts";
-import { heldTickets, note, waitingFor } from "./ledger.ts";
+import { heldTickets, note, queuedFor } from "./ledger.ts";
 import type { HeldTicket } from "./ledger.ts";
 import { randomFor } from "./random.ts";
 import { brokenRules } from "./rules.ts";
@@ -46,6 +46,17 @@ export const carryOn =
       }),
     );
 
+/** People waiting at `event` whom the next freed seat should email, judged by the emails they have already had. */
+export function queuedNow(world: World, event: EventKey): string[] {
+  const subject = spotOpenedSubject(world.events[event].name);
+
+  return queuedFor(
+    world.ledger,
+    event,
+    world.inbox.filter((email) => email.subject === subject),
+  );
+}
+
 /**
  * Frees seats at a full event with `free`, gives the app time to tell the people waiting, and lets up to `returning` of those who were told come back.
  *
@@ -59,7 +70,7 @@ export const openSeats = Effect.fn("openSeats")(function* <R>(
   returning: number,
   people: readonly Person[] = world.people,
 ) {
-  const waiting = waitingFor(world.ledger, event);
+  const waiting = queuedNow(world, event);
   const at = yield* Clock.currentTimeMillis;
   const subject = spotOpenedSubject(world.events[event].name);
 

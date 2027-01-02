@@ -16,7 +16,7 @@ import { readTable } from "./world.ts";
 import type { World } from "./world.ts";
 
 const OVERWRITTEN: RuleInfo = {
-  name: "Two organisers who edit the same person both keep their change, or one is told",
+  name: "An organiser saving from an older page keeps a colleague's change, or is shown it beside the field",
   severity: "major",
   experience:
     "An allergy that one organiser wrote down disappears because a colleague, whose page was older, corrected a name.",
@@ -26,7 +26,14 @@ const QUESTION = "Dietary requirements";
 
 const ALLERGY = "Allergic to nuts, called today";
 
-/** One organiser opens a participant to correct their name. Before they save, a colleague saves a new answer for the same person. */
+/** What the organiser on the older page types over the answer their colleague has just saved. */
+const GUESS = "Vegetarian";
+
+/**
+ * One organiser opens a participant to correct their name and answer. Before they save, a colleague saves a new answer for the same person.
+ *
+ * The older page should be shown the colleague's answer beside the field, take it with "Use theirs", and then save the name.
+ */
 export const editFromOlderPage = Effect.fn("editFromOlderPage")(function* (world: World) {
   const { tickets } = world.ledger;
 
@@ -38,7 +45,7 @@ export const editFromOlderPage = Effect.fn("editFromOlderPage")(function* (world
 
   const name = `${ticket.name} Jr`;
 
-  const isRefused = yield* inTab(world, (older) =>
+  const isShown = yield* inTab(world, (older) =>
     Effect.gen(function* () {
       const dialog = yield* openEditParticipant(world, older, "fair", ticket.email);
 
@@ -55,13 +62,25 @@ export const editFromOlderPage = Effect.fn("editFromOlderPage")(function* (world
       );
 
       return yield* inBrowser(world, "Save a participant from an older page", async () => {
+        const useTheirs = dialog.getByRole("button", { name: `Use their value for ${QUESTION}` });
+
         await dialog.getByRole("textbox", { name: "Name" }).fill(name);
+        await dialog.getByRole("textbox", { name: QUESTION }).fill(GUESS);
         await dialog.getByRole("button", { name: "Save changes" }).click();
 
-        return await dialog.waitFor({ state: "hidden", timeout: 5_000 }).then(
-          () => false,
-          () => true,
-        );
+        const hasCallout = await Promise.race([
+          dialog.waitFor({ state: "hidden" }).then(() => false),
+          useTheirs.waitFor().then(() => true),
+        ]);
+
+        if (!hasCallout) return false;
+
+        await dialog.getByRole("button", { name: "Save anyway" }).waitFor();
+        await useTheirs.click();
+        await dialog.getByRole("button", { name: "Save changes" }).click();
+        await dialog.waitFor({ state: "hidden" });
+
+        return true;
       });
     }),
   );
@@ -78,10 +97,10 @@ export const editFromOlderPage = Effect.fn("editFromOlderPage")(function* (world
 
   const answered = answerText(answer ?? null);
 
-  if (answered !== ALLERGY || (!isRefused && stored?.attendeeName !== name)) {
+  if (!isShown || answered !== ALLERGY || stored?.attendeeName !== name) {
     world.violations.push({
       rule: OVERWRITTEN,
-      found: `One organiser saved "${ALLERGY}" for ${ticket.email}, and another, whose page was older, then corrected the name. Nobody was told, and what is stored is "${answered}" and "${stored?.attendeeName ?? "nobody"}"`,
+      found: `One organiser saved "${ALLERGY}" for ${ticket.email}, and another, whose page was older, then saved "${GUESS}" and a corrected name. ${isShown ? "They were shown the clash" : "Nobody was told"}, and what is stored is "${answered}" and "${stored?.attendeeName ?? "nobody"}"`,
     });
   }
 

@@ -117,7 +117,7 @@ export const OVERSOLD_RULE: Rule<StoredState> = {
 export const SEAT_RULES: readonly Rule<StoredState>[] = [
   OVERSOLD_RULE,
   {
-    name: "The event page shows the seats that are really left",
+    name: "The event page says it is full only when no seat is left",
     severity: "major",
     experience:
       "Visitors are told the event is full when it isn't, or that there is room when there is none.",
@@ -125,11 +125,15 @@ export const SEAT_RULES: readonly Rule<StoredState>[] = [
       Object.values(events).flatMap(({ key, name, capacity }) => {
         if (capacity === null) return [];
 
-        const left = Math.max(0, capacity - seatsTaken(state, key));
+        const isFull = seatsTaken(state, key) >= capacity;
 
-        return state.seatsLeft[key] === left
-          ? []
-          : [`${name} shows ${state.seatsLeft[key]} seats left instead of ${left}`];
+        if (state.isFull[key] === isFull) return [];
+
+        return [
+          isFull
+            ? `${name} shows room when every seat is taken`
+            : `${name} shows full with seats free`,
+        ];
       }),
   },
   {
@@ -357,7 +361,8 @@ const LONGEST_WAIT_SECONDS = {
 /**
  * Compares the "a spot has opened" emails for one event with what the ledger says freed its seats.
  *
- * Each time a full event gets a free seat, everyone waiting then should hear of it once, before the next time.
+ * Each opening lists the people it should email: everyone waiting who hasn't been emailed since they last joined, because the app emails a waitlist entry once and joining again queues it for the next seat.
+ * Each of them should hear of it once before the next opening, and nobody else.
  */
 function wrongOffers(
   { key, name, slug }: EventPlan,
@@ -477,7 +482,7 @@ export const FINAL_RULES: readonly Rule<FinalState>[] = [
       ),
   },
   {
-    name: "Everyone waiting is told once each time a full event gets a free seat",
+    name: "Each waitlist entry is told once when a seat frees, and again only after joining again",
     severity: "critical",
     experience:
       "Someone waiting never hears that a seat is free, or people are sent to a seat that isn't there or that they don't need.",

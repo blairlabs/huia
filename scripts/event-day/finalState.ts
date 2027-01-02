@@ -32,8 +32,8 @@ type StoredRegistration = {
 /** Everything the rules compare with the ledger. */
 export type FinalState = {
   readonly readAt: number;
-  /** Seats the public event page says are left, or `null` without a limit. */
-  readonly seatsLeft: Readonly<Record<EventKey, number | null>>;
+  /** Whether the public event page says the event is full, or `null` when the page is gone. */
+  readonly isFull: Readonly<Record<EventKey, boolean | null>>;
   readonly registrations: readonly StoredRegistration[];
   readonly checkouts: readonly {
     readonly event: EventKey;
@@ -73,7 +73,7 @@ export type FinalState = {
 /** The parts of the database the seat and ticket rules need, which can be read at any point in the day. */
 export type StoredState = Pick<
   FinalState,
-  "readAt" | "seatsLeft" | "registrations" | "checkouts" | "waitlist" | "emails"
+  "readAt" | "isFull" | "registrations" | "checkouts" | "waitlist" | "emails"
 >;
 
 type StoredAnswer = Doc<"registrations">["fieldValues"][string]["value"];
@@ -91,17 +91,17 @@ export function answerText(value: StoredAnswer): string {
   return value;
 }
 
-const readSeatsLeft = Effect.fnUntraced(function* (world: World, eventSlug: string) {
+const readIsFull = Effect.fnUntraced(function* (world: World, eventSlug: string) {
   const client = yield* openTab(world);
 
   const page = yield* Effect.promise(() =>
     client.query(api.events.queries.getPublic, { eventSlug }),
   );
 
-  return page?.event.spotsRemaining ?? null;
+  return page?.event.isFull ?? null;
 }, Effect.scoped);
 
-/** Reads the stored registrations, tickets, checkouts and waitlist directly from the database, not through the app, and the seats left from the public pages. */
+/** Reads the stored registrations, tickets, checkouts and waitlist directly from the database, not through the app, and whether the public pages say each event is full. */
 export const readStoredState = Effect.fn("readStoredState")(function* (world: World) {
   const { services } = world;
 
@@ -135,12 +135,12 @@ export const readStoredState = Effect.fn("readStoredState")(function* (world: Wo
 
   const state: StoredState = {
     readAt: yield* Clock.currentTimeMillis,
-    seatsLeft: yield* Effect.all({
-      fair: readSeatsLeft(world, fair.slug),
-      dinner: readSeatsLeft(world, dinner.slug),
-      conference: readSeatsLeft(world, conference.slug),
-      tasting: readSeatsLeft(world, tasting.slug),
-      workshop: readSeatsLeft(world, workshop.slug),
+    isFull: yield* Effect.all({
+      fair: readIsFull(world, fair.slug),
+      dinner: readIsFull(world, dinner.slug),
+      conference: readIsFull(world, conference.slug),
+      tasting: readIsFull(world, tasting.slug),
+      workshop: readIsFull(world, workshop.slug),
     }),
     registrations: known(registrations).map(
       ({ _id, event, attendeeEmail, attendeeName, fieldValues }) => ({

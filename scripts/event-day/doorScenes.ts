@@ -22,12 +22,12 @@ import {
 } from "./doors.ts";
 import type { Helper, ShownSession } from "./doors.ts";
 import { isImported } from "./imports.ts";
-import { heldTickets, waitingFor } from "./ledger.ts";
+import { heldTickets } from "./ledger.ts";
 import type { HeldTicket } from "./ledger.ts";
 import { grantHelperRole, sendCampaign, signInAsHelper, switchSession } from "./organizer.ts";
 import { randomFor } from "./random.ts";
 import { SEAT_RULES } from "./rules.ts";
-import { carryOn, checkNow, shuffledHolders } from "./scenes.ts";
+import { carryOn, checkNow, queuedNow, shuffledHolders } from "./scenes.ts";
 import type { StaffAccount } from "./services.ts";
 import { visit } from "./visitor.ts";
 import { reportProblem } from "./world.ts";
@@ -230,7 +230,7 @@ const scanDisputedTicket = Effect.fnUntraced(function* (
         event,
         at: yield* Clock.currentTimeMillis,
         how: "a voided ticket",
-        waiting: waitingFor(world.ledger, event),
+        waiting: queuedNow(world, event),
       });
     }
 

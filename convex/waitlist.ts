@@ -284,6 +284,7 @@ async function continueNotificationSweep(ctx: MutationCtx, batch: NotificationBa
     eventId: batch.eventId,
     reason: batch.reason,
     cursor: batch.nextCursor,
+    ...(batch.toldAfter === undefined ? null : { toldAfter: batch.toldAfter }),
   });
 }
 
@@ -859,6 +860,7 @@ async function scheduleFollowUp(
   await ctx.scheduler.runAt(followUpAt, internal.waitlist.queueNotificationBatch, {
     eventId: opening.eventId,
     reason,
+    toldAfter: now - WAITLIST_EMAIL_INTERVAL_MS,
   });
   await ctx.db.patch("waitlistOpenings", opening._id, { followUpAt });
 }
@@ -873,28 +875,32 @@ export const queueNotificationBatch = internalMutation({
     eventId: v.id("events"),
     reason: waitlistEmailReason,
     cursor: v.optional(v.string()),
+    toldAfter: v.optional(v.number()),
   },
-  handler: async (ctx, { eventId, reason, cursor }) => {
+  handler: async (ctx, { eventId, reason, cursor, toldAfter }) => {
     const event = await ctx.db.get("events", eventId);
 
     if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) return;
 
     const now = Date.now();
     const opening = await readWaitlistOpening(ctx, eventId);
+    const effectiveReason = opening?.reason ?? reason;
 
     const pending = await waitlistEntriesToldBy(
       ctx,
       eventId,
       Math.min(now - WAITLIST_EMAIL_INTERVAL_MS, opening ? opening.openedAt - 1 : now),
+      toldAfter,
     ).paginate({ numItems: NOTIFICATION_BATCH_LIMIT, cursor: cursor ?? null });
 
     const batch: NotificationBatch = {
       eventId,
-      reason,
+      reason: effectiveReason,
       entryIds: [],
       notificationQueuedAt: now,
       attempt: 1,
       nextCursor: pending.isDone ? null : pending.continueCursor,
+      ...(toldAfter === undefined ? null : { toldAfter }),
     };
 
     for (const entry of pending.page) {
@@ -907,7 +913,7 @@ export const queueNotificationBatch = internalMutation({
     }
 
     if (pending.isDone && opening) {
-      await scheduleFollowUp(ctx, opening, reason, now);
+      await scheduleFollowUp(ctx, opening, effectiveReason, now);
     }
 
     if (batch.entryIds.length > 0) await startNotificationBatch(ctx, batch);

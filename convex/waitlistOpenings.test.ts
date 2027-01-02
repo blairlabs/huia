@@ -296,22 +296,60 @@ test("a Waitlist longer than one batch is told once each at every opening", asyn
   expect((await emailed(t)).toSorted()).toEqual([...people, ...people].toSorted());
 });
 
-test("two sweeps for one opening email nobody twice", async () => {
-  const { t, event, entryIds } = await seedFullEvent([ANA]);
+test("a follow-up does not re-queue a suppressed entry from the same opening", async () => {
+  const { t, event, entryIds } = await seedFullEvent([ANA, BEN]);
+  const anaId = itemAt(entryIds, 0);
+  const benId = itemAt(entryIds, 1);
 
-  await setToldAt(t, itemAt(entryIds, 0), Date.now() - 90 * MINUTE);
-  await t.run(async (ctx) => await releaseSeat(ctx, event._id));
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSuppressions", { address: ANA, reason: "complaint" });
+  });
+  await setToldAt(t, benId, Date.now() - 30 * MINUTE);
 
-  for (let sweep = 0; sweep < 2; sweep += 1) {
-    await t.mutation(internal.waitlist.queueNotificationBatch, {
-      eventId: event._id,
-      reason: "spot-opened",
-    });
-  }
+  await openSeat(t, event);
 
+  const failedAfterInitial = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", anaId));
+
+  expect(failedAfterInitial?.notificationFailure).toEqual({
+    reason: "email-suppressed-complaint",
+  });
+  expect(await emailed(t)).toEqual([]);
+
+  await pass(t, 31 * MINUTE);
+
+  const afterFollowUp = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", anaId));
+
+  expect(await emailed(t)).toEqual([BEN]);
+  expect(afterFollowUp?.updatedAt).toBe(failedAfterInitial?.updatedAt);
+});
+
+test("a follow-up uses the latest opening's reason when registration closes and reopens", async () => {
+  const { t, event, entryIds, identity } = await seedFullEvent([ANA]);
+
+  await setToldAt(t, itemAt(entryIds, 0), Date.now() - 30 * MINUTE);
+  await openSeat(t, event);
+  expect(await emailed(t)).toEqual([]);
+
+  await pass(t, 10 * MINUTE);
+  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    from: "open",
+    status: "closed",
+  });
+  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    from: "closed",
+    status: "open",
+  });
   await runDueJobs(t);
 
-  expect(await emailed(t)).toEqual([ANA]);
+  await pass(t, 21 * MINUTE);
+
+  const subjects = await t.run(async (ctx) =>
+    (await ctx.db.query("devOutbox").take(10)).map((email) => email.subject),
+  );
+
+  expect(subjects).toEqual([`Registration is open for ${event.name}`]);
 });
 
 test("a seat taken before the email goes out leaves the person told when they last were", async () => {

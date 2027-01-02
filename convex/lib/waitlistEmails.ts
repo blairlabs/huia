@@ -10,12 +10,10 @@ import { paginator } from "convex-helpers/server/pagination";
 import schema from "@/convex/schema";
 import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
 import type { RegistrationCounts } from "@/convex/lib/registrationCounts";
+import { waitlistEmailReasonValidator } from "@/convex/tables/events";
 
 /** Convex validator for why a Waitlist notification batch was triggered (`registration-opened` or `spot-opened`). */
-export const waitlistEmailReason = v.union(
-  v.literal("registration-opened"),
-  v.literal("spot-opened"),
-);
+export const waitlistEmailReason = waitlistEmailReasonValidator;
 
 /** Reason a Waitlist notification batch was queued, inferred from `waitlistEmailReason`. */
 export type WaitlistEmailReason = Infer<typeof waitlistEmailReason>;
@@ -30,6 +28,8 @@ const notificationBatchFields = {
   attempt: v.number(),
   /** Cursor for the sweep's next batch, or `null` when no batch follows this one. */
   nextCursor: v.union(v.string(), v.null()),
+  /** Exclusive lower bound on `notifiedAt` for follow-up sweeps, skipping entries already visited for this opening. */
+  toldAfter: v.optional(v.number()),
 };
 
 /** Convex validator for one batch of queued Waitlist Entries to email. */
@@ -75,8 +75,8 @@ export async function tellWaitlistOfOpening(
   const openedAt = Date.now();
   const opening = await readWaitlistOpening(ctx, event._id);
 
-  if (opening) await ctx.db.patch("waitlistOpenings", opening._id, { openedAt });
-  else await ctx.db.insert("waitlistOpenings", { eventId: event._id, openedAt });
+  if (opening) await ctx.db.patch("waitlistOpenings", opening._id, { openedAt, reason });
+  else await ctx.db.insert("waitlistOpenings", { eventId: event._id, openedAt, reason });
 }
 
 /** Read an Event's last recorded opening to its Waitlist, or `null` when it has had none. */
@@ -93,14 +93,25 @@ export async function readWaitlistOpening(
 /**
  * Query an Event's Waitlist Entries that are not queued and were never told, or last told at or before `toldBy`: never-told ones first in the order they joined, then the longest untold.
  *
+ * When `toldAfter` is set, excludes `undefined` and entries told at or before `toldAfter`, so a follow-up sweep visits only entries whose cooldown expired since the previous sweep.
+ *
  * It uses `paginator`, whose cursors stay valid when `toldBy` changes between pages; Convex's own refuse a changed query.
  */
-export function waitlistEntriesToldBy(ctx: QueryCtx, eventId: Id<"events">, toldBy: number) {
+export function waitlistEntriesToldBy(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+  toldBy: number,
+  toldAfter?: number,
+) {
   return paginator(ctx.db, schema)
     .query("waitlistEntries")
-    .withIndex("by_event_and_pending_notification", (q) =>
-      q.eq("eventId", eventId).eq("notificationQueuedAt", undefined).lte("notifiedAt", toldBy),
-    );
+    .withIndex("by_event_and_pending_notification", (q) => {
+      const base = q.eq("eventId", eventId).eq("notificationQueuedAt", undefined);
+
+      return toldAfter === undefined
+        ? base.lte("notifiedAt", toldBy)
+        : base.gt("notifiedAt", toldAfter).lte("notifiedAt", toldBy);
+    });
 }
 
 /**

@@ -29,6 +29,12 @@ export const waitlistNotificationFailureValidator = v.object({
   ),
 });
 
+/** Convex validator for why a Waitlist notification batch was triggered (`registration-opened` or `spot-opened`). */
+export const waitlistEmailReasonValidator = v.union(
+  v.literal("registration-opened"),
+  v.literal("spot-opened"),
+);
+
 const fieldType = zodToConvex(participantFieldTypeSchema);
 
 const participantAnswerValue = zodToConvex(participantAnswerValueSchema);
@@ -161,6 +167,7 @@ export const eventTables = {
   waitlistOpenings: defineTable({
     eventId: v.id("events"),
     openedAt: v.number(),
+    reason: waitlistEmailReasonValidator,
     /** When the Event's latest follow-up runs, to tell people who had been told less than an hour before the opening. */
     followUpAt: v.optional(v.number()),
   }).index("by_event", ["eventId"]),

@@ -293,8 +293,8 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/noto-sans-hebrew':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource/noto-sans-jp':
         specifier: ^5.3.2
         version: 5.3.2
@@ -1809,8 +1809,8 @@ packages:
   '@fontsource/noto-sans-arabic@5.3.1':
     resolution: {integrity: sha512-kQoLozJlnAR0r5FUiY/oeZ1B73CDFvETdtgG4nmmDaZli8R4jWWxoBQbeq2LB/jDmf9k35/NwgnZe4xfwBITcg==}
 
-  '@fontsource/noto-sans-hebrew@5.3.1':
-    resolution: {integrity: sha512-Rd/EtsNcgRZcemhBIuJcKQs8xVjkulaV2YHW+75dS37fA4Q+ASw82++JuM+9WVWjjUqMb3JphGnYosh5V05ryw==}
+  '@fontsource/noto-sans-hebrew@6.0.0':
+    resolution: {integrity: sha512-/Y6KxwMXbEXwwMzE/xn3J+av17h37DiUnkobFO3g/vEoZiQROqNbF8sQRIpinQjHI6dSJkWffPYewu2wGjd7AA==}
 
   '@fontsource/noto-sans-jp@5.3.2':
     resolution: {integrity: sha512-u0L7ctzYPVNcNXSgnclPMaf/VTTmT5bE4FucRZFpQKnezCx9Q2HNFBgMGy6U6FfYkxdymu5WWstp3dxicyRsnA==}
@@ -7275,7 +7275,7 @@ snapshots:
 
   '@fontsource/noto-sans-arabic@5.3.1': {}
 
-  '@fontsource/noto-sans-hebrew@5.3.1': {}
+  '@fontsource/noto-sans-hebrew@6.0.0': {}
 
   '@fontsource/noto-sans-jp@5.3.2': {}
 

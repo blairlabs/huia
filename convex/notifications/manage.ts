@@ -40,6 +40,10 @@ import {
   notificationTables,
   notificationTestSendOutcomeValidator,
 } from "@/convex/tables/notifications";
+import {
+  EDITED_MEANWHILE_PAGE_MESSAGE,
+  refuseIfEditedMeanwhile,
+} from "@/convex/lib/editedMeanwhile";
 import { casesHandled } from "@/shared/defects";
 import {
   EMAIL_VERIFICATION_REJECTION_MESSAGES,
@@ -171,6 +175,14 @@ export const update = zMemberMutation({
     const connection = connectionOrThrow(args);
     const { enabledEvents } = args;
     const label = args.label || undefined;
+
+    refuseIfEditedMeanwhile(
+      { ...existing, ...existing.connection },
+      args.opened,
+      { label, enabledEvents, ...connection },
+      EDITED_MEANWHILE_PAGE_MESSAGE,
+    );
+
     const changed = storedFingerprint(existing) !== notificationFingerprint(connection);
     const now = Date.now();
 

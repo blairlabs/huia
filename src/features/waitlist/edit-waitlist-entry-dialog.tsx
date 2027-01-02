@@ -6,6 +6,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import { personSchema } from "@/shared/person";
+import { useValueAtOpen } from "@/hooks/use-value-at-open";
 import { parseValidated } from "@/lib/schema-validator";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
@@ -44,6 +45,7 @@ export function EditWaitlistEntryDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const update = useMutation(api.waitlist.update);
+  const opened = defaultValues(useValueAtOpen(open, entry));
 
   return (
     <FormDialog<EditWaitlistFormValues>
@@ -53,12 +55,11 @@ export function EditWaitlistEntryDialog({
       submitLabel="Save changes"
       pendingLabel="Saving…"
       errorLabel="Could not update waitlist entry. Try again."
-      defaultValues={defaultValues(entry)}
-      getDefaultValues={() => defaultValues(entry)}
+      defaultValues={opened}
       validators={{ onSubmit: personSchema }}
       onSubmit={async ({ value }) => {
         const parsed = parseValidated(personSchema, value);
-        await update({ entryId: entry._id, name: parsed.name, email: parsed.email });
+        await update({ entryId: entry._id, name: parsed.name, email: parsed.email, opened });
         toast.success("Waitlist entry updated");
       }}
     >

@@ -40,6 +40,7 @@ import type {
   ParticipantFieldState,
 } from "@/shared/participant-field-state";
 import { isReservedVariableKey } from "@/shared/template-variables";
+import { refuseIfEditedMeanwhile } from "@/convex/lib/editedMeanwhile";
 import { shouldNeverHappen } from "@/shared/defects";
 
 async function requireEventFields(
@@ -231,8 +232,15 @@ export const update = zMemberMutation({
   permission: "participants:manage",
   audit: { action: "Edited participant field", table: "participantFields" },
   args: updateParticipantFieldArgs,
-  handler: async (ctx, { fieldId, ...rest }) => {
+  handler: async (ctx, { fieldId, opened, ...rest }) => {
     const field = await requireEditableField(ctx, fieldId);
+    const { options, optionsRevision, ...fields } = rest;
+
+    refuseIfEditedMeanwhile(field, opened, {
+      ...fields,
+      optionsRevision: options ? undefined : field.optionsRevision,
+    });
+
     const nextType = rest.type ?? field.type;
     const hasAnswers = await fieldAnswerLock(ctx, field.eventId);
 
@@ -240,7 +248,6 @@ export const update = zMemberMutation({
       throw new ConvexError("Cannot change field type after answers exist");
     }
 
-    const { options, optionsRevision, ...fields } = rest;
     const patch: Partial<Doc<"participantFields">> = { ...fields, updatedAt: Date.now() };
 
     if (options) {

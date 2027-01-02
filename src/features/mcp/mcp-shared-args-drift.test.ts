@@ -92,6 +92,11 @@ const CLEARS_WITH_CLEAR_FLAG = "set_event_location clears the Location with clea
 const GEOCODES_FIRST = "set_event_location geocodes before it calls the mutation";
 const UPDATE_EVENT_LOCATION = "update_event leaves the Location to set_event_location";
 
+const DASHBOARD_FORM_ONLY: AllowedDifference = {
+  kind: "not-exposed",
+  reason: "a tool makes one immediate edit, not one a person had open",
+};
+
 const EVENT_DAY_STRING: AllowedDifference = {
   kind: "format-conversion",
   mcp: z
@@ -219,6 +224,7 @@ const MCP_WRITE_TOOL_SHARED_ARGS = {
     allowed: {
       fieldId: ID,
       options: PARTICIPANT_FIELD_OPTION_ITEMS,
+      opened: DASHBOARD_FORM_ONLY,
       order: { kind: "not-exposed", reason: "reorder_participant_fields sets the order" },
     },
   },
@@ -265,7 +271,7 @@ const MCP_WRITE_TOOL_SHARED_ARGS = {
     mutation: api.waitlist.update,
     sharedArgsName: "updateWaitlistEntryArgs",
     sharedArgs: updateWaitlistEntryArgs,
-    allowed: { entryId: ID },
+    allowed: { entryId: ID, opened: DASHBOARD_FORM_ONLY },
   },
   delete_waitlist_entry: { mutation: api.waitlist.remove, exempt: PLAIN_V_ARGS },
   create_discount_code: {
@@ -282,7 +288,7 @@ const MCP_WRITE_TOOL_SHARED_ARGS = {
     mutation: api.discountCodes.update,
     sharedArgsName: "updateDiscountCodeArgs",
     sharedArgs: updateDiscountCodeArgs,
-    allowed: { discountCodeId: ID },
+    allowed: { discountCodeId: ID, opened: DASHBOARD_FORM_ONLY },
   },
   set_discount_code_active: { mutation: api.discountCodes.toggleActive, exempt: PLAIN_V_ARGS },
   delete_discount_code: { mutation: api.discountCodes.remove, exempt: PLAIN_V_ARGS },

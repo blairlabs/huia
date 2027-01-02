@@ -24,6 +24,7 @@ import {
   organizationLinkInputSchema,
 } from "@/shared/organization-links";
 import type { OrganizationLink } from "@/shared/organization-links";
+import { useValueAtOpen } from "@/hooks/use-value-at-open";
 import { parseValidated } from "@/lib/schema-validator";
 
 type LinkFormValues = z.input<typeof organizationLinkInputSchema>;
@@ -94,6 +95,7 @@ function LinkFormDialog({
 }) {
   const saveOrganizationLink = useMutation(api.organizations.saveOrganizationLink);
   const [open, setOpen] = useState(false);
+  const opened = useValueAtOpen(open, link);
 
   return (
     <FormDialog<LinkFormValues>
@@ -105,10 +107,13 @@ function LinkFormDialog({
       pendingLabel={pendingLabel}
       errorLabel={errorLabel}
       requireDirty={link !== undefined}
-      defaultValues={link ?? emptyLink}
+      defaultValues={opened ?? emptyLink}
       validators={{ onSubmit: organizationLinkInputSchema }}
       onSubmit={async ({ value }) => {
-        await saveOrganizationLink({ link: parseValidated(organizationLinkInputSchema, value) });
+        await saveOrganizationLink({
+          link: parseValidated(organizationLinkInputSchema, value),
+          opened: opened && { platform: opened.platform, url: opened.url },
+        });
       }}
     >
       <LinkFormFields />

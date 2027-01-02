@@ -3,6 +3,10 @@ import * as Result from "effect/Result";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { normalizeBadgeConfig, saveTemplateArgsSchema } from "@/shared/badge-config";
+import {
+  EDITED_MEANWHILE_PAGE_MESSAGE,
+  refuseIfEditedMeanwhile,
+} from "@/convex/lib/editedMeanwhile";
 import type { MemberContext } from "@/convex/lib/auth";
 import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
@@ -149,7 +153,7 @@ export const saveTemplate = zMemberMutation({
   handler: async (ctx, args) => {
     await requireEventWithMembership(ctx, args.eventId);
 
-    const { eventId, ...config } = args;
+    const { eventId, opened, ...config } = args;
 
     const normalized = normalizeBadgeConfig(config);
 
@@ -165,6 +169,7 @@ export const saveTemplate = zMemberMutation({
     const existing = await getTemplateForEvent(ctx, eventId);
 
     if (existing) {
+      refuseIfEditedMeanwhile(existing, opened, normalized.success, EDITED_MEANWHILE_PAGE_MESSAGE);
       await ctx.db.patch("badgeTemplates", existing._id, patch);
 
       return await ctx.db.get("badgeTemplates", existing._id);

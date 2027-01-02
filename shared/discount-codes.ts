@@ -62,7 +62,7 @@ export const createDiscountCodeArgs = z.object({
   active: z.boolean(),
 });
 
-/** Validates a Discount Code patch where null clears a use cap or validity bound and omission preserves it. */
+/** Validates a Discount Code patch where null clears a use cap or validity bound and omission preserves it. `opened` holds the values the form opened with. */
 export const updateDiscountCodeArgs = z.object({
   discountCodeId: zid("discountCodes"),
   code: codeSchema.optional(),
@@ -72,6 +72,7 @@ export const updateDiscountCodeArgs = z.object({
   validFrom: z.number().nullable().optional(),
   validUntil: z.number().nullable().optional(),
   active: z.boolean().optional(),
+  opened: createDiscountCodeArgs.omit({ eventId: true }).optional(),
 });
 
 /** Returns an error unless the value is zero for free, a whole percent from 1 to 100, or whole cents from 1 to the ticket price. */

@@ -116,9 +116,13 @@ export const createNotificationArgs = z
   .object(notificationSettingsFields)
   .superRefine(addNotificationConnectionIssue);
 
-/** Validate replacement settings for an existing Notification, not a partial patch. */
+/** Validate replacement settings for an existing Notification, not a partial patch, with the settings its form opened with as `opened`. */
 export const updateNotificationArgs = z
-  .object({ notificationId: zid("notifications"), ...notificationSettingsFields })
+  .object({
+    notificationId: zid("notifications"),
+    ...notificationSettingsFields,
+    opened: z.object(notificationSettingsFields).optional(),
+  })
   .superRefine(addNotificationConnectionIssue);
 
 /** Validate a submitted code's format and the Notification ID it targets, without checking the code itself. */

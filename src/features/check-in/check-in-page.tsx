@@ -211,7 +211,7 @@ function checkInToastMessage(result: {
 
 type CheckInResult = FunctionReturnType<typeof api.tickets.checkInByTicketId>;
 
-/** Runs a check-in mutation, says when it is still waiting, and toasts its outcome, or the reason it failed. */
+/** Runs a check-in mutation, says when it is still waiting, and toasts its outcome, or the reason it failed. Returns whether it succeeded. */
 async function checkInAndToast(call: () => Promise<CheckInResult>, attendeeName?: string) {
   const outcome = await runClientEffect(announceWaitingCheckIn(clientRequest(call), attendeeName));
 
@@ -224,6 +224,8 @@ async function checkInAndToast(call: () => Promise<CheckInResult>, attendeeName?
     },
     onFailure: (failure) => toastError(failure.cause, "Check-in failed. Try again."),
   });
+
+  return Result.isSuccess(outcome);
 }
 
 /** Render the Event check-in screen with rolling QR scanning and manual participant lookup for the active Check-in session. */

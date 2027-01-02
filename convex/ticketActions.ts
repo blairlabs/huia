@@ -7,11 +7,12 @@ import {
   sendConfirmationResend,
 } from "@/convex/lib/confirmationResends";
 import { ticketAction } from "@/convex/lib/functions";
-import { generateTotp, rollingTicketPayload, totpExpiresAt } from "@/convex/lib/totp";
+import { generateTotp, totpExpiresAt } from "@/convex/lib/totp";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { getActiveCheckInSession, isTicketCheckedInForSession } from "@/shared/check-in-sessions";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { casesHandled } from "@/shared/defects";
+import { rollingTicketPayload } from "@/shared/rolling-ticket-payload";
 import { sendAttemptIdSchema } from "@/shared/send-attempt-id";
 
 /**

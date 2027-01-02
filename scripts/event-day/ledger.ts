@@ -53,7 +53,6 @@ export const MOMENTS = [
   "someone lost their connection while asking for their ticket again",
   "a helper lost the network while undoing a check-in",
   "the organiser imported a list during the rush",
-  "the organiser deleted an event while people were paying",
   "a question was added while someone filled in the form",
   "one person signed up for two events in a row",
   "people left the payment page and came back",
@@ -83,7 +82,7 @@ export const MOMENTS = [
   "two helpers used one tablet in turn",
   "people registered at the door while an email went out",
   "the organiser imported their own export",
-  "someone in New York read about an event that is on today",
+  "the organiser scheduled a reminder during the rush",
 ] as const;
 
 /** One of `MOMENTS`. */

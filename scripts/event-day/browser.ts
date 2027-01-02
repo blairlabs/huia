@@ -96,10 +96,7 @@ export const openBrowserPage = Effect.fn("openBrowserPage")(function* (
   world: Pick<World, "ledger" | "browser">,
   who: string,
   browser: Browser = world.browser,
-  {
-    isOnPhone = false,
-    isInNewYork = false,
-  }: { readonly isOnPhone?: boolean; readonly isInNewYork?: boolean } = {},
+  { isOnPhone = false }: { readonly isOnPhone?: boolean } = {},
 ) {
   const context = yield* Effect.acquireRelease(
     Effect.promise(() =>
@@ -107,9 +104,7 @@ export const openBrowserPage = Effect.fn("openBrowserPage")(function* (
         viewport: isOnPhone ? { width: 390, height: 844 } : { width: 1300, height: 1000 },
         isMobile: isOnPhone,
         hasTouch: isOnPhone,
-        ...(isInNewYork
-          ? { locale: "en-US", timezoneId: "America/New_York" }
-          : { locale: "en-NZ" }),
+        locale: "en-NZ",
         permissions: ["camera"],
         reducedMotion: "reduce",
       }),

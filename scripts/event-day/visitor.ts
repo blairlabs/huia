@@ -23,7 +23,7 @@ import {
   whileCutOff,
 } from "./client.ts";
 import type { Broken, LosableNetwork, Refused } from "./client.ts";
-import { causeOf, heldTickets, note, timed, workAround } from "./ledger.ts";
+import { causeOf, timed, workAround } from "./ledger.ts";
 import type { Outcome } from "./ledger.ts";
 import { randomFor } from "./random.ts";
 import { StoryError, reportProblem, waitFor } from "./world.ts";
@@ -387,7 +387,7 @@ export const askForTicketAgain = Effect.fn("askForTicketAgain")(function* (
 });
 
 /** Fills in the form for a free event once, from the first look at the page to a ticket, a waitlist place or giving up. */
-const visitFreeEvent = Effect.fnUntraced(function* (
+export const visitFreeEvent = Effect.fnUntraced(function* (
   world: World,
   person: Person,
 ): Effect.fn.Return<Outcome, Refused | Broken | StoryError, Scope.Scope> {
@@ -402,7 +402,7 @@ const visitFreeEvent = Effect.fnUntraced(function* (
   const answer = yield* registerFree(world, { client, network }, page, person, verification);
 
   if (answer === "full") {
-    yield* waitInstead(world, person, { client, verification });
+    yield* waitInstead(world, person, { client, verification, network });
 
     return "joined the waitlist";
   }
@@ -413,7 +413,13 @@ const visitFreeEvent = Effect.fnUntraced(function* (
       message: "already-registered",
       cause: "already registered",
     });
-    yield* askForTicketAgain(world, client, person, verification);
+    const isCutOff = person.habit === "loses-connection";
+
+    yield* askForTicketAgain(world, client, person, verification, isCutOff ? network : undefined);
+
+    if (isCutOff) {
+      world.ledger.reached.add("someone lost their connection while asking for their ticket again");
+    }
 
     return "registered";
   }
@@ -666,10 +672,20 @@ export const payForTicket = Effect.fn("payForTicket")(function* (
   );
 });
 
-/** Buys a ticket to a paid event, or changes their mind on the way. */
-const visitPaidEvent = Effect.fnUntraced(function* (
+/** What someone who spots a mistake at the payment page does next, given the form and the payment page it led to. */
+export type CorrectAtPayment = (
   world: World,
   person: Person,
+  form: PaidForm,
+  sessionId: string,
+  price: number,
+) => Effect.Effect<Outcome, Refused | Broken | StoryError, Scope.Scope>;
+
+/** Buys a ticket to a paid event, or changes their mind on the way. Someone who corrects their details at payment does so with `correct`. */
+export const visitPaidEvent = Effect.fnUntraced(function* (
+  world: World,
+  person: Person,
+  correct: CorrectAtPayment,
 ): Effect.fn.Return<Outcome, Refused | Broken | StoryError, Scope.Scope> {
   const form = yield* fillInPaidForm(world, person).pipe(
     Effect.catchTag("StoryError", (failure) =>
@@ -728,6 +744,10 @@ const visitPaidEvent = Effect.fnUntraced(function* (
   yield* checkAmount(world, person, sessionId, price);
   yield* Effect.sleep(person.fillsFormForMs);
 
+  if (person.payment === "corrects") {
+    return yield* correct(world, person, form, sessionId, price);
+  }
+
   /** They leave the page open until after the rush, when the dinner is full and others are waiting for their seat. */
   if (person.payment === "cancels" || person.payment === "expires") {
     world.lingering.push({ person, sessionId, submissionKey });
@@ -764,17 +784,24 @@ const visitPaidEvent = Effect.fnUntraced(function* (
 export const waitInstead = Effect.fn("waitInstead")(function* (
   world: World,
   person: Person,
-  { client, verification }: Pick<PaidForm, "client" | "verification">,
+  {
+    client,
+    verification,
+    network,
+  }: Pick<PaidForm, "client" | "verification"> & { readonly network?: LosableNetwork },
 ) {
   world.ledger.refusals.push({ step: "Register", message: "full", cause: "event is full" });
-  yield* joinWaitlist(world, client, person, verification);
-});
 
-function visitOnce(world: World, person: Person) {
-  return world.events[person.event].priceCents > 0
-    ? visitPaidEvent(world, person)
-    : visitFreeEvent(world, person);
-}
+  const join = joinWaitlist(world, client, person, verification);
+
+  /** Their connection drops before the answer comes, and they press the button again. */
+  if (person.habit === "loses-connection" && network) {
+    yield* loseConnection(network, join);
+    world.ledger.reached.add("someone lost their connection while joining the waitlist");
+  }
+
+  yield* join;
+});
 
 /** Someone goes on with their phone, which is on another network than the computer they first registered with. */
 export const onPhone = (world: World, person: Person): Person => {
@@ -785,63 +812,3 @@ export const onPhone = (world: World, person: Person): Person => {
 
   return { ...person, address: `127.78.0.${2 + randomFor(world.seed, person.id).int(0, 249)}` };
 };
-
-/** Runs one person's whole visit and records how it ended. A failure stops them, not the crowd. */
-export const visit = Effect.fn("visit")(function* (world: World, person: Person) {
-  yield* Effect.sleep(person.arrivesAfterMs);
-
-  const story = Effect.gen(function* () {
-    const outcome = yield* visitOnce(world, person).pipe(
-      /** Someone just gave a seat back, and the page tells them to register after all. */
-      Effect.catchTag("Refused", (refusal) =>
-        causeOf(refusal.message) === "a spot opened meanwhile"
-          ? visitOnce(world, { ...person, habit: "none" })
-          : Effect.fail(refusal),
-      ),
-    );
-
-    /** They forget they have registered and try again on their phone. */
-    if (person.habit === "registers-twice" && outcome === "registered") {
-      yield* visitOnce(world, {
-        ...onPhone(world, person),
-        typesEmailAs: person.email.toUpperCase(),
-      });
-    }
-
-    return outcome;
-  });
-
-  const stopVisit = ({ message }: Refused | Broken | StoryError) =>
-    Effect.as(reportProblem(world, `${person.id}: ${message}`), "stopped by an error" as const);
-
-  const outcome = yield* story.pipe(
-    Effect.catchTags({ Refused: stopVisit, Broken: stopVisit, StoryError: stopVisit }),
-  );
-
-  world.ledger.outcomes.set(person.id, { event: person.event, outcome });
-  yield* note(
-    world.ledger,
-    `${person.id} (${person.event === "dinner" ? person.payment : person.habit}): ${outcome}`,
-  );
-});
-
-/** Runs the visit of someone from the waitlist who opens the "a spot has opened" email on their phone. */
-export const comeBack = Effect.fn("comeBack")(function* (world: World, person: Person) {
-  yield* visit(world, {
-    ...onPhone(world, person),
-    habit: "none",
-    payment: "pays",
-    arrivesAfterMs: person.comesBackAfterMs,
-  });
-
-  if (
-    person.event !== "tasting" &&
-    heldTickets(world.ledger, person.event).some(({ email }) => email === person.email)
-  ) {
-    world.ledger.reached.add(
-      person.event === "dinner"
-        ? "someone took a freed spot at the dinner"
-        : "someone took a freed spot at the fair",
-    );
-  }
-});

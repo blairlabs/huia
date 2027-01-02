@@ -4,8 +4,8 @@ import { PROFILES, UNUSUAL_NAMES, planPeople } from "./cast.ts";
 import { isValidEmail } from "@/shared/email";
 import { showText } from "./typedText.ts";
 
-const PAYMENT_PLANS = 8;
-const HABITS = 6;
+const PAYMENT_PLANS = 9;
+const HABITS = 7;
 
 describe("planPeople", () => {
   it.effect("plans the same people and choices for the same seed", () =>

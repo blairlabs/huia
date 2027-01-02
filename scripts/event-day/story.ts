@@ -4,9 +4,6 @@ import { inTab } from "./browser.ts";
 import { cancelInBrowser, registerInBrowser, typeUntilFull } from "./browserVisitor.ts";
 import type { Person } from "./cast.ts";
 import { attempt, unexpectedReply } from "./client.ts";
-import { correctAtPayment } from "./correctedPayments.ts";
-import { visitFromAbroad } from "./datedEvents.ts";
-import { deleteEventDuringPayment } from "./deletedEvent.ts";
 import { doorsOpen, saveQr } from "./doorScenes.ts";
 import { eventIdOf, openHelper } from "./doors.ts";
 import { importDuringRush, importIntoFullFair, importOwnExport } from "./imports.ts";
@@ -22,17 +19,13 @@ import {
   sendCampaign,
   signInAsAdmin,
 } from "./organizer.ts";
-import { contestedTasting, questionsChange } from "./organizerChanges.ts";
-import {
-  loseResendAnswer,
-  loseWaitlistAnswer,
-  registerAfterBounce,
-  registerForTwoEvents,
-} from "./returns.ts";
+import { contestedTasting, questionsChange, scheduleReminder } from "./organizerChanges.ts";
+import { registerAfterBounce } from "./returns.ts";
 import { OVERSOLD_RULE, PAYMENT_RULES, SEAT_RULES, SWARM_RULES } from "./rules.ts";
 import type { RuleInfo } from "./rules.ts";
 import { carryOn, checkNow, openSeats, shuffledHolders } from "./scenes.ts";
-import { letPaymentExpire, visit } from "./visitor.ts";
+import { visit } from "./crowd.ts";
+import { letPaymentExpire } from "./visitor.ts";
 import { readTable, reportProblem, takeMoment, waitFor } from "./world.ts";
 import type { Scene, World } from "./world.ts";
 
@@ -162,10 +155,8 @@ const swarm: Scene = {
         ...[
           contestedTasting(world),
           exportDuringRush(world),
-          registerForTwoEvents(world),
           importDuringRush(world),
-          loseResendAnswer(world),
-          visitFromAbroad(world),
+          scheduleReminder(world),
           registerAfterBounce(world),
           leavePaymentAndReturn(world),
           typeUntilFull(world),
@@ -181,7 +172,6 @@ const swarm: Scene = {
     yield* carryOn(world)(questionsChange(world));
 
     if (heldTickets(world.ledger, "fair").length >= world.sizes.fairSeats) {
-      yield* carryOn(world)(loseWaitlistAnswer(world));
       yield* carryOn(world)(importIntoFullFair(world));
     }
   }, Effect.scoped),
@@ -261,8 +251,6 @@ const paymentsFallThrough: Scene = {
     yield* Effect.all(
       [
         openDinnerSeats,
-        carryOn(world)(deleteEventDuringPayment(world)),
-        carryOn(world)(correctAtPayment(world)),
         carryOn(world)(editFromOlderPage(world)),
         carryOn(world)(shareTablet(world, world.staff.slice(world.sizes.helpers + 1))),
       ],

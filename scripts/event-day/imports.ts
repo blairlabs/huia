@@ -12,7 +12,8 @@ import {
 import type { CsvRow } from "./organizer.ts";
 import type { RuleInfo } from "./rules.ts";
 import { showText } from "./typedText.ts";
-import { ticketFromEmail, visit } from "./visitor.ts";
+import { visit } from "./crowd.ts";
+import { ticketFromEmail } from "./visitor.ts";
 import { reportProblem } from "./world.ts";
 import type { World } from "./world.ts";
 

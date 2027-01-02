@@ -8,7 +8,8 @@ import type { HeldTicket } from "./ledger.ts";
 import { randomFor } from "./random.ts";
 import { brokenRules } from "./rules.ts";
 import type { Rule } from "./rules.ts";
-import { comeBack, spotOpenedSubject } from "./visitor.ts";
+import { comeBack } from "./crowd.ts";
+import { spotOpenedSubject } from "./visitor.ts";
 import { reportProblem, waitFor } from "./world.ts";
 import type { StoryError, World } from "./world.ts";
 

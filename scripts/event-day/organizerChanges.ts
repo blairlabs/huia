@@ -1,11 +1,14 @@
 import type { ConvexClient } from "convex/browser";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import { api } from "../../convex/_generated/api.js";
 import { LIMITED_CODE, planGuest } from "./cast.ts";
 import type { Person } from "./cast.ts";
 import { attempt } from "./client.ts";
+import { inTab } from "./browser.ts";
 import { eventIdOf, openHelper } from "./doors.ts";
 import { causeOf, note } from "./ledger.ts";
+import { scheduleCampaign } from "./organizer.ts";
+import { openPassingEvent } from "./passingEvent.ts";
 import { carryOn, openSeats } from "./scenes.ts";
 import {
   checkAmount,
@@ -327,4 +330,47 @@ export const questionsChange = Effect.fn("questionsChange")(function* (world: Wo
   }
 
   world.ledger.reached.add("a question was added while someone filled in the form");
+}, Effect.scoped);
+
+/** The day and time in New Zealand, where the organisation is, at `instant`, as `2026-12-31T19:00`. */
+const atHome = (instant: number) =>
+  new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Pacific/Auckland",
+    dateStyle: "short",
+    timeStyle: "short",
+  })
+    .format(instant)
+    .replace(" ", "T");
+
+/** During the rush, the organiser schedules a reminder for the one volunteer at tonight's briefing, by the organisation's clock. */
+export const scheduleReminder = Effect.fn("scheduleReminder")(function* (world: World) {
+  const { client: organizer } = yield* openHelper(world, "the organiser", world.dashboard);
+  const briefing = { name: "Volunteer briefing", slug: "volunteer-briefing" };
+  const { here } = yield* openPassingEvent(world, organizer, briefing, {});
+  const volunteer = planGuest(world.seed, "tasting", "Volunteer");
+  const form = yield* fillInFreeForm(here, volunteer);
+  const answer = yield* form.submit(form.page);
+
+  if (answer.kind !== "registered") {
+    return yield* reportProblem(world, `${volunteer.id} could not register: ${answer.kind}`);
+  }
+
+  /** The next whole minute that is more than a minute away, so that the form can be filled in before it. */
+  const dueAt = Math.ceil(((yield* Clock.currentTimeMillis) + 75_000) / 60_000) * 60_000;
+  const sendAt = atHome(dueAt);
+  const subject = "Tonight's volunteer briefing";
+
+  const said = yield* inTab(world, (tab) =>
+    scheduleCampaign(here, tab, "tasting", { subject, text: "See you at six.", sendAt }),
+  );
+
+  world.ledger.scheduledCampaigns.push({ subject, dueAt, to: volunteer.email });
+
+  const hours = Number(sendAt.slice(11, 13));
+
+  if (!said.includes(`${hours % 12 || 12}:${sendAt.slice(14)}`)) {
+    yield* reportProblem(world, `An email scheduled for ${sendAt} in New Zealand says "${said}"`);
+  }
+
+  world.ledger.reached.add("the organiser scheduled a reminder during the rush");
 }, Effect.scoped);

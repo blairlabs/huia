@@ -29,7 +29,7 @@ import { randomFor } from "./random.ts";
 import { SEAT_RULES } from "./rules.ts";
 import { carryOn, checkNow, queuedNow, shuffledHolders } from "./scenes.ts";
 import type { StaffAccount } from "./services.ts";
-import { visit } from "./visitor.ts";
+import { visit } from "./crowd.ts";
 import { reportProblem } from "./world.ts";
 import type { Scene, World } from "./world.ts";
 

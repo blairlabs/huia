@@ -33,7 +33,9 @@ type Habit =
   | "retries"
   | "loses-connection"
   | "mistypes-code"
-  | "registers-twice";
+  | "registers-twice"
+  /** Registers for the fair and goes straight on to the conference, from the same phone and address. */
+  | "registers-for-two";
 
 /** What a person at the dinner does once Stripe asks for money. */
 type PaymentPlan =
@@ -44,7 +46,9 @@ type PaymentPlan =
   | "duplicate-webhook"
   | "free-code"
   | "wrong-code"
-  | "half-price";
+  | "half-price"
+  /** Spots a mistake at the payment page and corrects the form, as `correctAtPayment` plays out. */
+  | "corrects";
 
 /** One virtual member of the public, with every choice made in advance. */
 export type Person = {
@@ -175,7 +179,7 @@ const HABITS: readonly Habit[] = [
   "retries",
   "registers-twice",
   "none",
-  "none",
+  "registers-for-two",
   "loses-connection",
 ];
 
@@ -189,6 +193,7 @@ const PAYMENTS: readonly PaymentPlan[] = [
   "expires",
   "free-code",
   "wrong-code",
+  "corrects",
 ];
 
 const EARLY_DINER_MS = 2_000;

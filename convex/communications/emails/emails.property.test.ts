@@ -21,6 +21,8 @@ const EMAILS: readonly ((typed: TypedDetails) => Promise<string>)[] = [
     renderConfirmationEmail({
       attendeeName: name,
       eventName: event,
+      when: null,
+      where: event,
       brand: { name: organization },
       refundPolicyUrl: null,
       ticketUrl: TICKET_URL,

@@ -17,5 +17,11 @@ export const STRIPE_EMULATOR_STATE_FILE_ENV = "STRIPE_EMULATOR_STATE_FILE";
 export const STRIPE_EMULATOR_STATE_FILE =
   process.env[STRIPE_EMULATOR_STATE_FILE_ENV] ?? path.join(ROOT, ".convex/stripe-emulator.json");
 
+/** Environment variable name overriding the port of the Convex site that receives the emulator's webhooks, for a backend other than the one `pnpm dev` runs. A port, so that webhooks can't leave this machine. */
+export const STRIPE_EMULATOR_WEBHOOK_PORT_ENV = "STRIPE_EMULATOR_WEBHOOK_PORT";
+
+/** Port from the `STRIPE_EMULATOR_WEBHOOK_PORT_ENV` override, or `undefined` to look up the backend that `pnpm dev` runs. */
+export const STRIPE_EMULATOR_WEBHOOK_PORT = process.env[STRIPE_EMULATOR_WEBHOOK_PORT_ENV];
+
 /** Service identifier key for the Stripe emulator in the saved dev-port registry. */
 export const STRIPE_EMULATOR_SERVICE = "stripe";

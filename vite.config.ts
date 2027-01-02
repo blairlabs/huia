@@ -132,6 +132,8 @@ const noFastRefresh = [/\/node_modules\//, /\/src\/features\/[^/]+\/pdf\//];
 
 /** Vite+ configuration for formatting, oxlint rules, path aliases, TanStack Start/React plugins, and Vitest. */
 const config = defineConfig({
+  /** `pnpm e2e:event-day` sets its own directory, because two dev servers sharing one wait for each other. */
+  cacheDir: process.env.HUIA_VITE_CACHE_DIR,
   fmt: {
     ignorePatterns: [
       ".agents/**",

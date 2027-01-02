@@ -3,9 +3,10 @@ import { Console, Context, Effect, Fiber, FileSystem, Layer } from "effect";
 import { FetchHttpClient, HttpBody, HttpClient } from "effect/http";
 import { NodeServices } from "@effect/platform-node";
 import { readLocalConvexSiteUrl } from "../../lib/convex.ts";
+import { loopbackUrl } from "../../lib/urls.ts";
 import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
 import { STRIPE_WEBHOOK_PATH } from "../../../shared/stripe-webhook.ts";
-import { STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET } from "./config.ts";
+import { STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET, STRIPE_EMULATOR_WEBHOOK_PORT } from "./config.ts";
 import { nowSeconds, randomId } from "./http.ts";
 import type { Params } from "./http.ts";
 
@@ -67,9 +68,10 @@ export const makeCheckoutWebhooks = Effect.gen(function* () {
 
   const deliverWithRetries = Effect.fnUntraced(
     function* (type: string, payload: string) {
-      const siteUrl = yield* readLocalConvexSiteUrl().pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-      );
+      const siteUrl =
+        STRIPE_EMULATOR_WEBHOOK_PORT === undefined
+          ? yield* readLocalConvexSiteUrl().pipe(Effect.provideService(FileSystem.FileSystem, fs))
+          : loopbackUrl(Number(STRIPE_EMULATOR_WEBHOOK_PORT));
 
       if (!siteUrl) {
         yield* Console.error(`webhook ${type} not delivered: no local Convex backend found`);

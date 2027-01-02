@@ -30,6 +30,8 @@ const notificationBatchFields = {
   nextCursor: v.union(v.string(), v.null()),
   /** Exclusive lower bound on `notifiedAt` for follow-up sweeps, skipping entries already visited for this opening. */
   toldAfter: v.optional(v.number()),
+  /** `openedAt` of the opening a follow-up sweep belongs to, so a superseded continuation stops. */
+  forOpenedAt: v.optional(v.number()),
 };
 
 /** Convex validator for one batch of queued Waitlist Entries to email. */
@@ -72,8 +74,8 @@ export async function tellWaitlistOfOpening(
 ): Promise<void> {
   if (!(await queueWaitlistEmails(ctx, event, reason))) return;
 
-  const openedAt = Date.now();
   const opening = await readWaitlistOpening(ctx, event._id);
+  const openedAt = opening ? Math.max(Date.now(), opening.openedAt + 1) : Date.now();
 
   if (opening?.followUpJobId) {
     const existingFollowUp = await ctx.db.system.get("_scheduled_functions", opening.followUpJobId);

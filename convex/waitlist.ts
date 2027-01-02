@@ -285,6 +285,7 @@ async function continueNotificationSweep(ctx: MutationCtx, batch: NotificationBa
     reason: batch.reason,
     cursor: batch.nextCursor,
     ...(batch.toldAfter === undefined ? null : { toldAfter: batch.toldAfter }),
+    ...(batch.forOpenedAt === undefined ? null : { forOpenedAt: batch.forOpenedAt }),
   });
 }
 
@@ -864,6 +865,7 @@ async function scheduleFollowUp(
       eventId: opening.eventId,
       reason,
       toldAfter: now - WAITLIST_EMAIL_INTERVAL_MS,
+      forOpenedAt: opening.openedAt,
     },
   );
 
@@ -881,15 +883,20 @@ export const queueNotificationBatch = internalMutation({
     reason: waitlistEmailReason,
     cursor: v.optional(v.string()),
     toldAfter: v.optional(v.number()),
+    forOpenedAt: v.optional(v.number()),
   },
-  handler: async (ctx, { eventId, reason, cursor, toldAfter }) => {
+  handler: async (ctx, { eventId, reason, cursor, toldAfter, forOpenedAt }) => {
     const event = await ctx.db.get("events", eventId);
 
     if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) return;
 
     const now = Date.now();
     const opening = await readWaitlistOpening(ctx, eventId);
+
+    if (forOpenedAt !== undefined && opening?.openedAt !== forOpenedAt) return;
+
     const effectiveReason = opening?.reason ?? reason;
+    const batchForOpenedAt = forOpenedAt ?? opening?.openedAt;
 
     const pending = await waitlistEntriesToldBy(
       ctx,
@@ -906,6 +913,7 @@ export const queueNotificationBatch = internalMutation({
       attempt: 1,
       nextCursor: pending.isDone ? null : pending.continueCursor,
       ...(toldAfter === undefined ? null : { toldAfter }),
+      ...(batchForOpenedAt === undefined ? null : { forOpenedAt: batchForOpenedAt }),
     };
 
     for (const entry of pending.page) {

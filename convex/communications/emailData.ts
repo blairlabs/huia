@@ -81,7 +81,7 @@ export const waitlistOpenBatchData = internalQuery({
       eventSlug: event.slug,
       contactEmail: event.contactEmail ?? null,
       brand: await emailBrandFor(ctx, org),
-      reason: opening?.reason ?? null,
+      opening: opening ? { openedAt: opening.openedAt, reason: opening.reason } : null,
       recipients,
     };
   },

@@ -386,7 +386,7 @@ type WaitlistOpenBatch = Infer<typeof notificationBatchSend>;
 /** Renders and hands off some of a Waitlist opening batch, failing only the entries whose email does not render. */
 const sendWaitlistOpenEmails = Effect.fnUntraced(function* (
   ctx: ActionCtx,
-  { eventId, reason, notificationQueuedAt }: WaitlistOpenBatch,
+  { eventId, reason, notificationQueuedAt, forOpenedAt }: WaitlistOpenBatch,
   entryIds: Id<"waitlistEntries">[],
   appUrl: string,
   renderEmail: typeof renderWaitlistOpenEmail,
@@ -401,7 +401,7 @@ const sendWaitlistOpenEmails = Effect.fnUntraced(function* (
 
   if (!data) return { stopped: true };
 
-  const emailReason = data.reason ?? reason;
+  const emailReason = forOpenedAt !== undefined && data.opening ? data.opening.reason : reason;
   const emails: FunctionArgs<typeof internal.waitlist.queueWaitlistOpenEmails>["emails"] = [];
 
   for (const { entryId, name, email } of data.recipients) {

@@ -366,6 +366,62 @@ test("a follow-up and already-queued batch use the latest opening's reason when 
   expect(subjects).toEqual([`Registration is open for ${event.name}`]);
 });
 
+test("a superseded follow-up continuation stops once a newer opening runs", async () => {
+  const { t, event, entryIds } = await seedFullEvent([ANA]);
+  const anaId = itemAt(entryIds, 0);
+
+  await openSeat(t, event);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSuppressions", { address: ANA, reason: "complaint" });
+  });
+  await pass(t, 61 * MINUTE);
+  await takeSeat(t, event);
+
+  const staleOpenedAt = Date.now() - 5 * MINUTE;
+
+  await openSeat(t, event);
+
+  const failed = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", anaId));
+
+  expect(failed?.notificationFailure).toEqual({ reason: "email-suppressed-complaint" });
+
+  await pass(t, MINUTE);
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    eventId: event._id,
+    reason: "spot-opened",
+    toldAfter: staleOpenedAt - 60 * MINUTE,
+    forOpenedAt: staleOpenedAt,
+  });
+  await runDueJobs(t);
+
+  const afterStaleContinuation = await t.run(
+    async (ctx) => await ctx.db.get("waitlistEntries", anaId),
+  );
+
+  expect(afterStaleContinuation?.updatedAt).toBe(failed?.updatedAt);
+});
+
+test("an address edit after a spot opening keeps its registration-opened subject", async () => {
+  const { t, event, entryIds, identity } = await seedFullEvent([ANA]);
+
+  await openSeat(t, event);
+  await pass(t, MINUTE);
+  await t.withIdentity(identity).mutation(api.waitlist.update, {
+    entryId: itemAt(entryIds, 0),
+    email: BEN,
+  });
+  await runDueJobs(t);
+
+  const subjects = await t.run(async (ctx) =>
+    (await ctx.db.query("devOutbox").take(10)).map((email) => email.subject),
+  );
+
+  expect(subjects).toEqual([
+    `A spot has opened for ${event.name}`,
+    `Registration is open for ${event.name}`,
+  ]);
+});
+
 test("a seat taken before the email goes out leaves the person told when they last were", async () => {
   const { t, event, entryIds } = await seedFullEvent([ANA]);
   const lastTold = Date.now() - 90 * MINUTE;

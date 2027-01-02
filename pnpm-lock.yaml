@@ -317,8 +317,8 @@ importers:
         specifier: ^4.9.2
         version: 4.9.2(react@19.3.1)
       '@sentry/react':
-        specifier: ^11.28.0
-        version: 11.28.0(react@19.3.1)
+        specifier: ^11.29.0
+        version: 11.29.0(react@19.3.1)
       '@t3-oss/env-core':
         specifier: ^0.13.11
         version: 0.13.11(typescript@7.1.2)(zod@4.6.7)
@@ -350,8 +350,8 @@ importers:
         specifier: ^3.35.3
         version: 3.35.3
       altcha:
-        specifier: ^3.9.1
-        version: 3.9.1
+        specifier: ^3.9.2
+        version: 3.9.2
       altcha-lib:
         specifier: ^2.10.0
         version: 2.10.0(cors@2.8.6)
@@ -377,17 +377,17 @@ importers:
         specifier: ^3.0.0
         version: 3.1.1
       isbot:
-        specifier: ^5.2.6
-        version: 5.2.6
+        specifier: ^5.2.8
+        version: 5.2.8
       libphonenumber-js:
         specifier: ^1.13.19
         version: 1.13.19
       lucide-react:
-        specifier: ^1.94.0
-        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: ^1.96.0
+        version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
       maplibre-gl:
-        specifier: ^6.23.0
-        version: 6.23.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+        specifier: ^6.23.1
+        version: 6.23.1(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       papaparse:
         specifier: ^5.7.2
         version: 5.7.2
@@ -401,8 +401,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       react-email:
-        specifier: ^6.11.21
-        version: 6.11.21(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^6.11.23
+        version: 6.11.23(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       stripe:
         specifier: ^23.4.0
         version: 23.4.0(@types/node@26.6.12)
@@ -459,7 +459,7 @@ importers:
         specifier: 2.6.0
         version: 2.6.0
       '@sentry/vite-plugin':
-        specifier: ^11.28.0
+        specifier: ^11.29.0
         version: 11.29.0
       '@tailwindcss/vite':
         specifier: ^4.3.5
@@ -2918,12 +2918,12 @@ packages:
     peerDependencies:
       selderee: ~0.12.0
 
-  '@sentry/browser-utils@11.28.0':
-    resolution: {integrity: sha512-Ssl76m9cCySva3sttNfcWuQPkmHfxmoBG00TIjpcaCpak5+tGnTGy4/DPv+oEYTpf/zY+qL7gQM4GMtnu/gjxQ==}
+  '@sentry/browser-utils@11.29.0':
+    resolution: {integrity: sha512-EigaV7AOq6ES7A6Q5gwFzMqE8gRcNO+8JzKoSNf5tGzzB7O7p/jzkrwHyoDLci/82K1cQsQRfL+Z0DLN81Trzw==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/browser@11.28.0':
-    resolution: {integrity: sha512-La2/5PsuLGPXgcAqzUGnp5W1eqItLIUVLGBMQQIpiJPHa6sapbFgqjD6nnuqBcsYfD4pAEuYEy9pjs6H38ZNXw==}
+  '@sentry/browser@11.29.0':
+    resolution: {integrity: sha512-W6oBsnp7gYkGpkhoAGsneu09JW9MzSiR6mmF69YX2+6IKaexTvQOARGYfjaSc9VydnfEizPDmXXZN02Fezm6cw==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
   '@sentry/bundler-plugins@11.29.0':
@@ -2942,20 +2942,16 @@ packages:
     resolution: {integrity: sha512-JMjECG8vRRZUffebxoqx9BVorVd0J0u4t9xJGY3E2VAGce47v/C6JutV+5muoEXHgDrx68OnMFaQA8qNeD/0tw==}
     engines: {node: '>=14'}
 
-  '@sentry/core@11.28.0':
-    resolution: {integrity: sha512-IebFgw19/TPNorKvUY9GFjwTnKt5nSbgoc9qJLmsKIBMwMpQrCCN4JTjA/lG0hGCZarNPDrtRiqxBH/uxVsUUg==}
-    engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
-
   '@sentry/core@11.29.0':
     resolution: {integrity: sha512-+jenCtqbdbBlX8Zhb9TF4ysq3nfUoSj8+afgK3SNqkUY5rlrQcPAHFYlwNCy6+mrheIIlbwMgDa0G3zoQ7xAhQ==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/feedback@11.28.0':
-    resolution: {integrity: sha512-QSsFcF6zoc23aApHa+TrjW6ttMqY319IKXzbXOhx0qvFIdXAICZ6BR+EzbNQvFLcxAj7lNmhGxpU6eX7pKxLEg==}
+  '@sentry/feedback@11.29.0':
+    resolution: {integrity: sha512-co+iHnZnAwru5kTi190DrTczfTJo9bnKZHFn6XLcNY8vK6DhNHRKLy9sQ7l7EYKoxXBcT5G/wWDLs12WJbz8wA==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/react@11.28.0':
-    resolution: {integrity: sha512-r5YOYwbZZuBqkCs8/6gbB9Lm4hQXWuIiH3lDGXYfgAKlKE5w91u2SuFFBs8FjRkqet225lWsISSQyMivP8sGWw==}
+  '@sentry/react@11.29.0':
+    resolution: {integrity: sha512-hYu4UDodvYi+64b+JmvUyR8Ybjq9Zkkq0QVEJqhDxF3GuBxvmS0k7DMYa1MyU+J7vMa6BcOfLEKVVd7J556s/w==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
     peerDependencies:
       react: 17.x || 18.x || 19.x
@@ -2964,12 +2960,12 @@ packages:
       react-router:
         optional: true
 
-  '@sentry/replay-canvas@11.28.0':
-    resolution: {integrity: sha512-4TCzI3kzMJLFTt4iZ/dCLShcppqX5w4O4v7SKMzAafkIA/fDpfRYto9oraiFgdr6nFaDPgiseU0C0PmplZ/Kyg==}
+  '@sentry/replay-canvas@11.29.0':
+    resolution: {integrity: sha512-NCOzTPBT/teWy4MN6mWsQ+HolfvffGAACl0h/fIctNlRVPzpQjJnOJ2E9ivDUTZH3ZXJPk0oaYHnWfgzUy1KKA==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/replay@11.28.0':
-    resolution: {integrity: sha512-BSbLtjCdj5H1lqi95TjqeUKqnV5uus4zhiPOZPTpBV9ZPIEOn2uuuRbCQgV4DBoJnJNYxQkvZicYgfyW4S178g==}
+  '@sentry/replay@11.29.0':
+    resolution: {integrity: sha512-vkOpkyCE4OFctFThNkZP688S70H8lekRFC+sKK+QaLaHdJOlgBcCQaGFz4fElRnIoPI3Fe7we8j9qIpOF4D68A==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
   '@sentry/vite-plugin@11.29.0':
@@ -4101,8 +4097,8 @@ packages:
       hono:
         optional: true
 
-  altcha@3.9.1:
-    resolution: {integrity: sha512-OyAJ3FXt4kOfzclyLBPL7hch4U/0+CdabKmYbuWjPKme3NF5Kwv7gI0lENOAee/TtB2uX/a8BRVUcxxSNjpyOA==}
+  altcha@3.9.2:
+    resolution: {integrity: sha512-zF6e/qYxk4X8DvMmifFIG8ah6ZFNg/9861K9YGEqKL3/bKQCFSaU4JBwJ4JktIUmN4YUnOW1NvMiKdd8qC0MDA==}
 
   ansi-regex@5.0.1:
     resolution: {integrity: sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==}
@@ -4997,8 +4993,8 @@ packages:
   is-url@1.2.4:
     resolution: {integrity: sha512-ITvGim8FhRiYe4IQ5uHSkj7pVaPDrCTkNd3yq3cV7iZAcJdHTUMPMEHcqSOy9xZ9qFenQCvi+2wjH9a1nXqHww==}
 
-  isbot@5.2.6:
-    resolution: {integrity: sha512-o2QvNgpEkbUBUiFaQ0rJyFV4ZArNNFalAFqbK0fKMLAs4icBnDYZQGpwF1jg4IkwlTE6DVcFSJBg9SnXS4fNWw==}
+  isbot@5.2.8:
+    resolution: {integrity: sha512-OxkunC2Zmya5ekzp7kfIw+R33Nr7FZYkOrflPJpstgqUoW4ASZzN8fZnaWlEoW08w0rVq31NApzVugmEsZjVpA==}
     engines: {node: '>=18'}
 
   isexe@2.0.0:
@@ -5202,8 +5198,8 @@ packages:
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
 
-  lucide-react@1.94.0:
-    resolution: {integrity: sha512-24k8ZpNKUwjFWDVjNwywaE6Do7tWZNidqAk2oRWxvRd8u6xVOnmrcqUHpnwAJey76Kv3HHGZb0F/doLvuunJSQ==}
+  lucide-react@1.96.0:
+    resolution: {integrity: sha512-ctA7nWIg+xWPGZZDZbvoQuwelmaE0jFLu4NDujKRCLvIH49gV7K/IC0ed+B45YeKo3Gxkd7cEnbups/9k07hhw==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -5221,8 +5217,8 @@ packages:
   magic-string@1.5.0:
     resolution: {integrity: sha512-BwC5l3uC6a3G0/UsDKnicfm5ZMaXbvHxwxqMuAlJ4mhdEMgkYA/+1MhKTXEbhFYfbXfiaBUHHnf0Ye0r7mTXaw==}
 
-  maplibre-gl@6.23.0:
-    resolution: {integrity: sha512-/kOeMwJjW2AcxMjN6N2ygvE2XtsesllucSF+SdWKwX6s4eqVKYWCvin4auSTckbzcUuJ4EqJjv/194duoxFtLw==}
+  maplibre-gl@6.23.1:
+    resolution: {integrity: sha512-9vAWeyIugeEHxp64//YDmnQmM7jEBzpxrw6iZVqwYrDo8BSz1/9H5Dy3OzlaizwDVaZEXP5pf3BvNHZOlkMm9Q==}
     engines: {node: '>=16.14.0', npm: '>=8.1.0'}
 
   marked@15.0.12:
@@ -5596,8 +5592,8 @@ packages:
     peerDependencies:
       react: ^19.3.1
 
-  react-email@6.11.21:
-    resolution: {integrity: sha512-QtBVpSK8HG/vj5oOYpufHGHvO5MEFaarYKxzPWVnaATm/5EzhooeWknWkeW7neyDCdPINilfnNY2VEje+CJO7A==}
+  react-email@6.11.23:
+    resolution: {integrity: sha512-gFHc3FDxXlOzLeF2r4sjIoWDEgd6cSIdOu2F2LByNcRhzySiXBJlKkB4P0y07krXkbj/wdRVcZsJ5Np4Kk4gSQ==}
     engines: {node: '>=20.19.0'}
     hasBin: true
     peerDependencies:
@@ -8041,20 +8037,20 @@ snapshots:
       domhandler: 5.0.3
       selderee: 0.12.0
 
-  '@sentry/browser-utils@11.28.0':
+  '@sentry/browser-utils@11.29.0':
     dependencies:
       '@sentry/conventions': 0.38.0
-      '@sentry/core': 11.28.0
+      '@sentry/core': 11.29.0
       web-vitals: 6.2.3
 
-  '@sentry/browser@11.28.0':
+  '@sentry/browser@11.29.0':
     dependencies:
-      '@sentry/browser-utils': 11.28.0
+      '@sentry/browser-utils': 11.29.0
       '@sentry/conventions': 0.38.0
-      '@sentry/core': 11.28.0
-      '@sentry/feedback': 11.28.0
-      '@sentry/replay': 11.28.0
-      '@sentry/replay-canvas': 11.28.0
+      '@sentry/core': 11.29.0
+      '@sentry/feedback': 11.29.0
+      '@sentry/replay': 11.29.0
+      '@sentry/replay-canvas': 11.29.0
 
   '@sentry/bundler-plugins@11.29.0':
     dependencies:
@@ -8066,35 +8062,31 @@ snapshots:
 
   '@sentry/conventions@0.38.0': {}
 
-  '@sentry/core@11.28.0':
-    dependencies:
-      '@sentry/conventions': 0.38.0
-
   '@sentry/core@11.29.0':
     dependencies:
       '@sentry/conventions': 0.38.0
 
-  '@sentry/feedback@11.28.0':
+  '@sentry/feedback@11.29.0':
     dependencies:
-      '@sentry/core': 11.28.0
+      '@sentry/core': 11.29.0
 
-  '@sentry/react@11.28.0(react@19.3.1)':
+  '@sentry/react@11.29.0(react@19.3.1)':
     dependencies:
-      '@sentry/browser': 11.28.0
+      '@sentry/browser': 11.29.0
       '@sentry/conventions': 0.38.0
-      '@sentry/core': 11.28.0
+      '@sentry/core': 11.29.0
       react: 19.3.1
 
-  '@sentry/replay-canvas@11.28.0':
+  '@sentry/replay-canvas@11.29.0':
     dependencies:
-      '@sentry/browser-utils': 11.28.0
-      '@sentry/core': 11.28.0
-      '@sentry/replay': 11.28.0
+      '@sentry/browser-utils': 11.29.0
+      '@sentry/core': 11.29.0
+      '@sentry/replay': 11.29.0
 
-  '@sentry/replay@11.28.0':
+  '@sentry/replay@11.29.0':
     dependencies:
-      '@sentry/browser-utils': 11.28.0
-      '@sentry/core': 11.28.0
+      '@sentry/browser-utils': 11.29.0
+      '@sentry/core': 11.29.0
 
   '@sentry/vite-plugin@11.29.0':
     dependencies:
@@ -8364,7 +8356,7 @@ snapshots:
     dependencies:
       '@tanstack/history': 1.162.6
       cookie-es: 3.1.1
-      isbot: 5.2.6
+      isbot: 5.2.8
       seroval: 1.9.4
       seroval-plugins: 1.9.1(seroval@1.9.4)
 
@@ -9134,7 +9126,7 @@ snapshots:
     optionalDependencies:
       cors: 2.8.6
 
-  altcha@3.9.1:
+  altcha@3.9.2:
     dependencies:
       hash-wasm: 4.13.0
 
@@ -9882,7 +9874,7 @@ snapshots:
 
   is-url@1.2.4: {}
 
-  isbot@5.2.6: {}
+  isbot@5.2.8: {}
 
   isexe@2.0.0: {}
 
@@ -10042,7 +10034,7 @@ snapshots:
     dependencies:
       yallist: 3.1.1
 
-  lucide-react@1.94.0(@types/react@19.3.4)(react@19.3.1):
+  lucide-react@1.96.0(@types/react@19.3.4)(react@19.3.1):
     dependencies:
       react: 19.3.1
     optionalDependencies:
@@ -10058,7 +10050,7 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  maplibre-gl@6.23.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)):
+  maplibre-gl@6.23.1(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)):
     dependencies:
       '@mapbox/point-geometry': 1.1.0
       '@mapbox/tiny-sdf': 2.3.0
@@ -10502,7 +10494,7 @@ snapshots:
       react: 19.3.1
       scheduler: 0.28.0
 
-  react-email@6.11.21(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  react-email@6.11.23(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@babel/parser': 7.29.2
       '@babel/traverse': 7.29.0

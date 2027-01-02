@@ -808,14 +808,19 @@ async function withFakeStripe(
   }
 }
 
-async function paidCheckoutSubmission(status: Doc<"events">["status"] = "open") {
+async function paidCheckoutSubmission(status: Doc<"events">["status"] = "open", capacity = 0) {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
 
   const event = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
 
-    return await insertEvent(ctx, { orgId: organization._id, ticketPriceCents: 2_500, status });
+    return await insertEvent(ctx, {
+      orgId: organization._id,
+      ticketPriceCents: 2_500,
+      status,
+      capacity,
+    });
   });
 
   const verification = await insertVerificationCode(t, {
@@ -832,7 +837,7 @@ async function paidCheckoutSubmission(status: Doc<"events">["status"] = "open") 
     ...verification,
   };
 
-  return { t, submission };
+  return { t, event, submission };
 }
 
 async function startPaidCheckout() {
@@ -994,43 +999,52 @@ test.each([
   },
 );
 
-test("a Participant whose Stripe session has closed is told so without a log line", async () => {
-  vi.useRealTimers();
+test.each([
+  { closed: "expired", session: { status: "expired", payment_intent: null } },
+  {
+    closed: "lost its delayed payment",
+    session: { status: "complete", payment_status: "unpaid", payment_intent: "pi_failed" },
+  },
+])(
+  "a Participant whose Stripe session $closed is told so without a log line, and the seat is freed",
+  async ({ session }) => {
+    vi.useRealTimers();
 
-  await withFakeStripe(
-    () => ({
-      status: 200,
-      body: JSON.stringify({
-        id: "cs_closed",
-        object: "checkout.session",
-        status: "expired",
-        url: null,
+    await withFakeStripe(
+      ({ path }) => ({
+        status: 200,
+        body: JSON.stringify(
+          path.startsWith("/v1/payment_intents/")
+            ? { id: "pi_failed", object: "payment_intent", status: "canceled" }
+            : { id: "cs_closed", object: "checkout.session", url: null, ...session },
+        ),
       }),
-    }),
-    async () => {
-      const { t, submission } = await paidCheckoutSubmission();
+      async () => {
+        const { t, event, submission } = await paidCheckoutSubmission("open", 1);
 
-      const prepared = await t.mutation(internal.checkouts.lifecycle.prepare, {
-        ...submission,
-        allowlistRevision: null,
-      });
+        const prepared = await t.mutation(internal.checkouts.lifecycle.prepare, {
+          ...submission,
+          allowlistRevision: null,
+        });
 
-      if (prepared.kind !== "paid") throw new Error("Expected a paid checkout");
+        if (prepared.kind !== "paid") throw new Error("Expected a paid checkout");
 
-      await t.mutation(internal.checkouts.lifecycle.attachSession, {
-        checkoutId: prepared.checkoutId,
-        stripeSessionId: "cs_closed",
-      });
+        await t.mutation(internal.checkouts.lifecycle.attachSession, {
+          checkoutId: prepared.checkoutId,
+          stripeSessionId: "cs_closed",
+        });
 
-      const logs = captureLogLines();
+        const logs = captureLogLines();
 
-      await expect(t.action(api.checkouts.actions.createCheckout, submission)).rejects.toThrow(
-        "This checkout is no longer available",
-      );
-      expect(logs()).toEqual([]);
-    },
-  );
-});
+        await expect(t.action(api.checkouts.actions.createCheckout, submission)).rejects.toThrow(
+          "This checkout is no longer available",
+        );
+        expect(logs()).toEqual([]);
+        expect(await seatOutcome(t, event._id)).toEqual(RELEASED);
+      },
+    );
+  },
+);
 
 test("a blank Stripe secret key is reported as missing configuration when opening a Checkout", async () => {
   vi.useRealTimers();
@@ -1735,6 +1749,28 @@ test.each([
     expect(await seatOutcome(t, event._id)).toEqual(TICKETED);
   },
 );
+
+test("a new tab that finds the first payment paid gets its ticket again on retry, and its code opens nothing else", async () => {
+  const { t, newTab, stripe } = await openCheckoutElsewhere();
+  const tab = await newTab();
+
+  Object.assign(stripe.first, PAID);
+
+  await withFakeStripe(stripe.reply, async () => {
+    const first = await t.action(api.checkouts.actions.createCheckout, tab);
+
+    expect(first).toEqual(TICKET_READY);
+    expect(await t.action(api.checkouts.actions.createCheckout, tab)).toEqual(first);
+    expect(
+      await t.action(api.checkouts.actions.createCheckout, {
+        ...tab,
+        submissionKey: nextSubmissionKey(),
+      }),
+    ).toMatchObject({ kind: "code-rejected" });
+  });
+
+  expect(stripe.openSessions()).toEqual([]);
+});
 
 test.each([
   { change: "email", allowMultipleRegistrationsPerEmail: false },

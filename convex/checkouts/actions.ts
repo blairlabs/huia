@@ -219,13 +219,14 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
     if (existing.status === "open" && existing.url)
       return { kind: "redirect" as const, url: existing.url };
 
-    if (existing.status === "complete") {
-      const payment = yield* applySessionPayment(ctx, existing);
+    const payment =
+      existing.status === "complete" ? yield* applySessionPayment(ctx, existing) : null;
 
+    if (payment && payment.kind !== "closed") {
       return yield* submittedPaymentResult(payment, existing.id, prep.eventSlug);
     }
 
-    if (existing.status === "expired") {
+    if (existing.status === "expired" || payment?.kind === "closed") {
       yield* Effect.promise(() =>
         ctx.runMutation(internal.checkouts.lifecycle.release, {
           checkoutId: prep.checkoutId,
@@ -303,7 +304,7 @@ const CLOSE_CHECKOUT_FAILED_MESSAGE =
 /**
  * Closes the Stripe sessions a submission replaces, stopping at one that was already paid or is settling.
  *
- * @returns That payment's Ticket or success page, or `null` once none can take a payment.
+ * @returns That payment's Ticket or success page with its Stripe session ID, or `null` once none can take a payment.
  */
 const closeEarlierCheckouts = Effect.fn("closeEarlierCheckouts")(function* (
   ctx: ActionCtx,
@@ -320,7 +321,10 @@ const closeEarlierCheckouts = Effect.fn("closeEarlierCheckouts")(function* (
     if (payment.kind === "open") return new ConvexError(CLOSE_CHECKOUT_FAILED_MESSAGE);
 
     if (payment.kind !== "closed") {
-      return yield* submittedPaymentResult(payment, stripeSessionId, eventSlug);
+      return {
+        submitted: yield* submittedPaymentResult(payment, stripeSessionId, eventSlug),
+        stripeSessionId,
+      };
     }
   }
 
@@ -379,7 +383,16 @@ export const createCheckout = verifiedSubmissionAction({
         checkoutConfigError,
       );
 
-      if (paid) return paid;
+      if (paid) {
+        if (paid.submitted.kind === "registered") {
+          await ctx.runMutation(internal.checkouts.lifecycle.consumeCodeForPaidCheckout, {
+            ...args,
+            stripeSessionId: paid.stripeSessionId,
+          });
+        }
+
+        return paid.submitted;
+      }
 
       prep = await prepare(stripeSessionIds);
     }

@@ -1,8 +1,10 @@
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { ConvexQueryClient } from "@convex-dev/react-query";
+import { getFunctionName } from "convex/server";
 import { Redacted } from "effect";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
+import { api } from "@/convex/_generated/api";
 import { convex } from "@/lib/convex";
 import { receivePageConvexToken } from "@/lib/page-convex-token";
 import type { PageConvexToken } from "@/lib/page-convex-token";
@@ -11,6 +13,11 @@ import type { RouterContext } from "@/lib/router-context";
 import { quietConvexHttpClient } from "@/lib/server-convex-client";
 import type { PublicCover } from "@/components/public/public-cover-styles";
 import { routeTree } from "@/routeTree.gen";
+
+/** Queries the dashboard asks for around every page, before the page's own. */
+const SHELL_QUERIES = [api.users.current, api.memberships.current, api.organizations.get].map(
+  (query) => ({ name: getFunctionName(query), args: {} }),
+);
 
 /** Reveals the token of a page being rendered, for the page to stream to the browser of the session it belongs to. */
 async function revealPageConvexToken(
@@ -50,15 +57,24 @@ export function getRouter() {
   convexQueryClient.connect(queryClient);
 
   const pageConvexToken: PageConvexToken = {};
+  const earlyQueries: RouterContext["earlyQueries"] = [];
 
   const router = createTanStackRouter({
     routeTree,
-    context: { queryClient, pageConvexToken, dashboardLoads: {} } satisfies RouterContext,
+    context: {
+      queryClient,
+      pageConvexToken,
+      earlyQueries,
+      dashboardLoads: {},
+    } satisfies RouterContext,
     dehydrate: () => ({
       convexToken: pageConvexToken.pending && revealPageConvexToken(pageConvexToken.pending),
+      earlyQueries,
     }),
-    hydrate: async ({ convexToken }) => {
+    hydrate: async ({ convexToken, earlyQueries: listed }) => {
       if (convexToken) pageConvexToken.value = await receivePageConvexToken(convexToken);
+
+      if (pageConvexToken.value) earlyQueries.push(...SHELL_QUERIES, ...listed);
     },
     notFoundMode: "root",
     scrollRestoration: true,

@@ -9,6 +9,7 @@ import { ParticipantsDataTable } from "@/features/participants/participants-tabl
 import { participantsSearchSchema } from "@/features/participants/participants-search";
 import type { ParticipantsSearch } from "@/features/participants/participants-search";
 import { eventByIdQuery } from "@/lib/convex-queries";
+import { orgPageQuery } from "@/features/organization/queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";
@@ -37,6 +38,7 @@ export const Route = createFileRoute("/dashboard/events/$event/participants")({
         await Promise.all([
           query(eventByIdQuery(eventId)),
           query(convexQuery(api.participantFields.listForParticipantTable, { eventId })),
+          query(orgPageQuery),
           args.deps.initial ? query(participantsListQuery(eventId, FIRST_TABLE_PAGE)) : undefined,
         ]);
       }),

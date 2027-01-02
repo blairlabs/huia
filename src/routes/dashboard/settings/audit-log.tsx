@@ -10,6 +10,7 @@ import {
 } from "@/features/events/event-table-queries";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { organizationQuery } from "@/lib/convex-queries";
+import { orgPageQuery } from "@/features/organization/queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 
 /** Settings route displaying the Organisation's audit log of Admin and Helper actions. */
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/dashboard/settings/audit-log")({
     handler: (args) =>
       loadDashboardRoute(args, async ({ query }) => {
         await Promise.all([
+          query(orgPageQuery),
           query(organizationQuery()),
           query(auditLogListQuery(DEFAULT_AUDIT_LOG_FILTERS, FIRST_TABLE_PAGE)),
         ]);

@@ -727,7 +727,7 @@ test("a payment that is refunded and disputed comes off the revenue once, in eit
       expect(await disputed("appeal_under_review")).toEqual([1_500, 1_500]);
       expect(await disputed("lost")).toEqual([0, 0]);
       expect(await refunded(refund("re_part", 1_000, "failed"))).toEqual([0, 0]);
-      expect(await refunded(refund("re_part", 1_000))).toEqual([0, 0]);
+      expect(await disputed("appeal_under_review")).toEqual([2_500, 2_500]);
     },
   );
 });

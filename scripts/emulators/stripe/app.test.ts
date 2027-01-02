@@ -85,7 +85,7 @@ it.live("a Checkout Session can be paid, read back and disputed", () =>
   ),
 );
 
-it.live("part of a paid Checkout Session can be refunded, and the API lists it", () =>
+it.live("a paid Checkout Session can be refunded in parts, and only once in full", () =>
   withEmulator(
     checkoutWebhooksTestLayer,
     Effect.fnUntraced(function* (send) {
@@ -110,6 +110,13 @@ it.live("part of a paid Checkout Session can be refunded, and the API lists it",
       ).toMatchObject({ data: [refund], has_more: false });
       expect(yield* json(yield* send("GET", "/v1/refunds?payment_intent=pi_other"))).toMatchObject({
         data: [],
+      });
+
+      expect(yield* json(yield* send("POST", `/checkout/${id}/refund`))).toMatchObject({
+        amount: 1500,
+      });
+      expect(yield* json(yield* send("POST", `/checkout/${id}/refund`))).toMatchObject({
+        error: { code: "charge_already_refunded" },
       });
     }),
   ),

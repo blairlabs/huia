@@ -5,6 +5,10 @@ import { save, state, withIdempotency } from "./store.ts";
 import type { StoredRefund } from "./store.ts";
 import { CheckoutWebhooks } from "./webhooks.ts";
 
+function refundsOf(paymentIntent: string | undefined): StoredRefund[] {
+  return Object.values(state.refunds).filter((refund) => refund.payment_intent === paymentIntent);
+}
+
 function createRefund(req: EmulatorRequest): Reply {
   const paymentIntent = str(req.body, "payment_intent");
 
@@ -24,11 +28,23 @@ function createRefund(req: EmulatorRequest): Reply {
     });
   }
 
-  const requested = str(req.body, "amount");
-  const amount = requested === undefined ? session.session.amount_total : Number(requested);
+  const remaining = refundsOf(paymentIntent).reduce(
+    (left, refund) => left - refund.amount,
+    session.session.amount_total,
+  );
 
-  if (!Number.isInteger(amount) || amount <= 0 || amount > session.session.amount_total) {
-    return invalid("Refund amount must be between 1 and the captured amount.", "amount");
+  if (remaining <= 0) {
+    return stripeError(400, {
+      code: "charge_already_refunded",
+      message: "The payment has already been refunded.",
+    });
+  }
+
+  const requested = str(req.body, "amount");
+  const amount = requested === undefined ? remaining : Number(requested);
+
+  if (!Number.isInteger(amount) || amount <= 0 || amount > remaining) {
+    return invalid("Refund amount must be between 1 and the amount not yet refunded.", "amount");
   }
 
   const refund: StoredRefund = {
@@ -56,9 +72,7 @@ export const refundRoutes = [
     Effect.sync(() =>
       json({
         object: "list",
-        data: Object.values(state.refunds).filter(
-          (refund) => refund.payment_intent === str(req.query, "payment_intent"),
-        ),
+        data: refundsOf(str(req.query, "payment_intent")),
         has_more: false,
         url: "/v1/refunds",
       }),

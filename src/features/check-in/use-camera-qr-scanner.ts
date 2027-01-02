@@ -20,6 +20,7 @@ import {
   ZXING_READER_OPTIONS,
   createDecodeFailureTracker,
   locateZxingReaderWasm,
+  scanSizeFor,
 } from "@/features/check-in/qr-zxing-shared";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { runClientEffect, untilAborted } from "@/lib/run-client-effect";
@@ -45,7 +46,9 @@ type VideoFrameCallbackApi = {
 };
 
 const DUPLICATE_SCAN_COOLDOWN_MS = 2500;
-const MAX_SCAN_SIZE = 1280;
+const WORKER_SCAN_INTERVAL_MS = 100;
+const FIRST_WORKER_ANSWER_TIMEOUT_MS = 15_000;
+const WORKER_ANSWER_TIMEOUT_MS = 2000;
 const MAIN_THREAD_SCAN_INTERVAL_MS = 200;
 
 function hasVideoFrameCallbackApi(
@@ -65,20 +68,6 @@ type ScanSize = {
   width: number;
   height: number;
 };
-
-function getScanSize(source: HTMLVideoElement, maxSize: number): ScanSize | null {
-  const sourceWidth = source.videoWidth;
-  const sourceHeight = source.videoHeight;
-
-  if (!sourceWidth || !sourceHeight) return null;
-
-  const scale = Math.min(1, maxSize / Math.max(sourceWidth, sourceHeight));
-
-  return {
-    width: Math.max(1, Math.round(sourceWidth * scale)),
-    height: Math.max(1, Math.round(sourceHeight * scale)),
-  };
-}
 
 type ScanFrame = { imageData: ImageData; size: ScanSize };
 
@@ -106,14 +95,11 @@ function createScanCanvas() {
   if (!context) return null;
 
   return {
-    canvas,
-    context,
     frame(
       source: HTMLVideoElement,
-      maxSize: number,
       decoder: QrDecoderName,
     ): Effect.Effect<ScanFrame | null, QrDecoderError> {
-      const size = getScanSize(source, maxSize);
+      const size = scanSizeFor(source.videoWidth, source.videoHeight);
 
       if (!size) return Effect.succeed(null);
 
@@ -265,7 +251,7 @@ const createMainThreadQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.f
         if (now - lastDecodeAt < MAIN_THREAD_SCAN_INTERVAL_MS) return null;
         lastDecodeAt = now;
 
-        const frame = yield* scanCanvas.frame(source, MAX_SCAN_SIZE, "main-thread");
+        const frame = yield* scanCanvas.frame(source, "main-thread");
 
         if (!frame) return null;
 
@@ -320,6 +306,9 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
     const worker = started.success;
     let nextScanId = 0;
     let decoderFailure: QrDecoderError | null = null;
+    let hasAnswered = false;
+    let useVideoFrame = typeof VideoFrame !== "undefined";
+    let lastScanAt = -Infinity;
     const pendingScans = new Map<number, PendingQrScan>();
 
     function failDecoder(failure: QrDecoderError) {
@@ -336,7 +325,16 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
     }
 
     worker.addEventListener("message", (event: MessageEvent<QrWorkerResponse>) => {
-      const failure = applyWorkerResponse(pendingScans, event.data);
+      const response = event.data;
+
+      if (
+        response.type === "decode-result" ||
+        (response.type === "decode-failed" && response.reason !== "WorkerUnreadableFrame")
+      ) {
+        hasAnswered = true;
+      }
+
+      const failure = applyWorkerResponse(pendingScans, response);
 
       if (failure) failDecoder(failure);
     });
@@ -354,9 +352,9 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
       );
     });
 
-    function decodeOnWorker({ imageData, size }: ScanFrame) {
+    /** Waits for the worker in two halves so suspension can expire only the timer already running. */
+    function decodeOnWorker(post: (id: number) => void) {
       return Effect.suspend(() => {
-        const buffer = imageData.data.buffer;
         const id = nextScanId;
         nextScanId += 1;
 
@@ -365,39 +363,96 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
           resolve: (outcome) => Deferred.doneUnsafe(response, Effect.fromResult(outcome)),
         });
 
-        return tryBrowserCall(
-          () =>
-            worker.postMessage({ id, width: size.width, height: size.height, buffer }, [buffer]),
-          (cause) =>
-            cause instanceof DOMException
-              ? new QrDecoderError({
-                  operation: "decodeFrame",
-                  decoder: "worker",
-                  reason: "WorkerRejectedFrame",
-                  message:
-                    "The QR decoder worker rejected a frame. Scanning falls back to the main thread.",
-                  cause,
-                })
-              : null,
-        ).pipe(
-          Effect.tapError((failure) => Effect.sync(() => failDecoder(failure))),
+        const timeoutMs = hasAnswered ? WORKER_ANSWER_TIMEOUT_MS : FIRST_WORKER_ANSWER_TIMEOUT_MS;
+
+        const workerSilent = Effect.suspend(() => {
+          const failure = new QrDecoderError({
+            operation: "decodeFrame",
+            decoder: "worker",
+            reason: "WorkerSilent",
+            message:
+              "The QR decoder worker stopped responding. Scanning falls back to the main thread.",
+          });
+
+          failDecoder(failure);
+
+          return Effect.fail(failure);
+        });
+
+        return Effect.try({
+          try: () => post(id),
+          catch: (cause) =>
+            new QrDecoderError({
+              operation: "decodeFrame",
+              decoder: "worker",
+              reason: "WorkerRejectedFrame",
+              message: "The camera frame could not be sent to the QR decoder worker.",
+              cause,
+            }),
+        }).pipe(
           Effect.andThen(Deferred.await(response)),
+          Effect.raceFirst(
+            Effect.sleep(timeoutMs / 2).pipe(
+              Effect.repeat({ times: 1 }),
+              Effect.andThen(workerSilent),
+            ),
+          ),
           Effect.ensuring(Effect.sync(() => pendingScans.delete(id))),
         );
       });
     }
 
     return {
-      detect: (source) =>
-        Effect.suspend(() => {
-          if (decoderFailure) return Effect.fail(decoderFailure);
+      detect: Effect.fnUntraced(function* (source) {
+        if (decoderFailure) return yield* decoderFailure;
 
-          return scanCanvas
-            .frame(source, MAX_SCAN_SIZE, "worker")
-            .pipe(
-              Effect.flatMap((frame) => (frame ? decodeOnWorker(frame) : Effect.succeed(null))),
-            );
-        }),
+        if (!source.videoWidth || !source.videoHeight) return null;
+
+        const now = performance.now();
+
+        if (now - lastScanAt < WORKER_SCAN_INTERVAL_MS) return null;
+        lastScanAt = now;
+
+        if (useVideoFrame) {
+          const outcome = yield* Effect.result(
+            decodeOnWorker((id) => {
+              const frame = new VideoFrame(source);
+
+              try {
+                worker.postMessage({ id, frame }, [frame]);
+              } finally {
+                frame.close();
+              }
+            }),
+          );
+
+          if (Result.isSuccess(outcome)) return outcome.success;
+          const { reason } = outcome.failure;
+
+          if (reason !== "WorkerRejectedFrame" && reason !== "WorkerUnreadableFrame") {
+            return yield* outcome.failure;
+          }
+
+          reportUnexpectedError(outcome.failure);
+          useVideoFrame = false;
+        }
+
+        const pixels = yield* scanCanvas.frame(source, "worker");
+
+        if (!pixels) return null;
+
+        const buffer = pixels.imageData.data.buffer;
+
+        return yield* decodeOnWorker((id) => {
+          worker.postMessage({ id, ...pixels.size, buffer }, [buffer]);
+        }).pipe(
+          Effect.tapError((failure) =>
+            Effect.sync(() => {
+              if (failure.reason === "WorkerRejectedFrame") failDecoder(failure);
+            }),
+          ),
+        );
+      }),
     };
   },
 );
@@ -547,6 +602,8 @@ function runCameraQrScanner({
       case "WorkerStartFailed":
       case "WorkerCrashed":
       case "WorkerRejectedFrame":
+      case "WorkerUnreadableFrame":
+      case "WorkerSilent":
       case "DetectorUnsupported":
         return;
       default:

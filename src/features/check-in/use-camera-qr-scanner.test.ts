@@ -1,10 +1,12 @@
 import { act, useLayoutEffect } from "react";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { useCameraQrScanner } from "@/features/check-in/use-camera-qr-scanner";
+import type { QrDecodeRequest, QrWorkerResponse } from "@/features/check-in/qr-decoder-protocol";
 import { MAX_CONSECUTIVE_DECODE_FAILURES } from "@/features/check-in/qr-zxing-shared";
 import { renderHook } from "@/lib/render-hook-test-helper";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -68,17 +70,23 @@ function stubCamera({
   };
 }
 
-test("unmounting the check-in scanner stops the camera and the scan for frames", async () => {
-  const { video, stopTrack, requestFrame, cancelFrame } = stubCamera();
-
-  const scanner = renderHook(() => {
-    const { videoRef } = useCameraQrScanner({ onScan: () => {} });
+function openScanner(
+  video: ReturnType<typeof stubCamera>["video"],
+  onScan: (value: string) => void,
+) {
+  return renderHook(() => {
+    const { videoRef } = useCameraQrScanner({ onScan });
 
     useLayoutEffect(() => {
       // @ts-expect-error -- The scanner uses only the stubbed parts of the video element.
       videoRef.current = video;
     }, [videoRef]);
   });
+}
+
+test("unmounting the check-in scanner stops the camera and the scan for frames", async () => {
+  const { video, stopTrack, requestFrame, cancelFrame } = stubCamera();
+  const scanner = openScanner(video, () => {});
 
   await act(async () => {
     await vi.waitFor(() => expect(requestFrame).toHaveBeenCalledOnce());
@@ -198,4 +206,187 @@ test("reports a decoder failure when every decoder stops working", async () => {
 
   expect(scanner.current().supported).toBe(true);
   scanner.unmount();
+});
+
+function stubWorkerCamera(reply: (request: QrDecodeRequest) => QrWorkerResponse | undefined) {
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setImmediate", "clearImmediate", "performance", "Date"],
+  });
+  const camera = stubCamera();
+  const video = { ...camera.video, readyState: 2, videoWidth: 1280, videoHeight: 720 };
+  const onScan = vi.fn<(value: string) => void>();
+  const closeFrame = vi.fn<() => void>();
+  const terminate = vi.fn<() => void>();
+  let deliver: ((message: QrWorkerResponse) => void) | undefined;
+
+  camera.requestFrame.mockImplementation((callback) => Number(setTimeout(callback, 32)));
+  camera.cancelFrame.mockImplementation((handle) => clearTimeout(handle));
+
+  vi.stubGlobal("WebAssembly", {});
+  vi.stubGlobal("HTMLMediaElement", { HAVE_CURRENT_DATA: 2 });
+  vi.stubGlobal(
+    "VideoFrame",
+    class {
+      close = closeFrame;
+    },
+  );
+  vi.stubGlobal("document", {
+    visibilityState: "visible",
+    createElement: vi
+      .fn<() => { getContext: () => object | null }>(() => ({ getContext: () => null }))
+      .mockReturnValueOnce({
+        getContext: () => ({
+          drawImage: () => {},
+          getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+        }),
+      }),
+  });
+  vi.stubGlobal("window", {
+    BarcodeDetector: class {
+      detect = () => Promise.resolve([{ rawValue: "next decoder" }]);
+    },
+  });
+  vi.stubGlobal(
+    "Worker",
+    class {
+      terminate = terminate;
+      postMessage = (request: QrDecodeRequest) => {
+        const response = reply(request);
+
+        if (response) queueMicrotask(() => deliver?.(response));
+      };
+      addEventListener = (
+        type: string,
+        listener: (event: MessageEvent<QrWorkerResponse>) => void,
+      ) => {
+        if (type === "message") deliver = (data) => listener(new MessageEvent("message", { data }));
+      };
+    },
+  );
+
+  return {
+    ...camera,
+    video,
+    onScan,
+    closeFrame,
+    terminate,
+    deliver: (data: QrWorkerResponse) => deliver?.(data),
+  };
+}
+
+function advanceScanner(ms: number) {
+  return act(async () => await vi.advanceTimersByTimeAsync(ms));
+}
+
+function rejectFrameConstruction(): never {
+  throw new DOMException("No frame", "InvalidStateError");
+}
+
+test.for(["missing API", "constructor throws", "transfer throws", "worker cannot read"] as const)(
+  "%s switches scanning to pixels for the rest of the session",
+  async (failure) => {
+    const requests: string[] = [];
+
+    const camera = stubWorkerCamera((request) => {
+      if ("frame" in request) {
+        requests.push("frame");
+
+        if (failure === "transfer throws")
+          throw new DOMException("Cannot transfer", "DataCloneError");
+
+        return {
+          type: "decode-failed",
+          id: request.id,
+          reason: "WorkerUnreadableFrame",
+          error: { name: "UnreadableFrame", message: "Draw failed" },
+        };
+      }
+
+      requests.push("pixels");
+
+      return { type: "decode-result", id: request.id, value: `ticket ${request.id}` };
+    });
+
+    const construct = vi.fn<() => never>(rejectFrameConstruction);
+
+    if (failure === "missing API") vi.stubGlobal("VideoFrame", undefined);
+
+    if (failure === "constructor throws") vi.stubGlobal("VideoFrame", construct);
+
+    const scanner = openScanner(camera.video, camera.onScan);
+    await advanceScanner(64);
+    expect(camera.onScan).toHaveBeenCalledOnce();
+    await advanceScanner(136);
+    scanner.unmount();
+
+    const transferred = failure === "transfer throws" || failure === "worker cannot read";
+    expect(requests).toEqual(transferred ? ["frame", "pixels", "pixels"] : ["pixels", "pixels"]);
+    expect(camera.closeFrame).toHaveBeenCalledTimes(transferred ? 1 : 0);
+    expect(construct).toHaveBeenCalledTimes(failure === "constructor throws" ? 1 : 0);
+    expect(camera.onScan).toHaveBeenCalledTimes(2);
+  },
+);
+
+test.for([
+  { answers: 0, timeout: 15_000 },
+  { answers: 1, timeout: 2000 },
+])(
+  "a silent worker with $answers previous answers falls back after $timeout ms",
+  async ({ answers, timeout }) => {
+    const camera = stubWorkerCamera(({ id }) =>
+      id < answers ? { type: "decode-result", id, value: null } : undefined,
+    );
+
+    const scanner = openScanner(camera.video, camera.onScan);
+
+    await advanceScanner(200);
+    expect(camera.closeFrame).toHaveBeenCalledTimes(answers + 1);
+
+    await advanceScanner(timeout - 201);
+    expect(camera.terminate).not.toHaveBeenCalled();
+    expect(camera.onScan).not.toHaveBeenCalled();
+
+    await advanceScanner(256);
+    expect(camera.terminate).toHaveBeenCalledOnce();
+    expect(camera.onScan).toHaveBeenCalledExactlyOnceWith("next decoder");
+    scanner.unmount();
+  },
+);
+
+test("a worker can answer after the clock jumps past its timeout during the first wait", async () => {
+  const camera = stubWorkerCamera(({ id }) =>
+    id === 0 ? { type: "decode-result", id, value: null } : undefined,
+  );
+
+  const scanner = openScanner(camera.video, camera.onScan);
+
+  await advanceScanner(200);
+  expect(camera.closeFrame).toHaveBeenCalledTimes(2);
+
+  await act(async () => {
+    vi.setSystemTime(Date.now() + 3000);
+    await vi.advanceTimersToNextTimerAsync();
+  });
+
+  camera.deliver({ type: "decode-result", id: 1, value: "ticket after wake" });
+  await advanceScanner(1);
+  expect(camera.onScan).toHaveBeenCalledExactlyOnceWith("ticket after wake");
+  expect(camera.terminate).not.toHaveBeenCalled();
+  scanner.unmount();
+});
+
+test("stopping a scan with a frame in flight closes it and ignores the late answer", async () => {
+  const camera = stubWorkerCamera(() => undefined);
+  const scanner = openScanner(camera.video, camera.onScan);
+
+  await advanceScanner(64);
+  expect(camera.closeFrame).toHaveBeenCalledOnce();
+  scanner.unmount();
+  await advanceScanner(1);
+
+  camera.deliver({ type: "decode-result", id: 0, value: "late ticket" });
+  await advanceScanner(1);
+  expect(camera.onScan).not.toHaveBeenCalled();
+  expect(camera.terminate).toHaveBeenCalledOnce();
+  expect(camera.stopTrack).toHaveBeenCalledOnce();
 });

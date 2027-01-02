@@ -431,7 +431,7 @@ export async function confirmRegistration(
       name: args.name,
       email: args.email,
       fieldValues,
-      sendConfirmationEmail: true,
+      confirmationEmailDelayMs: 0,
     },
   );
 
@@ -528,7 +528,8 @@ export async function insertRegistrationWithTicket(
     name: string;
     email: string;
     fieldValues: FieldValues;
-    sendConfirmationEmail: boolean;
+    /** How long to wait before sending the confirmation email, or `null` to send none. */
+    confirmationEmailDelayMs: number | null;
   },
 ): Promise<{
   accessToken: string;
@@ -567,10 +568,12 @@ export async function insertRegistrationWithTicket(
 
   const leftWaitlistCount = await deleteWaitlistEntryFor(ctx, args.event._id, args.email);
 
-  if (args.sendConfirmationEmail) {
-    await ctx.scheduler.runAfter(0, internal.communications.emails.sendScheduledConfirmation, {
-      accessToken,
-    });
+  if (args.confirmationEmailDelayMs !== null) {
+    await ctx.scheduler.runAfter(
+      args.confirmationEmailDelayMs,
+      internal.communications.emails.sendScheduledConfirmation,
+      { accessToken },
+    );
   }
 
   return { accessToken, registrationId, ticketId, leftWaitlistCount };

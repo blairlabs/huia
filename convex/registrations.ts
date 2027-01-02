@@ -133,6 +133,7 @@ import {
   mergeFieldAnswerDeltas,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
+import { reserveImportEmailDelays } from "@/convex/lib/importEmailPacing";
 import type { FieldAnswerDelta } from "@/convex/lib/participantFieldAnswerCounts";
 import { casesHandled } from "@/shared/defects";
 
@@ -918,6 +919,13 @@ export const importBatch = bulkMemberMutation({
       if (enforceUniqueEmails || reg) importedEmails.add(person.email);
     }
 
+    const emailDelays = sendConfirmationEmails
+      ? await reserveImportEmailDelays(
+          ctx,
+          successfulCandidates.filter((candidate) => !candidate.reg).length,
+        )
+      : [];
+
     const created: CreatedRegistrationRow[] = [];
     const updated: UpdatedRegistrationRow[] = [];
     let leftWaitlist = 0;
@@ -952,7 +960,7 @@ export const importBatch = bulkMemberMutation({
           name: candidate.name,
           email: candidate.email,
           fieldValues: candidate.fieldValues,
-          sendConfirmationEmail: sendConfirmationEmails,
+          confirmationEmailDelayMs: emailDelays[created.length] ?? null,
         },
       );
 

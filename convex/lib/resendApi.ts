@@ -1,4 +1,6 @@
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -7,7 +9,7 @@ import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
+import { Headers, HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
 import type { HttpClientResponse } from "effect/http";
 import { env } from "@/convex/_generated/server";
 import type { OutboundHttpFailure } from "@/convex/lib/outboundHttp";
@@ -26,6 +28,9 @@ const RESEND_SEND_ATTEMPTS = 4;
 
 /** First retry delay; each later retry waits twice as long (1 s, 2 s, 4 s). */
 const RESEND_RETRY_BASE = "1 second";
+
+/** Longest `Retry-After` waited out inside one send. An action must not sit through a longer one: it holds a job slot, and stops after ten minutes. */
+const RESEND_LONGEST_WAIT = "10 seconds";
 
 const RESEND_RESPONSE_BODY_TIMEOUT = "1 second";
 
@@ -169,6 +174,20 @@ function isRetryableStatusError(
   );
 }
 
+/** Reads how long a response's `Retry-After` header asks to wait, or `undefined` when it has none that can be read. */
+function retryAfterMs(
+  response: HttpClientResponse.HttpClientResponse,
+): Effect.Effect<number | undefined> {
+  const header = response.headers["retry-after"];
+  const parsed = header === undefined ? null : Headers.parseRetryAfter(header);
+
+  if (!parsed || Result.isFailure(parsed)) return Effect.undefined;
+
+  return Effect.map(Clock.currentTimeMillis, (now) =>
+    Duration.toMillis(Headers.retryAfterDelay(parsed.success, now)),
+  );
+}
+
 /**
  * Translates the error left after the last attempt: a retryable status, or a request that could
  * not reach Resend. With no request timeout and no body read inside the client, a transport error
@@ -189,14 +208,15 @@ function failUnavailable(
         ? readResendResponseBody(reason.response).pipe(Effect.map(bodyCause))
         : Effect.succeed(reason.cause);
 
-    return cause.pipe(
-      Effect.flatMap((statusCause) =>
+    return Effect.all([cause, retryAfterMs(reason.response)]).pipe(
+      Effect.flatMap(([statusCause, waitMs]) =>
         Effect.fail(
           new ResendProviderUnavailableError({
             operation: "postEmailToResend",
             reason: unavailableReason,
             status,
             idempotencyKey,
+            retryAfterMs: waitMs,
             message: `Email could not be sent because Resend returned HTTP ${status} (${unavailableReason}) after retrying. Check delivery status or retry shortly.`,
             cause: statusCause,
           }),
@@ -266,7 +286,7 @@ function acceptedResendEmailId(
 export interface IResendApi {
   /**
    * Posts an email to Resend, retrying a network error, 409, 429 or 5xx up to four attempts in all
-   * with the same `Idempotency-Key`, waiting 1 s, 2 s and 4 s, or longer when `Retry-After` asks.
+   * with the same `Idempotency-Key`, waiting 1 s, 2 s and 4 s, or up to 10 s when `Retry-After` asks. A longer `Retry-After` ends the send, which reports it.
    *
    * @returns Resend's email ID, or `undefined` when Resend accepted the email but its response could not be read; `EmailConfigError` when no API key is configured, `ResendProviderRejectedError` when Resend rejects the request or the idempotency key was used for a different email, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, or returns a conflict or server error after retries.
    * @throws Dies when the request cannot be built (an invalid URL or body), which the fixed URL and JSON payload rule out.
@@ -321,7 +341,9 @@ export const resendApiLayerWithoutDependencies = Layer.effect(
           HttpClient.retryTransient({
             retryOn: "errors-only",
             times: RESEND_SEND_ATTEMPTS - 1,
-            schedule: Schedule.exponential(RESEND_RETRY_BASE),
+            schedule: Schedule.exponential(RESEND_RETRY_BASE).pipe(
+              Schedule.while(HttpClient.retryAfterAtMost(RESEND_LONGEST_WAIT)),
+            ),
             while: isRetryableStatusError,
           }),
           (resend) => resend.execute(request),

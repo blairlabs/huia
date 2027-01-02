@@ -7,7 +7,8 @@ const notificationId = asId<"notifications">("notification_a");
 
 test("every kind of send gets its own key", () => {
   const seeds: EmailSendSeed[] = [
-    { purpose: "confirmation", ticketId: asId<"tickets">("ticket_a") },
+    { purpose: "confirmation", ticketId: asId<"tickets">("ticket_a"), recipientHash: "hash_a" },
+    { purpose: "confirmation", ticketId: asId<"tickets">("ticket_a"), recipientHash: "hash_b" },
     {
       purpose: "confirmation-resend",
       resendId: asId<"confirmationResends">("resend_a"),

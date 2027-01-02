@@ -296,41 +296,21 @@ test("a Waitlist longer than one batch is told once each at every opening", asyn
   expect((await emailed(t)).toSorted()).toEqual([...people, ...people].toSorted());
 });
 
-test("a follow-up does not re-queue a suppressed entry from the same opening", async () => {
-  const { t, event, entryIds } = await seedFullEvent([ANA, BEN]);
+test("a follow-up does not re-queue a suppressed entry from the same opening, even after a newer opening replaces an earlier follow-up", async () => {
+  const { t, event, entryIds, identity } = await seedFullEvent([ANA, BEN]);
   const anaId = itemAt(entryIds, 0);
   const benId = itemAt(entryIds, 1);
 
   await t.run(async (ctx) => {
     await ctx.db.insert("emailSuppressions", { address: ANA, reason: "complaint" });
   });
+  await setToldAt(t, anaId, Date.now() - 59 * MINUTE - 30 * 1000);
   await setToldAt(t, benId, Date.now() - 30 * MINUTE);
 
   await openSeat(t, event);
-
-  const failedAfterInitial = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", anaId));
-
-  expect(failedAfterInitial?.notificationFailure).toEqual({
-    reason: "email-suppressed-complaint",
-  });
   expect(await emailed(t)).toEqual([]);
 
-  await pass(t, 31 * MINUTE);
-
-  const afterFollowUp = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", anaId));
-
-  expect(await emailed(t)).toEqual([BEN]);
-  expect(afterFollowUp?.updatedAt).toBe(failedAfterInitial?.updatedAt);
-});
-
-test("a follow-up uses the latest opening's reason when registration closes and reopens", async () => {
-  const { t, event, entryIds, identity } = await seedFullEvent([ANA]);
-
-  await setToldAt(t, itemAt(entryIds, 0), Date.now() - 30 * MINUTE);
-  await openSeat(t, event);
-  expect(await emailed(t)).toEqual([]);
-
-  await pass(t, 10 * MINUTE);
+  await pass(t, 45 * 1000);
   await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
     from: "open",
@@ -343,7 +323,41 @@ test("a follow-up uses the latest opening's reason when registration closes and 
   });
   await runDueJobs(t);
 
-  await pass(t, 21 * MINUTE);
+  const failedAfterReopen = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", anaId));
+
+  expect(failedAfterReopen?.notificationFailure).toEqual({
+    reason: "email-suppressed-complaint",
+  });
+
+  await pass(t, 31 * MINUTE);
+
+  const afterFollowUp = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", anaId));
+
+  expect(await emailed(t)).toEqual([BEN]);
+  expect(afterFollowUp?.updatedAt).toBe(failedAfterReopen?.updatedAt);
+});
+
+test("a follow-up and already-queued batch use the latest opening's reason when registration closes and reopens", async () => {
+  const { t, event, entryIds, identity } = await seedFullEvent([ANA]);
+
+  await setToldAt(t, itemAt(entryIds, 0), Date.now() - 90 * MINUTE);
+  await t.run(async (ctx) => await releaseSeat(ctx, event._id));
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    eventId: event._id,
+    reason: "spot-opened",
+  });
+
+  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    from: "open",
+    status: "closed",
+  });
+  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    from: "closed",
+    status: "open",
+  });
+  await runDueJobs(t);
 
   const subjects = await t.run(async (ctx) =>
     (await ctx.db.query("devOutbox").take(10)).map((email) => email.subject),

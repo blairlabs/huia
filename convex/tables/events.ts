@@ -170,6 +170,8 @@ export const eventTables = {
     reason: waitlistEmailReasonValidator,
     /** When the Event's latest follow-up runs, to tell people who had been told less than an hour before the opening. */
     followUpAt: v.optional(v.number()),
+    /** Scheduled follow-up job for `followUpAt`, cancelled when a newer opening replaces it. */
+    followUpJobId: v.optional(v.id("_scheduled_functions")),
   }).index("by_event", ["eventId"]),
 
   registrations: defineTable({

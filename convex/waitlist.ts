@@ -857,12 +857,17 @@ async function scheduleFollowUp(
     now + MIN_FOLLOW_UP_DELAY_MS,
   );
 
-  await ctx.scheduler.runAt(followUpAt, internal.waitlist.queueNotificationBatch, {
-    eventId: opening.eventId,
-    reason,
-    toldAfter: now - WAITLIST_EMAIL_INTERVAL_MS,
-  });
-  await ctx.db.patch("waitlistOpenings", opening._id, { followUpAt });
+  const followUpJobId = await ctx.scheduler.runAt(
+    followUpAt,
+    internal.waitlist.queueNotificationBatch,
+    {
+      eventId: opening.eventId,
+      reason,
+      toldAfter: now - WAITLIST_EMAIL_INTERVAL_MS,
+    },
+  );
+
+  await ctx.db.patch("waitlistOpenings", opening._id, { followUpAt, followUpJobId });
 }
 
 /**

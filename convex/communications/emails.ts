@@ -401,12 +401,13 @@ const sendWaitlistOpenEmails = Effect.fnUntraced(function* (
 
   if (!data) return { stopped: true };
 
+  const emailReason = data.reason ?? reason;
   const emails: FunctionArgs<typeof internal.waitlist.queueWaitlistOpenEmails>["emails"] = [];
 
   for (const { entryId, name, email } of data.recipients) {
     const html = yield* Effect.promise(() =>
       renderEmail({
-        reason,
+        reason: emailReason,
         recipientName: name,
         eventName: data.eventName,
         brand: data.brand,
@@ -433,7 +434,7 @@ const sendWaitlistOpenEmails = Effect.fnUntraced(function* (
       email,
       recipientName: name,
       replyTo: data.contactEmail,
-      subject: waitlistOpenEmailSubject(reason, data.eventName),
+      subject: waitlistOpenEmailSubject(emailReason, data.eventName),
       html,
     });
   }

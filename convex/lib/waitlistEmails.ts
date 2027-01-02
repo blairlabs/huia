@@ -75,8 +75,24 @@ export async function tellWaitlistOfOpening(
   const openedAt = Date.now();
   const opening = await readWaitlistOpening(ctx, event._id);
 
-  if (opening) await ctx.db.patch("waitlistOpenings", opening._id, { openedAt, reason });
-  else await ctx.db.insert("waitlistOpenings", { eventId: event._id, openedAt, reason });
+  if (opening?.followUpJobId) {
+    const existingFollowUp = await ctx.db.system.get("_scheduled_functions", opening.followUpJobId);
+
+    if (existingFollowUp?.state.kind === "pending") {
+      await ctx.scheduler.cancel(opening.followUpJobId);
+    }
+  }
+
+  if (opening) {
+    await ctx.db.patch("waitlistOpenings", opening._id, {
+      openedAt,
+      reason,
+      followUpAt: undefined,
+      followUpJobId: undefined,
+    });
+  } else {
+    await ctx.db.insert("waitlistOpenings", { eventId: event._id, openedAt, reason });
+  }
 }
 
 /** Read an Event's last recorded opening to its Waitlist, or `null` when it has had none. */

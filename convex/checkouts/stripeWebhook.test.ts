@@ -711,12 +711,15 @@ test("a payment that is refunded and disputed comes off the revenue once, in eit
         return await storedAndScannedRevenue(t, event._id);
       };
 
-      const disputed = async (status: "lost" | "appeal_under_review") => {
+      const disputed = async (
+        status: "lost" | "appeal_under_review" | "won",
+        amountCents = 2_500,
+      ) => {
         await t.mutation(internal.checkouts.disputes.recordDispute, {
-          stripeDisputeId: "dp_refunded",
+          stripeDisputeId: `dp_${amountCents}`,
           checkoutId: prepared.checkoutId,
           status,
-          amountCents: 2_500,
+          amountCents,
         });
 
         return await storedAndScannedRevenue(t, event._id);
@@ -728,6 +731,10 @@ test("a payment that is refunded and disputed comes off the revenue once, in eit
       expect(await disputed("lost")).toEqual([0, 0]);
       expect(await refunded(refund("re_part", 1_000, "failed"))).toEqual([0, 0]);
       expect(await disputed("appeal_under_review")).toEqual([2_500, 2_500]);
+
+      expect(await refunded(refund("re_part", 1_000))).toEqual([1_500, 1_500]);
+      expect(await disputed("lost", 500)).toEqual([1_000, 1_000]);
+      expect(await disputed("won", 500)).toEqual([1_500, 1_500]);
     },
   );
 });

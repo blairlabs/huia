@@ -211,10 +211,10 @@ test("what someone else changed is shown beneath each clashing field until savin
   const [name, dietary, ...others] = dialog.changedMeanwhile();
 
   expect(others.map((callout) => callout.textContent)).toEqual([]);
-  expect(name?.textContent).toBe("Changed while you were editing:Anne TuiUse this value");
+  expect(name?.textContent).toBe("Someone changed this while you were editing:Anne TuiUse theirs");
   expect(isBetween(itemAt([name], 0), dialog.input("name"), dialog.input("email"))).toBe(true);
   expect(dietary?.textContent).toBe(
-    "Changed while you were editing:Allergic to nutsUse this value",
+    "Someone changed this while you were editing:Allergic to nutsUse theirs",
   );
   expect(isBetween(itemAt([dietary], 0), dialog.input(DIETARY), dialog.input(NOTES))).toBe(true);
   expect(dialog.input(DIETARY)?.value).toBe("Vegan");
@@ -223,7 +223,7 @@ test("what someone else changed is shown beneath each clashing field until savin
   dialog.type(DIETARY, "");
 
   expect(dialog.changedMeanwhileText()).toEqual([
-    "Changed while you were editing:Anne TuiUse this value",
+    "Someone changed this while you were editing:Anne TuiUse theirs",
   ]);
   expect(dialog.submitLabel()).toBe("Save anyway");
 
@@ -265,7 +265,7 @@ test("typing the value someone else saved meanwhile clears its callout", async (
   dialog.type("email", "Anne@Example.com");
 
   expect(dialog.changedMeanwhileText()).toEqual([
-    "Changed while you were editing:Allergic to nutsUse this value",
+    "Someone changed this while you were editing:Allergic to nutsUse theirs",
   ]);
   expect(dialog.submitLabel()).toBe("Save anyway");
 
@@ -291,13 +291,13 @@ test("a clash brings its first callout into view and focuses its button, each ti
 
   expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
   expect(scrollIntoView.mock.contexts).toEqual([notes]);
-  expect(document.activeElement).toBe(buttonNamed("Use this value for Notes"));
+  expect(document.activeElement).toBe(buttonNamed("Use their value for Notes"));
 
   act(() => buttonNamed("Cancel").focus());
   await dialog.submit();
 
   expect(scrollIntoView).toHaveBeenCalledTimes(2);
-  expect(document.activeElement).toBe(buttonNamed("Use this value for Notes"));
+  expect(document.activeElement).toBe(buttonNamed("Use their value for Notes"));
 });
 
 test("someone else's value can't be used while a save is in flight", async () => {
@@ -312,15 +312,15 @@ test("someone else's value can't be used while a save is in flight", async () =>
   await dialog.submit();
   await dialog.submit();
 
-  const use = buttonNamed("Use this value for Dietary needs");
+  const use = buttonNamed("Use their value for Dietary needs");
 
   expect(use.disabled).toBe(true);
 
-  dialog.click("Use this value for Dietary needs");
+  dialog.click("Use their value for Dietary needs");
 
   expect(dialog.input(DIETARY)?.value).toBe("Vegan");
   expect(dialog.changedMeanwhileText()).toEqual([
-    "Changed while you were editing:Allergic to nutsUse this value",
+    "Someone changed this while you were editing:Allergic to nutsUse theirs",
   ]);
 
   await act(async () => {
@@ -346,7 +346,7 @@ test("a long multi-line answer is shown whole in a scrolling callout, and a clea
   const [notes, talkTopics, ...others] = dialog.changedMeanwhile();
 
   expect(others.map((callout) => callout.textContent)).toEqual([]);
-  expect(notes?.textContent).toBe("Cleared while you were editing.Use this value");
+  expect(notes?.textContent).toBe("Someone cleared this while you were editing.Leave blank");
   expect(isBetween(itemAt([notes], 0), dialog.input(NOTES), dialog.input(TALK))).toBe(true);
   expect(isBetween(itemAt([talkTopics], 0), dialog.input(TALK))).toBe(true);
 
@@ -371,13 +371,15 @@ test("using someone else's value fills its field and clears its callout", async 
   dialog.type(NOTES, "Arrives early");
   await dialog.submit();
 
-  dialog.click("Use this value for Dietary needs");
+  dialog.click("Use their value for Dietary needs");
 
   expect(dialog.input(DIETARY)?.value).toBe("Allergic to nuts");
-  expect(dialog.changedMeanwhileText()).toEqual(["Cleared while you were editing.Use this value"]);
+  expect(dialog.changedMeanwhileText()).toEqual([
+    "Someone cleared this while you were editing.Leave blank",
+  ]);
   expect(dialog.submitLabel()).toBe("Save anyway");
 
-  dialog.click("Use this value for Notes");
+  dialog.click("Leave Notes blank");
 
   expect(dialog.input(NOTES)?.value).toBe("");
   expect(dialog.changedMeanwhileText()).toEqual([]);
@@ -415,7 +417,9 @@ test("another clash on saving anyway shows only the fields that clashed this tim
   const [notes, ...others] = dialog.changedMeanwhile();
 
   expect(others.map((callout) => callout.textContent)).toEqual([]);
-  expect(notes?.textContent).toBe("Changed while you were editing:Leaves earlyUse this value");
+  expect(notes?.textContent).toBe(
+    "Someone changed this while you were editing:Leaves earlyUse theirs",
+  );
   expect(isBetween(itemAt([notes], 0), dialog.input(NOTES), dialog.input(TALK))).toBe(true);
   expect(dialog.submitLabel()).toBe("Save anyway");
 });

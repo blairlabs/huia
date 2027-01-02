@@ -163,12 +163,16 @@ function ChangedMeanwhileCallout({
 }) {
   const form = useAppFormContext({ defaultValues: EMPTY_VALUES });
 
+  const cleared = value === "";
+
   return (
     <Alert variant="warning">
       <AlertTitle>
-        {value === "" ? "Cleared while you were editing." : "Changed while you were editing:"}
+        {cleared
+          ? "Someone cleared this while you were editing."
+          : "Someone changed this while you were editing:"}
       </AlertTitle>
-      {value === "" ? null : (
+      {cleared ? null : (
         <AlertDescription>
           <p className="max-h-24 select-text overflow-y-auto whitespace-pre-wrap break-words text-foreground">
             {value}
@@ -182,12 +186,12 @@ function ChangedMeanwhileCallout({
               type="button"
               variant="outline"
               size="xs"
-              aria-label={`Use this value for ${label}`}
+              aria-label={cleared ? `Leave ${label} blank` : `Use their value for ${label}`}
               disabled={isSubmitting}
               onClick={onUse}
               data-use-changed-value=""
             >
-              Use this value
+              {cleared ? "Leave blank" : "Use theirs"}
             </Button>
           )}
         </form.Subscribe>

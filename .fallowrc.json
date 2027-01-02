@@ -11,11 +11,6 @@
   ],
   "ignoreExportsUsedInFile": true,
   "rules": {
-    "unused-files": "error",
-    "unused-exports": "error",
-    "unused-dependencies": "error",
-    "unlisted-dependencies": "error",
-    "circular-dependencies": "error",
     "unresolved-imports": "off"
   },
   "supportEntry": ["traits.ts"],

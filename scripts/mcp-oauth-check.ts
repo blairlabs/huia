@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { parseEnv } from "node:util";
 import { createMcpProtectedRequestHandler } from "@better-auth/mcp";
 import { Client, StreamableHTTPClientTransport, auth } from "@modelcontextprotocol/client";
@@ -268,21 +267,17 @@ class MemoryProvider implements OAuthClientProvider {
   private verifier = "";
   private discovery: OAuthDiscoveryState | undefined;
   readonly clientMetadataUrl: string | undefined;
-  private readonly redirect: string;
+  readonly redirectUrl: string;
 
   constructor(registration: Registration) {
     this.clientMetadataUrl = registration === "cimd" ? CIMD_CLIENT_ID : undefined;
-    this.redirect = registration === "cimd" ? CIMD_REDIRECT_URL : DCR_REDIRECT_URL;
-  }
-
-  get redirectUrl(): string {
-    return this.redirect;
+    this.redirectUrl = registration === "cimd" ? CIMD_REDIRECT_URL : DCR_REDIRECT_URL;
   }
 
   get clientMetadata() {
     return {
       client_name: "Huia MCP spike",
-      redirect_uris: [this.redirect],
+      redirect_uris: [this.redirectUrl],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
@@ -626,6 +621,8 @@ const callTool = Effect.fnUntraced(function* <T>(
     });
   }
 
+  yield* Console.log(`ok - tools/call ${name} returns the expected result`);
+
   return parsed.data;
 });
 
@@ -696,11 +693,6 @@ const checkMcpToolCalls = Effect.fn("checkMcpToolCalls")(function* (
       z.object({ structuredContent: z.object({ id: z.string(), status: z.literal("draft") }) }),
     );
 
-    yield* check(
-      createdEvent.status === "draft",
-      `${registration}: tools/call create_event creates draft event ${createdEvent.id}`,
-    );
-
     const { structuredContent: updatedEvent } = yield* callTool(
       client,
       "update_event",
@@ -723,11 +715,6 @@ const checkMcpToolCalls = Effect.fn("checkMcpToolCalls")(function* (
         base64: Buffer.from(maxEventImage).toString("base64"),
       },
       z.object({ structuredContent: z.object({ imageUrl: z.string().min(1) }) }),
-    );
-
-    yield* check(
-      eventWithImage.imageUrl.length > 0,
-      `${registration}: tools/call set_event_image stores exact 4 MB base64 PNG`,
     );
 
     const { structuredContent: eventWithUrlImage } = yield* callTool(
@@ -762,28 +749,18 @@ const checkMcpToolCalls = Effect.fn("checkMcpToolCalls")(function* (
       `${registration}: tools/call set_event_image rejects private IP URL via pinned Node fetcher`,
     );
 
-    const { structuredContent: eventWithoutImage } = yield* callTool(
+    yield* callTool(
       client,
       "remove_event_image",
       { eventId: createdEvent.id },
       z.object({ structuredContent: z.object({ imageUrl: z.null() }) }),
     );
 
-    yield* check(
-      eventWithoutImage.imageUrl === null,
-      `${registration}: tools/call remove_event_image clears event image`,
-    );
-
-    const { structuredContent: deletedEvent } = yield* callTool(
+    yield* callTool(
       client,
       "delete_event",
       { eventId: createdEvent.id },
       z.object({ structuredContent: z.object({ deleting: z.literal(true) }) }),
-    );
-
-    yield* check(
-      deletedEvent.deleting,
-      `${registration}: tools/call delete_event removes smoke event`,
     );
   } else {
     const deniedWrite = yield* sendRequest(

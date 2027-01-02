@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { NodeServices } from "@effect/platform-node";
 import { Cause, Console, Context, Data, Effect, Exit, Runtime } from "effect";
 import { CliConfig, Command, GlobalFlag } from "effect/cli";

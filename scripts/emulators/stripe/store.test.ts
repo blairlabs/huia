@@ -34,7 +34,7 @@ test("loadStoredState keeps valid entries and drops malformed ones", () => {
   const loaded = loadStoredState(
     stateFile(
       JSON.stringify({
-        disputes: { dp_pi_1: dispute },
+        disputes: { dp_pi_1: dispute, dp_pi_2: { ...dispute, status: "nope" } },
         checkoutSessions: { cs_bad: { lineItems: "nope" } },
       }),
     ),

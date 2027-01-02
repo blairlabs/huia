@@ -11,7 +11,7 @@ export const disputeRoutes = [
     Effect.sync(() =>
       state.disputes[id]
         ? json(state.disputes[id])
-        : stripeError("v1", 404, { message: "Dispute not found", code: "resource_missing" }),
+        : stripeError(404, { message: "Dispute not found", code: "resource_missing" }),
     ),
   ),
   ...disputeStatusSchema.options.map((status) =>
@@ -23,7 +23,7 @@ export const disputeRoutes = [
         const session = state.checkoutSessions[sessionId]?.session;
 
         if (!session?.payment_intent)
-          return stripeError("v1", 400, { message: "Pay the Checkout before disputing it" });
+          return stripeError(400, { message: "Pay the Checkout before disputing it" });
         const id = `dp_${session.payment_intent}`;
 
         const existed = Boolean(state.disputes[id]);

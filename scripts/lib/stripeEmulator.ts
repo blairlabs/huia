@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import path from "node:path";
 import {
   STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET,

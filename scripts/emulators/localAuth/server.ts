@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import {
   createHash,
   createPrivateKey,
@@ -9,7 +8,7 @@ import {
 } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 import path from "node:path";
-import { Console, Data, Effect, FileSystem, Layer, Result } from "effect";
+import { Console, Data, Effect, FileSystem, Layer } from "effect";
 import { Command, Flag } from "effect/cli";
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { shouldNeverHappen } from "../../../shared/defects.ts";
@@ -34,11 +33,10 @@ type Account = {
   email: string;
   givenName: string;
   familyName: string;
-  picturePath?: string;
 };
 
 type AuthorizationCode = {
-  subject: string;
+  account: Account;
   redirectUri: string;
   codeChallenge: string;
   nonce?: string;
@@ -51,12 +49,6 @@ class LocalAuthStartupError extends Data.TaggedError("LocalAuthStartupError")<{
   readonly path: string;
   readonly message: string;
   readonly cause?: unknown;
-}> {}
-
-class LocalAuthRequestError extends Data.TaggedError("LocalAuthRequestError")<{
-  readonly operation: "requestUrl";
-  readonly reason: "InvalidUrl";
-  readonly message: string;
 }> {}
 
 function failWithFileError(
@@ -130,8 +122,7 @@ function isAccount(value: unknown): value is Account {
     typeof value.subject === "string" &&
     typeof value.email === "string" &&
     typeof value.givenName === "string" &&
-    typeof value.familyName === "string" &&
-    (value.picturePath === undefined || typeof value.picturePath === "string")
+    typeof value.familyName === "string"
   );
 }
 
@@ -187,13 +178,12 @@ type LocalAuthClaims = {
   given_name: string;
   family_name: string;
   name: string;
-  picture?: string;
   nonce?: string;
 };
 
 type Issuer = { readonly url: string; readonly origin: string; readonly privateKey: KeyObject };
 
-function makeTokenSigner({ url, origin, privateKey }: Issuer) {
+function makeTokenSigner({ url, privateKey }: Issuer) {
   const publicJwk = createPublicKey(privateKey).export({ format: "jwk" });
   const { kty, n, e } = publicJwk;
 
@@ -220,8 +210,6 @@ function makeTokenSigner({ url, origin, privateKey }: Issuer) {
       family_name: account.familyName,
       name: [account.givenName, account.familyName].filter(Boolean).join(" "),
     };
-
-    if (account.picturePath) claims.picture = `${origin}${account.picturePath}`;
 
     if (nonce) claims.nonce = nonce;
 
@@ -335,18 +323,6 @@ function isAllowedRedirect(uri: string): boolean {
   );
 }
 
-function requestUrl(target: string): Result.Result<URL, LocalAuthRequestError> {
-  if (URL.canParse(target, BASE_URL)) return Result.succeed(new URL(target, BASE_URL));
-
-  return Result.fail(
-    new LocalAuthRequestError({
-      operation: "requestUrl",
-      reason: "InvalidUrl",
-      message: "The request URL is invalid. Send a path such as /authorize.",
-    }),
-  );
-}
-
 function pickerForm(accounts: readonly Account[], params: URLSearchParams): string {
   const hidden = [...params.entries()]
     .flatMap(([key, value]) =>
@@ -361,7 +337,7 @@ function pickerForm(accounts: readonly Account[], params: URLSearchParams): stri
       (
         account,
       ) => `<button class="account" type="submit" name="subject" value="${escapeHtml(account.subject)}">
-        <img src="${escapeHtml(account.picturePath ?? `/avatars/${encodeURIComponent(account.subject)}`)}" alt="">
+        <img src="${escapeHtml(`/avatars/${encodeURIComponent(account.subject)}`)}" alt="">
         <span><span class="name">${escapeHtml(
           [account.givenName, account.familyName].filter(Boolean).join(" "),
         )}</span><br><span class="email">${escapeHtml(account.email)}</span></span>
@@ -421,12 +397,11 @@ function verifyPkce(verifier: string, challenge: string): boolean {
 function makeLocalAuthRoutes(issuer: Issuer, seedAccounts: readonly Account[]) {
   const accounts = new Map(seedAccounts.map((account) => [account.subject, account]));
   const codes = new Map<string, AuthorizationCode>();
-  const refreshTokens = new Map<string, string>();
+  const refreshTokens = new Map<string, Account>();
   const { jwk, signIdToken } = makeTokenSigner(issuer);
 
   function issueCode(params: URLSearchParams) {
-    const subject = params.get("subject") ?? "";
-    const account = accounts.get(subject);
+    const account = accounts.get(params.get("subject") ?? "");
 
     if (!account)
       return errorResponse(
@@ -448,7 +423,7 @@ function makeLocalAuthRoutes(issuer: Issuer, seedAccounts: readonly Account[]) {
 
     const code = randomUUID();
     codes.set(code, {
-      subject,
+      account,
       redirectUri,
       codeChallenge,
       nonce: params.get("nonce") ?? undefined,
@@ -467,7 +442,7 @@ function makeLocalAuthRoutes(issuer: Issuer, seedAccounts: readonly Account[]) {
   function issueTokens(account: Account, nonce?: string) {
     const idToken = signIdToken(account, nonce);
     const refreshToken = randomUUID();
-    refreshTokens.set(refreshToken, account.subject);
+    refreshTokens.set(refreshToken, account);
 
     return jsonResponse(200, {
       access_token: idToken,
@@ -490,8 +465,7 @@ function makeLocalAuthRoutes(issuer: Issuer, seedAccounts: readonly Account[]) {
     const grantType = params.get("grant_type");
 
     if (grantType === "refresh_token") {
-      const subject = refreshTokens.get(params.get("refresh_token") ?? "");
-      const account = subject ? accounts.get(subject) : undefined;
+      const account = refreshTokens.get(params.get("refresh_token") ?? "");
 
       if (!account)
         return errorResponse(
@@ -535,11 +509,7 @@ function makeLocalAuthRoutes(issuer: Issuer, seedAccounts: readonly Account[]) {
       );
     }
 
-    const account = accounts.get(stored.subject);
-
-    if (!account) return errorResponse(400, "invalid_grant", "Unknown account");
-
-    return issueTokens(account, stored.nonce);
+    return issueTokens(stored.account, stored.nonce);
   }
 
   return Layer.mergeAll(
@@ -629,7 +599,15 @@ const makeLocalAuthApp = Effect.fnUntraced(function* (
 
     if (request.method === "OPTIONS") return HttpServerResponse.empty({ headers: CORS_HEADERS });
 
-    const { pathname, search } = yield* Effect.fromResult(requestUrl(request.url));
+    if (!URL.canParse(request.url, BASE_URL)) {
+      return errorResponse(
+        400,
+        "invalid_request",
+        "The request URL is invalid. Send a path such as /authorize.",
+      );
+    }
+
+    const { pathname, search } = new URL(request.url, BASE_URL);
 
     return yield* router.pipe(
       Effect.provideService(
@@ -641,11 +619,7 @@ const makeLocalAuthApp = Effect.fnUntraced(function* (
       ),
     );
   }).pipe(
-    Effect.catchTags({
-      LocalAuthRequestError: ({ message }) =>
-        Effect.succeed(errorResponse(400, "invalid_request", message)),
-      HttpServerError: serverErrorResponse,
-    }),
+    Effect.catchTag("HttpServerError", serverErrorResponse),
     Effect.catchDefect(serverErrorResponse),
   );
 });

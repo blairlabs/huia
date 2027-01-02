@@ -1,5 +1,4 @@
 // @vitest-environment node
-/// <reference types="node" />
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";

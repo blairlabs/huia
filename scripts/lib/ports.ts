@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { createServer } from "node:net";
 import path from "node:path";
 import { Data, Effect, FileSystem, Predicate, Result } from "effect";

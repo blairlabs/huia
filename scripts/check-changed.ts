@@ -1,23 +1,30 @@
-/// <reference types="node" />
 import { createHash } from "node:crypto";
 import { availableParallelism, totalmem } from "node:os";
 import path from "node:path";
-import { Console, Data, Effect, FileSystem, Option, Predicate, Result, Stream } from "effect";
+import {
+  Config,
+  Console,
+  Data,
+  Effect,
+  FileSystem,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+  Stream,
+} from "effect";
 import type { PlatformError } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readCache } from "./lib/checkCache.ts";
 import type { CacheEntry } from "./lib/checkCache.ts";
 import { CliExit, exitWith, runCommandLine, runScript } from "./lib/cli.ts";
+import { configErrorMessage } from "./lib/configError.ts";
 import { checkConvexGeneratedModules } from "./lib/convexGeneratedModules.ts";
 import { errnoCode, failWithErrno } from "./lib/errno.ts";
 import { runCommand } from "./lib/runCommand.ts";
-import {
-  defaultConcurrency,
-  positiveIntegerFromEnv,
-  positiveNumberFromEnv,
-} from "./lib/stepBudget.ts";
 import { acquireRepoLock } from "./lib/repoLock.ts";
+import { defaultConcurrency } from "./lib/stepBudget.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CODE = /\.[cm]?[jt]sx?$/u;
@@ -30,7 +37,7 @@ const SCRIPT_TESTS = /^(?:scripts|tools)\//u;
 const EXTENSION = /\.[^./]+$/u;
 
 const CONFIG =
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json)$/u;
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json)$/u;
 
 const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/skills\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$|^site\/pnpm-lock\.yaml$/u;
@@ -147,6 +154,13 @@ const mergeBase = Effect.fn("mergeBase")(function* (ref: string) {
   if (code !== 0) return yield* noMergeBase();
 
   return stdout.trim();
+});
+
+/** Whether `file` exists in the repository, or `false` when that cannot be checked. */
+const repoFileExists = Effect.fnUntraced(function* (file: string) {
+  const fs = yield* FileSystem.FileSystem;
+
+  return yield* fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false));
 });
 
 /** Read `absolute`, or return `undefined` when nothing is there or it is not a regular file. */
@@ -361,8 +375,6 @@ const planTests = Effect.fn("planTests")(function* ({
   present: ReadonlyArray<string>;
   runAll: boolean;
 }) {
-  const fs = yield* FileSystem.FileSystem;
-
   if (runAll) {
     const step: Step = {
       name: "test (all files; config changed, a file was deleted or a Convex module was added)",
@@ -382,7 +394,7 @@ const planTests = Effect.fn("planTests")(function* ({
       .flatMap((file) =>
         [".test.ts", ".test.tsx"].map((suffix) => file.replace(EXTENSION, suffix)),
       ),
-    (file) => fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false)),
+    repoFileExists,
   );
 
   const readers = yield* filesNaming(present, ["*.test.ts", "*.test.tsx", ":(exclude).repos"]);
@@ -427,7 +439,7 @@ type CheckPlan = {
 /**
  * Run the planned steps, print their summary, save their full output to `LAST_LOG` and cache the result unless a step timed out. The caller holds the machine lock until this returns.
  *
- * @returns Nothing when every step passed, `CliExit` when one did not, or `InvalidEnvNumberError` when `CHECK_CHANGED_CONCURRENCY` is invalid.
+ * @returns Nothing when every step passed, `CliExit` when one did not, or `ConfigError` when `CHECK_CHANGED_CONCURRENCY` is invalid.
  */
 const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
   header,
@@ -437,9 +449,11 @@ const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
   skipped,
   timeoutSeconds,
 }: CheckPlan) {
-  const concurrency = yield* Effect.fromResult(
-    positiveIntegerFromEnv(
-      "CHECK_CHANGED_CONCURRENCY",
+  const concurrency = yield* Config.schema(
+    Schema.Int.check(Schema.isGreaterThan(0)),
+    "CHECK_CHANGED_CONCURRENCY",
+  ).pipe(
+    Config.withDefault(
       defaultConcurrency(
         availableParallelism(),
         process.platform === "darwin" ? totalmem() : process.availableMemory(),
@@ -548,14 +562,6 @@ const listChangedFiles = Effect.fn("listChangedFiles")(function* (base: string) 
     ...REPO_FILES_PATHSPEC,
   );
 
-  const changed = yield* gitLines(
-    "diff",
-    "--name-only",
-    "--no-renames",
-    base,
-    ...REPO_FILES_PATHSPEC,
-  );
-
   const statuses = yield* gitLines(
     "diff",
     "--name-status",
@@ -564,7 +570,7 @@ const listChangedFiles = Effect.fn("listChangedFiles")(function* (base: string) 
     ...REPO_FILES_PATHSPEC,
   );
 
-  const files = [...new Set([...changed, ...untracked])].toSorted();
+  const files = [...new Set([...statuses.map((line) => line.slice(2)), ...untracked])].toSorted();
 
   return { untracked, statuses, files };
 });
@@ -591,22 +597,18 @@ class DependencyInstallError extends Data.TaggedError("DependencyInstallError")<
 const LANDING_INSTALL_ARGS = ["-C", "site", "install", "--frozen-lockfile", "--prefer-offline"];
 
 /**
- * Install the landing page dependencies when `site/node_modules` is missing, as it is in a worktree created without its setup script. Lint and the tests fail without them, which used to be found only after the full suite had run.
+ * Install the landing page dependencies when `site/node_modules` is missing, as it is in a worktree created without its setup script. Lint and the tests fail without them.
  *
  * Root dependencies need no such check: this script imports `effect` from them, so it cannot start without them.
  *
  * @returns Whether it installed them, or `DependencyInstallError` when the install cannot start or fails.
  */
 const installLandingDependencies = Effect.fn("installLandingDependencies")(function* () {
-  const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-  const exists = (file: string) =>
-    fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false));
-
   if (
-    !(yield* exists("site/package.json")) ||
-    (yield* exists("site/node_modules/astro/package.json"))
+    !(yield* repoFileExists("site/package.json")) ||
+    (yield* repoFileExists("site/node_modules/astro/package.json"))
   ) {
     return false;
   }
@@ -650,7 +652,6 @@ const installLandingDependencies = Effect.fn("installLandingDependencies")(funct
 }, Effect.scoped);
 
 const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: boolean) {
-  const fs = yield* FileSystem.FileSystem;
   const base = yield* mergeBase(ref);
   const shortBase = base.slice(0, 12);
   const changes = yield* listChangedFiles(base);
@@ -684,17 +685,19 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
 
   if (convexFileAddedOrDeleted) yield* checkConvexGeneratedModules(ROOT);
 
-  const timeoutSeconds = yield* Effect.fromResult(
-    positiveNumberFromEnv("CHECK_CHANGED_TIMEOUT", 900),
-  );
+  const timeoutSeconds = yield* Config.schema(
+    Schema.Finite.check(
+      Schema.isGreaterThan(0),
+      Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER),
+    ),
+    "CHECK_CHANGED_TIMEOUT",
+  ).pipe(Config.withDefault(900));
 
   const header = `check:changed: ${files.length} files since ${shortBase}`;
 
   yield* Console.log(header);
 
-  const present = yield* Effect.filter(files, (file) =>
-    fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false)),
-  );
+  const present = yield* Effect.filter(files, repoFileExists);
 
   const formatted = present.filter((file) => FORMATTABLE.test(file) && !FORMAT_IGNORED.test(file));
   const codeChanged = files.some((file) => CODE.test(file));
@@ -716,7 +719,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   if (configChanged) {
     steps.push({
       name: "format (all files; config changed)",
-      args: ["vp", "fmt", "--check", ".", "!**/_generated/**", "!**/routeTree.gen.ts"],
+      args: ["vp", "fmt", "--check", "."],
     });
   } else if (formatted.length > 0) {
     steps.push({
@@ -726,7 +729,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
   }
 
   if (docsOnly) {
-    skipped.push("lint, typecheck and fallow: documentation only");
+    skipped.push("lint, typecheck and fallow: documentation only", "tests: documentation only");
   } else {
     const tests = yield* planTests({
       present,
@@ -762,8 +765,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string, force: bo
       skipped.push("fallow: no file added or deleted");
     }
   }
-
-  if (docsOnly) skipped.push("tests: documentation only");
 
   if (changesLandingPage(files)) {
     steps.push({
@@ -809,7 +810,7 @@ runScript(
       DependencyInstallError: exitWithFailure,
       ConvexModulesOutOfDateError: exitWithFailure,
       ConvexModulesReadError: exitWithFailure,
-      InvalidEnvNumberError: exitWithFailure,
+      ConfigError: (error) => exitWithFailure({ message: configErrorMessage(error) }),
       CommandSpawnError: exitWithFailure,
       GitDirectoryError: exitWithFailure,
       LockReadError: exitWithFailure,

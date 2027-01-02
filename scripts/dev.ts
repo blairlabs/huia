@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { Config, Data, Effect, Layer, Option, Schedule } from "effect";
 import { Command } from "effect/cli";
 import { FetchHttpClient, HttpClient } from "effect/http";

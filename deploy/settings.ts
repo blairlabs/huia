@@ -54,9 +54,17 @@ export const readDomain = Effect.gen(function* () {
   return domain;
 });
 
-function isHttpUrl(text: string): boolean {
-  return z.url({ protocol: /^https?$/ }).safeParse(text).success;
-}
+/** Reads the http or https URL in `variable`, or `undefined` when it is empty, failing with `refusal` when it holds anything else. */
+const optionalUrl = Effect.fnUntraced(function* (variable: string, refusal: SiteSettingsError) {
+  const setting = yield* Config.String(variable).pipe(Config.withDefault(""));
+  const url = setting.trim();
+
+  if (url === "") return undefined;
+
+  if (!z.url({ protocol: /^https?$/ }).safeParse(url).success) return yield* refusal;
+
+  return url;
+});
 
 /**
  * Reads `VITE_SENTRY_DSN`, which turns on browser error reporting. It is checked here because the
@@ -64,46 +72,30 @@ function isHttpUrl(text: string): boolean {
  *
  * @returns The DSN, `undefined` when it is empty, `ConfigError`, or `SiteSettingsError` when it is not a URL.
  */
-export const readSentryDsn = Effect.gen(function* () {
-  const setting = yield* Config.String("VITE_SENTRY_DSN").pipe(Config.withDefault(""));
-  const dsn = setting.trim();
-
-  if (dsn === "") return undefined;
-
-  if (!isHttpUrl(dsn)) {
-    return yield* new SiteSettingsError({
-      operation: "readSentryDsn",
-      reason: "InvalidSentryDsn",
-      message:
-        "VITE_SENTRY_DSN is not a URL. Paste the DSN from your Sentry project, or remove it to leave error reporting off.",
-    });
-  }
-
-  return dsn;
-});
+export const readSentryDsn = optionalUrl(
+  "VITE_SENTRY_DSN",
+  new SiteSettingsError({
+    operation: "readSentryDsn",
+    reason: "InvalidSentryDsn",
+    message:
+      "VITE_SENTRY_DSN is not a URL. Paste the DSN from your Sentry project, or remove it to leave error reporting off.",
+  }),
+);
 
 /**
  * Reads `HUIA_OTLP_TRACES_URL`, the OTLP/HTTP endpoint the Worker sends its traces to.
  *
  * @returns The endpoint, `undefined` when it is empty, `ConfigError`, or `SiteSettingsError` when it is not a URL.
  */
-export const readOtlpTracesUrl = Effect.gen(function* () {
-  const setting = yield* Config.String("HUIA_OTLP_TRACES_URL").pipe(Config.withDefault(""));
-  const url = setting.trim();
-
-  if (url === "") return undefined;
-
-  if (!isHttpUrl(url)) {
-    return yield* new SiteSettingsError({
-      operation: "readOtlpTracesUrl",
-      reason: "InvalidOtlpTracesUrl",
-      message:
-        "HUIA_OTLP_TRACES_URL is not a URL. Use your collector's OTLP/HTTP traces endpoint, such as https://otel.example.org/v1/traces, or remove it to leave tracing off.",
-    });
-  }
-
-  return url;
-});
+export const readOtlpTracesUrl = optionalUrl(
+  "HUIA_OTLP_TRACES_URL",
+  new SiteSettingsError({
+    operation: "readOtlpTracesUrl",
+    reason: "InvalidOtlpTracesUrl",
+    message:
+      "HUIA_OTLP_TRACES_URL is not a URL. Use your collector's OTLP/HTTP traces endpoint, such as https://otel.example.org/v1/traces, or remove it to leave tracing off.",
+  }),
+);
 
 /**
  * Asks Cloudflare for the account's `workers.dev` name, without changing anything.

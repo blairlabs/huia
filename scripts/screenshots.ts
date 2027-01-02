@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import path from "node:path";
 import { Console, Data, Effect, FileSystem, Schedule } from "effect";
 import { Command } from "effect/cli";
@@ -14,15 +13,14 @@ import { readSavedPorts } from "./lib/ports.ts";
 import { runCommand } from "./lib/runCommand.ts";
 import { localUrl, loopbackUrl } from "./lib/urls.ts";
 
-type Screenshot = {
-  name: string;
-  route: string;
-  theme: "light" | "dark";
-  viewport: { width: number; height: number };
-  deviceScaleFactor: number;
-  outputs: readonly string[];
-  prepare?(page: Page): Effect.Effect<void, ScreenshotCaptureError>;
-};
+/** The one screenshot, of the Organisation overview. */
+const SCREENSHOT = {
+  route: "/dashboard",
+  theme: "dark",
+  viewport: { width: 1440, height: 980 },
+  deviceScaleFactor: 2,
+  output: "site/src/assets/dashboard.png",
+} as const;
 
 /** Loads Playwright only once the script needs a browser. Its bundled graceful-fs patches `fs` for the whole process when it loads, so a test that imports this script for `answers` would hand that patch to every later test file in its worker. */
 const loadPlaywright = () => import("playwright-core");
@@ -35,13 +33,13 @@ const STABLE_INTERVAL = "250 millis";
 const STOP_TIMEOUT = "10 seconds";
 
 /** Failure returned when the local environment cannot produce screenshots: a cloud Convex target, no dev server, failed reset, no browser, or unwritable output. */
-export class ScreenshotSetupError extends Data.TaggedError("ScreenshotSetupError")<{
+class ScreenshotSetupError extends Data.TaggedError("ScreenshotSetupError")<{
   readonly operation:
     | "requireLocalTarget"
     | "startDevServer"
     | "resetDatabase"
     | "launchBrowser"
-    | "writeOutputs";
+    | "writeOutput";
   readonly reason:
     | "CloudTarget"
     | "DevServerNotReady"
@@ -53,10 +51,9 @@ export class ScreenshotSetupError extends Data.TaggedError("ScreenshotSetupError
 }> {}
 
 /** Failure returned when a page does not reach the state a screenshot needs. */
-export class ScreenshotCaptureError extends Data.TaggedError("ScreenshotCaptureError")<{
+class ScreenshotCaptureError extends Data.TaggedError("ScreenshotCaptureError")<{
   readonly operation: "normalizeSeedOrgAvatar" | "capture";
   readonly reason: "AvatarNotFound" | "Unstable";
-  readonly shot?: string;
   readonly message: string;
   readonly cause?: unknown;
 }> {}
@@ -103,18 +100,6 @@ const normalizeSeedOrgAvatar = Effect.fnUntraced(function* (page: Page) {
 
   if (!cleared) shouldNeverHappen("Could not clear the fallback avatar canvas for capture.");
 });
-
-const SCREENSHOTS: readonly Screenshot[] = [
-  {
-    name: "Organisation overview",
-    route: "/dashboard",
-    theme: "dark",
-    viewport: { width: 1440, height: 980 },
-    deviceScaleFactor: 2,
-    outputs: ["docs/assets/huia-dashboard-dark.png", "site/src/assets/dashboard.png"],
-    prepare: normalizeSeedOrgAvatar,
-  },
-];
 
 /**
  * Check whether `url` answers with a success status within two seconds.
@@ -279,23 +264,22 @@ const capture = Effect.fnUntraced(function* (
   browser: Browser,
   appUrl: string,
   storageState: BrowserContextOptions["storageState"],
-  shot: Screenshot,
 ) {
   const context = yield* openContext(browser, {
     storageState,
-    viewport: shot.viewport,
-    deviceScaleFactor: shot.deviceScaleFactor,
-    colorScheme: shot.theme,
+    viewport: SCREENSHOT.viewport,
+    deviceScaleFactor: SCREENSHOT.deviceScaleFactor,
+    colorScheme: SCREENSHOT.theme,
     reducedMotion: "reduce",
     locale: "en-NZ",
   });
 
   const page = yield* Effect.promise(async () => {
-    await context.addInitScript((theme) => localStorage.setItem("theme", theme), shot.theme);
+    await context.addInitScript((theme) => localStorage.setItem("theme", theme), SCREENSHOT.theme);
 
     const opened = await context.newPage();
 
-    await opened.goto(`${appUrl}${shot.route}`);
+    await opened.goto(`${appUrl}${SCREENSHOT.route}`);
     await opened.waitForLoadState("networkidle");
     await opened.locator("[data-slot=skeleton]").first().waitFor({ state: "detached" });
 
@@ -312,7 +296,7 @@ const capture = Effect.fnUntraced(function* (
     return opened;
   });
 
-  if (shot.prepare) yield* shot.prepare(page);
+  yield* normalizeSeedOrgAvatar(page);
 
   let previous: Buffer | undefined;
 
@@ -330,40 +314,34 @@ const capture = Effect.fnUntraced(function* (
   return yield* new ScreenshotCaptureError({
     operation: "capture",
     reason: "Unstable",
-    shot: shot.name,
-    message: `${shot.name} kept changing between captures. Check for animations or live data on ${shot.route} and retry.`,
+    message: `The screenshot of ${SCREENSHOT.route} kept changing between captures. Check for animations or live data on it and retry.`,
   });
 }, Effect.scoped);
 
 /**
- * Writes `image` to each of the shot's outputs. It cannot be interrupted, because Node empties a file before writing it.
+ * Writes `image` to the screenshot's file. It cannot be interrupted, because Node empties a file before writing it.
  *
- * @returns Nothing, or `ScreenshotSetupError` when an output cannot be written.
+ * @returns Nothing, or `ScreenshotSetupError` when the file cannot be written.
  */
-const writeOutputs = Effect.fnUntraced(function* (shot: Screenshot, image: Buffer) {
+const writeOutput = Effect.fnUntraced(function* (image: Buffer) {
   const fs = yield* FileSystem.FileSystem;
 
-  for (const output of shot.outputs) {
-    const file = path.join(ROOT, output);
-
-    yield* fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(
-      Effect.andThen(fs.writeFile(file, image)),
-      Effect.catchTag(
-        "PlatformError",
-        failWithErrno(
-          ({ errorCode, cause }) =>
-            new ScreenshotSetupError({
-              operation: "writeOutputs",
-              reason: "OutputWriteFailed",
-              message: `${output} could not be written (${errorCode ?? "unknown error"}). Fix the directory permissions and retry.`,
-              cause,
-            }),
-        ),
+  yield* fs.writeFile(path.join(ROOT, SCREENSHOT.output), image).pipe(
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(
+        ({ errorCode, cause }) =>
+          new ScreenshotSetupError({
+            operation: "writeOutput",
+            reason: "OutputWriteFailed",
+            message: `${SCREENSHOT.output} could not be written (${errorCode ?? "unknown error"}). Fix its permissions and retry.`,
+            cause,
+          }),
       ),
-    );
+    ),
+  );
 
-    yield* Console.log(`${shot.name} → ${output}`);
-  }
+  yield* Console.log(`Screenshot → ${SCREENSHOT.output}`);
 }, Effect.uninterruptible);
 
 const captureAll = Effect.fnUntraced(function* (appUrl: string) {
@@ -372,11 +350,7 @@ const captureAll = Effect.fnUntraced(function* (appUrl: string) {
   yield* resetDatabase();
   const storageState = yield* signIn(browser, appUrl);
 
-  for (const shot of SCREENSHOTS) {
-    const image = yield* capture(browser, appUrl, storageState, shot);
-
-    yield* writeOutputs(shot, image);
-  }
+  yield* writeOutput(yield* capture(browser, appUrl, storageState));
 }, Effect.scoped);
 
 const screenshots = Command.make(
@@ -399,7 +373,7 @@ const screenshots = Command.make(
 
     yield* captureAll(running ?? (yield* startDevServer()));
   }, Effect.scoped),
-).pipe(Command.withDescription("Capture the app screenshots used in the docs and on the site."));
+).pipe(Command.withDescription("Capture the app screenshot used in the README and on the site."));
 
 if (import.meta.main) {
   runScript(

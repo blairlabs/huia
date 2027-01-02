@@ -1772,6 +1772,39 @@ test("a new tab that finds the first payment paid gets its ticket again on retry
   expect(stripe.openSessions()).toEqual([]);
 });
 
+test("when two different keys race with the same unused code against a paid session, only one gets the ticket", async () => {
+  const { t, newTab, stripe } = await openCheckoutElsewhere();
+  const first = await newTab();
+  const second = { ...first, submissionKey: nextSubmissionKey() };
+  const bothAtStripe = Promise.withResolvers<void>();
+  let expireCalls = 0;
+
+  Object.assign(stripe.first, PAID);
+
+  await withFakeStripe(
+    async (request) => {
+      if (request.method === "POST" && request.path.endsWith("/expire")) {
+        expireCalls += 1;
+
+        if (expireCalls === 2) bothAtStripe.resolve();
+
+        await bothAtStripe.promise;
+      }
+
+      return await stripe.reply(request);
+    },
+    async () => {
+      const outcomes = await Promise.all([
+        t.action(api.checkouts.actions.createCheckout, first),
+        t.action(api.checkouts.actions.createCheckout, second),
+      ]);
+
+      expect(outcomes.filter((outcome) => outcome.kind === "registered")).toEqual([TICKET_READY]);
+      expect(outcomes.filter((outcome) => outcome.kind === "code-rejected")).toHaveLength(1);
+    },
+  );
+});
+
 test.each([
   { change: "email", allowMultipleRegistrationsPerEmail: false },
   { change: "name", allowMultipleRegistrationsPerEmail: true },

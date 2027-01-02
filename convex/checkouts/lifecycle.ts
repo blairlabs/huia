@@ -854,8 +854,8 @@ export const prepare = internalMutation({
 /**
  * Uses up a submission's unused Verification code once closing an earlier payment found it already
  * paid, recording that payment's Checkout so a replay of the same submission returns its Ticket and
- * the code cannot open another Checkout. Does nothing when the code is already used or the
- * payment's Checkout is not completed.
+ * the code cannot open another Checkout. Accepts a matching replay of the same submission and
+ * rejects a code already consumed by a different submission or no longer valid.
  *
  * @throws {ConvexError} When the Event is not public or the Participant details are invalid, as `prepare` already checked.
  */
@@ -865,20 +865,31 @@ export const consumeCodeForPaidCheckout = internalMutation({
     const submissionKey = args.submissionKey.trim();
     const loaded = await loadCheckoutDraft(ctx, args, submissionKey);
 
-    if (Result.isFailure(loaded)) return;
+    if (Result.isFailure(loaded)) return { kind: "accepted" as const };
     const draft = loaded.success;
-
-    const paid = await checkoutByStripeSession(ctx, args.stripeSessionId);
-
-    if (paid?.detail.kind !== "completed") return;
 
     const check = await checkSubmissionCode(ctx, draft, args);
 
-    if (check.kind !== "verified") return;
+    if (check.kind === "code-rejected") return check;
 
     const fingerprint = await submissionFingerprint(ctx, draft, args.discountCode);
 
-    if (fingerprint === null) return;
+    if (check.kind === "replayed") {
+      if (
+        check.outcome.submissionKey !== submissionKey ||
+        check.outcome.fingerprint !== fingerprint
+      ) {
+        return usedVerificationCodeRejected();
+      }
+
+      return { kind: "accepted" as const };
+    }
+
+    const paid = await checkoutByStripeSession(ctx, args.stripeSessionId);
+
+    if (paid?.detail.kind !== "completed" || fingerprint === null) {
+      return { kind: "accepted" as const };
+    }
 
     await consumeVerificationCode(ctx, check.verificationCodeId, {
       flow: "checkout",
@@ -886,6 +897,8 @@ export const consumeCodeForPaidCheckout = internalMutation({
       fingerprint,
       completedCheckoutId: paid._id,
     });
+
+    return { kind: "accepted" as const };
   },
 });
 

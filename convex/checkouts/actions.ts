@@ -385,10 +385,19 @@ export const createCheckout = verifiedSubmissionAction({
 
       if (paid) {
         if (paid.submitted.kind === "registered") {
-          await ctx.runMutation(internal.checkouts.lifecycle.consumeCodeForPaidCheckout, {
-            ...args,
-            stripeSessionId: paid.stripeSessionId,
-          });
+          const consumed = await ctx.runMutation(
+            internal.checkouts.lifecycle.consumeCodeForPaidCheckout,
+            { ...args, stripeSessionId: paid.stripeSessionId },
+          );
+
+          switch (consumed.kind) {
+            case "accepted":
+              return paid.submitted;
+            case "code-rejected":
+              return consumed;
+            default:
+              return casesHandled(consumed, "Unknown verification code consumption outcome");
+          }
         }
 
         return paid.submitted;

@@ -31,7 +31,7 @@ export const forEvent = memberQuery({
 });
 
 /**
- * Return the Organisation's daily Registration counts for its latest days that have any, newest first and enough to cover the registration history window. It sums each day's rows: one per shard, plus one unsharded row written before the rollup was sharded.
+ * Return the Organisation's daily Registration counts for its latest days that have any, newest first and enough to cover the registration history window. It sums each day's rows, one per shard.
  *
  * It needs no `today`, so the dashboard can ask before it knows the Organisation's time zone.
  */
@@ -45,7 +45,7 @@ export const dailyRegistrationsForOrg = memberQuery({
       .query("registrationDays")
       .withIndex("by_org_and_day_and_shard", (q) => q.eq("orgId", ctx.org._id))
       .order("desc")
-      .take(days * (REGISTRATION_DAY_SHARDS + 1));
+      .take(days * REGISTRATION_DAY_SHARDS);
 
     const counts = new Map<number, number>();
 

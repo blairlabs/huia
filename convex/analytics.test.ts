@@ -4,11 +4,7 @@ import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { insertEvent } from "@/convex/events/edit";
-import {
-  insertAdmin,
-  insertOrganization,
-  insertRegistration,
-} from "@/convex/test/huiaFixtures.testHelper";
+import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
 import { insertRegistrationWithTicket } from "@/convex/lib/registrations";
 import { REGISTRATION_DAY_SHARDS } from "@/convex/lib/registrationDays";
 import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
@@ -181,39 +177,6 @@ test("daily registrations spread one day over shards and stay exact through a bu
   ]);
 });
 
-test("deleting a Registration counted before sharding takes it from the day's unsharded row", async () => {
-  const { t, orgId, asAdmin } = await setUpOrganization();
-  const today = todayInTimeZone(DEFAULT_TIME_ZONE);
-
-  const { eventId, legacyId } = await t.run(async (ctx) => {
-    const id = await insertEvent(ctx, { orgId, name: "Meetup", status: "open" });
-    const event = await ctx.db.get("events", id);
-
-    if (!event) throw new Error("Event missing");
-
-    const { registration } = await insertRegistration(ctx, { event });
-
-    await ctx.db.insert("registrationDays", { orgId, day: today, count: 2 });
-
-    return { eventId: id, legacyId: registration._id };
-  });
-
-  await registerOnce(t, eventId, "sharded@example.com");
-
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, {})).toEqual([
-    { day: today, count: 3 },
-  ]);
-
-  await asAdmin.mutation(api.registrations.remove, { registrationId: legacyId });
-
-  const rows = await t.run(async (ctx) => await ctx.db.query("registrationDays").take(3));
-
-  expect(rows.map(({ shard, count }) => ({ sharded: shard !== undefined, count }))).toEqual([
-    { sharded: false, count: 1 },
-    { sharded: true, count: 1 },
-  ]);
-});
-
 test("daily registrations cover the 60 days the overview shows, even with two days ahead of today, and stop there", async () => {
   const { t, orgId, asAdmin } = await setUpOrganization();
   const today = todayInTimeZone(DEFAULT_TIME_ZONE);
@@ -280,7 +243,16 @@ test("a Registration is removed from the day it was counted on after the time zo
   const registrationId = await registerOnce(t, eventId, "first@example.com");
 
   await t.run(async (ctx) => {
-    await ctx.db.insert("registrationDays", { orgId, day: today - DAY_MS, count: 5 });
+    const registration = await ctx.db.get("registrations", registrationId);
+
+    if (!registration) throw new Error("Registration missing");
+
+    await ctx.db.insert("registrationDays", {
+      orgId,
+      day: today - DAY_MS,
+      shard: registration.createdDayShard,
+      count: 5,
+    });
     await ctx.db.patch("organizations", orgId, { timeZone: "Pacific/Honolulu" });
   });
   await asAdmin.mutation(api.registrations.remove, { registrationId });

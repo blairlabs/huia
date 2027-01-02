@@ -169,7 +169,7 @@ function ChangedMeanwhileCallout({
         {value === "" ? "Cleared while you were editing." : "Changed while you were editing:"}
       </AlertTitle>
       {value === "" ? null : (
-        <AlertDescription className="min-w-0">
+        <AlertDescription>
           <p className="max-h-24 select-text overflow-y-auto whitespace-pre-wrap break-words text-foreground">
             {value}
           </p>
@@ -246,20 +246,22 @@ function EditParticipantFields({
             <field.TextField id={`participant-${reg._id}-name`} label="Name" required autoFocus />
           )}
         </form.AppField>
-        <form.Subscribe selector={(state) => nameClashes(state.values, opened, changedMeanwhile)}>
-          {(clashing) =>
-            clashing && changedName !== undefined ? (
-              <ChangedMeanwhileCallout
-                label="Name"
-                value={changedName}
-                onUse={() => {
-                  form.setFieldValue("attendeeName", changedName);
-                  onChangedMeanwhile({ ...changedMeanwhile, attendeeName: undefined });
-                }}
-              />
-            ) : null
-          }
-        </form.Subscribe>
+        {changedName === undefined ? null : (
+          <form.Subscribe selector={(state) => nameClashes(state.values, opened, changedMeanwhile)}>
+            {(clashing) =>
+              clashing ? (
+                <ChangedMeanwhileCallout
+                  label="Name"
+                  value={changedName}
+                  onUse={() => {
+                    form.setFieldValue("attendeeName", changedName);
+                    onChangedMeanwhile({ ...changedMeanwhile, attendeeName: undefined });
+                  }}
+                />
+              ) : null
+            }
+          </form.Subscribe>
+        )}
       </Stack>
       <Stack gap={2}>
         <form.AppField name="attendeeEmail">
@@ -272,20 +274,24 @@ function EditParticipantFields({
             />
           )}
         </form.AppField>
-        <form.Subscribe selector={(state) => emailClashes(state.values, opened, changedMeanwhile)}>
-          {(clashing) =>
-            clashing && changedEmail !== undefined ? (
-              <ChangedMeanwhileCallout
-                label="Email"
-                value={changedEmail}
-                onUse={() => {
-                  form.setFieldValue("attendeeEmail", changedEmail);
-                  onChangedMeanwhile({ ...changedMeanwhile, attendeeEmail: undefined });
-                }}
-              />
-            ) : null
-          }
-        </form.Subscribe>
+        {changedEmail === undefined ? null : (
+          <form.Subscribe
+            selector={(state) => emailClashes(state.values, opened, changedMeanwhile)}
+          >
+            {(clashing) =>
+              clashing ? (
+                <ChangedMeanwhileCallout
+                  label="Email"
+                  value={changedEmail}
+                  onUse={() => {
+                    form.setFieldValue("attendeeEmail", changedEmail);
+                    onChangedMeanwhile({ ...changedMeanwhile, attendeeEmail: undefined });
+                  }}
+                />
+              ) : null
+            }
+          </form.Subscribe>
+        )}
       </Stack>
       {soleSession ? (
         <form.AppField name={`sessionCheckIns.${soleSession.id}`}>
@@ -331,31 +337,33 @@ function EditParticipantFields({
         return (
           <Stack key={_id} gap={2}>
             <ParticipantAnswerField regId={reg._id} participantField={participantField} />
-            <form.Subscribe
-              selector={(state) => answerClashes(_id, state.values, opened, changedMeanwhile)}
-            >
-              {(clashing) =>
-                clashing && changed !== undefined ? (
-                  <ChangedMeanwhileCallout
-                    label={label}
-                    value={formatAnswer(changed, options)}
-                    onUse={() => {
-                      // SAFETY: the path is built from the answer field id and matches the form's answer path, as in ParticipantAnswerField.
-                      form.setFieldValue(
-                        `answers.${_id}` as `answers.${string}`,
-                        initialAnswer(changed),
-                      );
-                      onChangedMeanwhile({
-                        ...changedMeanwhile,
-                        answers: Object.fromEntries(
-                          Object.entries(answers ?? {}).filter(([fieldId]) => fieldId !== _id),
-                        ),
-                      });
-                    }}
-                  />
-                ) : null
-              }
-            </form.Subscribe>
+            {changed === undefined ? null : (
+              <form.Subscribe
+                selector={(state) => answerClashes(_id, state.values, opened, changedMeanwhile)}
+              >
+                {(clashing) =>
+                  clashing ? (
+                    <ChangedMeanwhileCallout
+                      label={label}
+                      value={formatAnswer(changed, options)}
+                      onUse={() => {
+                        // SAFETY: the path is built from the answer field id and matches the form's answer path, as in ParticipantAnswerField.
+                        form.setFieldValue(
+                          `answers.${_id}` as `answers.${string}`,
+                          initialAnswer(changed),
+                        );
+                        onChangedMeanwhile({
+                          ...changedMeanwhile,
+                          answers: Object.fromEntries(
+                            Object.entries(answers ?? {}).filter(([fieldId]) => fieldId !== _id),
+                          ),
+                        });
+                      }}
+                    />
+                  ) : null
+                }
+              </form.Subscribe>
+            )}
           </Stack>
         );
       })}

@@ -7,6 +7,7 @@ const STORAGE_KEY = "huia:unconfirmed-check-ins";
 
 /** A Check-in the server hasn't answered: IDs only, never a name, email or QR code. */
 const unconfirmedCheckInSchema = z.object({
+  attemptId: z.string(),
   userId: z.string(),
   eventId: z.string(),
   sessionId: z.string(),
@@ -46,12 +47,9 @@ export function unconfirmedCheckInsQuery(userId: string, eventId: string) {
       const own = readNote().filter((checkIn) => checkIn.userId === userId);
       writeNote(own);
 
-      return own.filter(
-        (checkIn, index) =>
-          checkIn.eventId === eventId &&
-          own.findIndex((other) => isSameCheckIn(other, checkIn)) === index,
-      );
+      return own.filter((checkIn) => checkIn.eventId === eventId);
     },
+    networkMode: "always",
     staleTime: "static",
     gcTime: Infinity,
   });
@@ -59,10 +57,11 @@ export function unconfirmedCheckInsQuery(userId: string, eventId: string) {
 
 /** Notes a Check-in in this tab until `call` is answered, either way. One that names no user, session or Ticket isn't noted. */
 export async function noteUntilAnswered<A>(
-  checkIn: Partial<UnconfirmedCheckIn>,
+  checkIn: Partial<Omit<UnconfirmedCheckIn, "attemptId">>,
   call: () => Promise<A>,
 ): Promise<A> {
-  const noted = unconfirmedCheckInSchema.safeParse(checkIn).data;
+  const attemptId = crypto.randomUUID();
+  const noted = unconfirmedCheckInSchema.safeParse({ ...checkIn, attemptId }).data;
 
   if (!noted) return await call();
 
@@ -71,16 +70,15 @@ export async function noteUntilAnswered<A>(
   try {
     return await call();
   } finally {
-    const note = readNote();
-    const index = note.findIndex((other) => isSameCheckIn(other, noted));
-
-    writeNote(note.filter((_, position) => position !== index));
+    forgetCheckIns([noted]);
   }
 }
 
-/** Forgets Check-ins that turned out to be recorded, or that the person dismissed. */
-export function forgetCheckIns(settled: readonly TicketSession[]): void {
-  writeNote(readNote().filter((checkIn) => !settled.some((one) => isSameCheckIn(one, checkIn))));
+/** Forgets Check-ins that were answered, turned out to be recorded, or that the person dismissed. Another attempt for the same Ticket stays noted. */
+export function forgetCheckIns(settled: readonly UnconfirmedCheckIn[]): void {
+  const attempts = new Set(settled.map(({ attemptId }) => attemptId));
+
+  writeNote(readNote().filter(({ attemptId }) => !attempts.has(attemptId)));
 }
 
 /** Forgets every noted Check-in, for signing out. */

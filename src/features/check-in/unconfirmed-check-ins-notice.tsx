@@ -57,8 +57,22 @@ export function UnconfirmedCheckInsNotice({
 
   if (!unconfirmed?.length) return null;
 
-  const isMultiSession = isMultiSessionEvent(event);
-  const rows = missing?.filter((one) => unconfirmed.some((checkIn) => isSameCheckIn(checkIn, one)));
+  const rows = missing?.filter(
+    (one, index) =>
+      unconfirmed.some((checkIn) => isSameCheckIn(checkIn, one)) &&
+      missing.findIndex((other) => isSameCheckIn(other, one)) === index,
+  );
+
+  if (rows?.length === 0) return null;
+
+  const sessionLabel = (sessionId: string) => {
+    if (!isMultiSessionEvent(event)) return "";
+    const name = findCheckInSession(event.checkInSessions, sessionId)?.name ?? "deleted session";
+
+    return sessionId === event.activeCheckInSessionId
+      ? ` (${name})`
+      : ` (${name}, not the active session)`;
+  };
 
   return (
     <Alert variant="warning">
@@ -67,15 +81,13 @@ export function UnconfirmedCheckInsNotice({
       </AlertTitle>
       <AlertDescription>
         {rows
-          ? "Huia reloaded before these check-ins went through. Scan the ticket again or look the person up."
+          ? "Huia reloaded before these check-ins were confirmed. Scan the ticket again or look the person up."
           : "Huia reloaded before they were confirmed. Waiting for the connection to check."}
         {rows?.map(({ attendeeName, ...checkIn }) => (
           <Row key={`${checkIn.ticketId}:${checkIn.sessionId}`} className="justify-between">
             <span className="min-w-0 font-medium wrap-anywhere text-foreground">
               {attendeeName ?? "A ticket that isn't for this event"}
-              {isMultiSession
-                ? ` (${findCheckInSession(event.checkInSessions, checkIn.sessionId)?.name ?? "deleted session"})`
-                : null}
+              {sessionLabel(checkIn.sessionId)}
             </span>
             <Row gap={1} className="shrink-0">
               {attendeeName ? (

@@ -288,6 +288,22 @@ test("after a reload, a scan that never reached the server is named without havi
   await until(() => expect(after.notice()).toContain("Wiremu Pene"));
 });
 
+test("dismissing a person keeps the note of a retry that is still waiting", async () => {
+  const before = await loadPage();
+  await before.checkInByLookup("Ana");
+  await before.close();
+
+  const retry = await loadPage();
+  await until(() => expect(retry.notice()).toContain("Ana Tui"));
+  await retry.checkInByLookup("Ana");
+  retry.click("Dismiss");
+  await until(() => expect(retry.notice()).toBeNull());
+  await retry.close();
+
+  const after = await loadPage();
+  await until(() => expect(after.notice()).toContain("Ana Tui"));
+});
+
 test("a check-in recorded before the reload is never called failed, even once it is undone", async () => {
   const before = await loadPage();
   await before.checkInByLookup("Ana");

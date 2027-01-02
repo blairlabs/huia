@@ -1,6 +1,6 @@
-diff --git a/dist/authorize-J-KKLn2h.mjs b/dist/authorize-J-KKLn2h.mjs
---- a/dist/authorize-J-KKLn2h.mjs
-+++ b/dist/authorize-J-KKLn2h.mjs
+diff --git a/dist/authorize-CLD6hoUb.mjs b/dist/authorize-CLD6hoUb.mjs
+--- a/dist/authorize-CLD6hoUb.mjs
++++ b/dist/authorize-CLD6hoUb.mjs
 @@ -7203,6 +7203,11 @@
  		error_description: "token not found",
  		error: "invalid_request"

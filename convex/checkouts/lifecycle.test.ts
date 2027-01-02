@@ -355,6 +355,35 @@ test("retrying a completed submission returns the original ticket", async () => 
   expect(retry).toEqual({ kind: "registered", accessToken: accessTokenOf(completed) });
 });
 
+test("retrying a completed submission whose registration was deleted opens no second payment", async () => {
+  const { t, event, prepared, submissionKey } = await preparePaidCheckout("ana@example.com", {
+    allowMultipleRegistrationsPerEmail: false,
+  });
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_deleted_registration",
+  });
+  await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_deleted_registration",
+  });
+  await t.run(async (ctx) => {
+    for (const ticket of await ctx.db.query("tickets").take(10)) {
+      await ctx.db.delete("tickets", ticket._id);
+      await ctx.db.delete("registrations", ticket.registrationId);
+    }
+  });
+
+  await expect(prepareForEvent(t, event.slug, "ana@example.com", submissionKey)).rejects.toThrow(
+    "Checkout refused: TicketUnavailable",
+  );
+  expect(await checkoutsForEmail(t, "ana@example.com")).toHaveLength(1);
+
+  await expect(prepareForEvent(t, event.slug, "ana@example.com")).resolves.toMatchObject({
+    kind: "paid",
+  });
+});
+
 test("retrying the same submission reuses its Checkout inside the attach lease", async () => {
   const { t, event, prepared, submissionKey } = await preparePaidCheckout("ana@example.com", {
     allowMultipleRegistrationsPerEmail: false,
@@ -417,6 +446,39 @@ test("a payment that arrives after the Checkout expired still registers when a s
   expect(state.registrations).toHaveLength(1);
   expect(state.event?.registeredCount).toBe(1);
   expect(state.event?.heldCount).toBe(0);
+});
+
+test("a late payment for a submission key that already bought a ticket is refunded", async () => {
+  const { t, prepared, submissionKey } = await preparePaidCheckout("ana@example.com", {
+    allowMultipleRegistrationsPerEmail: true,
+  });
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_late_first",
+  });
+
+  vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
+
+  const second = await prepareForEvent(t, prepared.eventSlug, "ana.new@example.com", submissionKey);
+
+  if (second.kind !== "paid") throw new Error("Expected a paid checkout");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: second.checkoutId,
+    stripeSessionId: "cs_second",
+  });
+
+  const paid = await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_second",
+  });
+
+  expect(paid.kind).toBe("registered");
+  await expect(
+    t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_late_first" }),
+  ).resolves.toEqual({ kind: "refunded" });
+  expect(await t.run(async (ctx) => (await ctx.db.query("registrations").take(5)).length)).toBe(1);
 });
 
 test("a payment that arrives after the Checkout expired is refunded when the event is full", async () => {

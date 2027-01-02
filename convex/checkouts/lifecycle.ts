@@ -59,6 +59,7 @@ import { verificationCodeSchema } from "@/shared/verification-code";
 import { orgCountry } from "@/shared/phone";
 import { allowlistGate } from "@/convex/lib/allowlist";
 import { logSweep, writeLog } from "@/convex/lib/log";
+import { casesHandled } from "@/shared/defects";
 
 /** Compares Checkout details with answers sorted by field ID, because Convex stores object keys sorted while a submission lists them in display order. */
 function checkoutFingerprint(input: {
@@ -95,35 +96,78 @@ function fingerprintOfCheckout(checkout: Doc<"checkoutSessions">): string {
 /** Fingerprint of a submitted Checkout's details, or `null` when its Discount Code does not exist. */
 async function submissionFingerprint(
   ctx: MutationCtx,
-  eventId: Id<"events">,
-  details: { name: string; email: string; fieldValues: FieldValues; discountCode?: string },
+  draft: CheckoutDraft,
+  discountCode: string | undefined,
 ): Promise<string | null> {
-  if (!details.discountCode?.trim()) return checkoutFingerprint(details);
+  const details = { name: draft.name, email: draft.email, fieldValues: draft.fieldValues };
 
-  const codeDoc = await findDiscountCode(ctx, eventId, details.discountCode);
+  if (!discountCode?.trim()) return checkoutFingerprint(details);
+
+  const codeDoc = await findDiscountCode(ctx, draft.event._id, discountCode);
 
   return codeDoc ? checkoutFingerprint({ ...details, discountCodeId: codeDoc._id }) : null;
 }
 
-async function completedAttemptAccessToken(
+/** Checks a Checkout submission's Verification code against its Event and email. */
+async function checkSubmissionCode(
   ctx: MutationCtx,
-  forSubmission: Doc<"checkoutSessions">[],
-  fingerprint: string,
-  now: number,
-): Promise<string | null> {
-  const completed = forSubmission.flatMap((checkout) => {
-    const state = deriveCheckoutState(checkout, now);
+  target: { eventId: Id<"events">; email: string },
+  args: { verificationCode: string; verificationRequest: string },
+) {
+  return await checkVerificationCodeFor(
+    ctx,
+    {
+      eventId: target.eventId,
+      email: target.email,
+      code: parseOrThrow(verificationCodeSchema, args.verificationCode),
+      request: args.verificationRequest,
+    },
+    "checkout",
+  );
+}
 
-    return state.kind === "completed" ? [{ checkout, registrationId: state.registrationId }] : [];
-  });
+/** A completed Checkout of an Event's submission key, however many attempts the key made. */
+async function findCompletedForSubmission(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+  submissionKey: string,
+): Promise<Doc<"checkoutSessions"> | null> {
+  return await ctx.db
+    .query("checkoutSessions")
+    .withIndex("by_event_and_submission_key_and_status", (q) =>
+      q.eq("eventId", eventId).eq("submissionKey", submissionKey).eq("status", "completed"),
+    )
+    .first();
+}
 
-  const registrationId = completed.find(
-    ({ checkout }) => fingerprintOfCheckout(checkout) === fingerprint,
-  )?.registrationId;
+/** What a completed Checkout bought, with no `accessToken` once its Ticket is deleted, or `null` when the Checkout is not completed. */
+async function completedCheckoutTicket(
+  ctx: MutationCtx,
+  checkout: Doc<"checkoutSessions">,
+): Promise<{ accessToken: string | undefined } | null> {
+  if (checkout.detail.kind !== "completed") return null;
 
-  if (!registrationId) return null;
+  return {
+    accessToken: (await ticketForRegistration(ctx, checkout.detail.registrationId))?.accessToken,
+  };
+}
 
-  return (await ticketForRegistration(ctx, registrationId))?.accessToken ?? null;
+/** What a submission already bought: the earlier payment its Verification code found paid, else its own key's completed Checkout. One key never pays twice. */
+async function alreadyBought(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+  submissionKey: string,
+  paidCheckoutId: Id<"checkoutSessions"> | undefined,
+): Promise<{ accessToken: string | undefined } | null> {
+  if (paidCheckoutId) {
+    const paid = await ctx.db.get("checkoutSessions", paidCheckoutId);
+
+    return (paid && (await completedCheckoutTicket(ctx, paid))) ?? { accessToken: undefined };
+  }
+
+  const completed = await findCompletedForSubmission(ctx, eventId, submissionKey);
+
+  return completed ? await completedCheckoutTicket(ctx, completed) : null;
 }
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
@@ -188,6 +232,7 @@ export type CheckoutRefusalReason =
   | "PaymentNotRequired"
   | "CheckoutInProgress"
   | "TooManyCheckouts"
+  | "TicketUnavailable"
   | "StripeNotConfigured";
 
 /** Failure returned when a Checkout submission is refused before anything is written. */
@@ -290,12 +335,22 @@ async function loadLiveAttemptsForEmail(
   });
 }
 
-function hasAttachedCheckout(competing: Doc<"checkoutSessions">[], now: number): boolean {
+function isAttachingCheckout(competing: Doc<"checkoutSessions">[], now: number): boolean {
   return competing.some((checkout) => {
     const state = deriveCheckoutState(checkout, now);
 
-    return state.kind === "pending" && state.stripeSession.kind !== "unattached";
+    return state.kind === "pending" && state.stripeSession.kind === "attaching";
   });
+}
+
+/** Stripe sessions of Checkouts about to be replaced that have not been confirmed closed, so they could still take a payment. */
+function openReplacedSessions(
+  replaced: Doc<"checkoutSessions">[],
+  closedSessionIds: readonly string[],
+) {
+  return replaced.flatMap(({ stripeSessionId }) =>
+    stripeSessionId && !closedSessionIds.includes(stripeSessionId) ? [stripeSessionId] : [],
+  );
 }
 
 async function loadAllowedAttempts(
@@ -318,7 +373,7 @@ async function loadAllowedAttempts(
 
   const competing = draft.event.allowMultipleRegistrationsPerEmail ? [] : pendingForEmail;
 
-  if (hasAttachedCheckout(competing, now)) return checkoutRefused("CheckoutInProgress");
+  if (isAttachingCheckout(competing, now)) return checkoutRefused("CheckoutInProgress");
 
   if (
     draft.event.allowMultipleRegistrationsPerEmail &&
@@ -410,16 +465,14 @@ function findReusableCheckout(
   );
 }
 
+/** Expires replaced Checkouts whose Stripe sessions are already confirmed closed, so none needs closing again. */
 async function expireSupersededAttempts(
   ctx: MutationCtx,
   attempts: Doc<"checkoutSessions">[],
-  reusableId: Id<"checkoutSessions"> | undefined,
   now: number,
 ): Promise<void> {
   for (const superseded of attempts) {
-    if (superseded._id === reusableId) continue;
-
-    await applyCheckoutEventById(ctx, superseded._id, { type: "checkout-superseded", now });
+    await applyCheckoutEventById(ctx, superseded._id, { type: "checkout-expired", now });
   }
 }
 
@@ -431,14 +484,22 @@ async function hasSeatForAttempt(
   return (await reserveSeats(ctx, event, 1, { releasedHolds: seatHoldCount(attempts) })) !== null;
 }
 
+/** Picks the Checkout a submission continues. A replayed Verification code only resumes its own open Checkout, never replacing another or opening a new one. */
 async function chooseCheckoutAttempt(
   ctx: MutationCtx,
   draft: CheckoutDraft,
   price: CheckoutPrice,
   fingerprint: string,
   attempts: CheckoutAttempts,
+  closedSessionIds: readonly string[],
+  verificationCode: "unused" | "replayed",
   now: number,
-): Promise<{ kind: "full" } | { kind: "chosen"; reusable?: Doc<"checkoutSessions"> }> {
+): Promise<
+  | { kind: "full" }
+  | { kind: "checkouts-to-close"; stripeSessionIds: string[] }
+  | { kind: "chosen"; reusable?: Doc<"checkoutSessions"> }
+  | ReturnType<typeof usedVerificationCodeRejected>
+> {
   const reusable = findReusableCheckout(
     attempts.pendingForSubmission,
     draft.event._id,
@@ -447,11 +508,20 @@ async function chooseCheckoutAttempt(
     now,
   );
 
+  const replaced = supersededAttempts(attempts).filter(({ _id }) => _id !== reusable?._id);
+
+  if (verificationCode === "replayed" && (!reusable || replaced.length > 0))
+    return usedVerificationCodeRejected();
+
   if (!reusable && !(await hasSeatForAttempt(ctx, draft.event, attempts))) {
     return { kind: "full" };
   }
 
-  await expireSupersededAttempts(ctx, supersededAttempts(attempts), reusable?._id, now);
+  const stripeSessionIds = openReplacedSessions(replaced, closedSessionIds);
+
+  if (stripeSessionIds.length > 0) return { kind: "checkouts-to-close", stripeSessionIds };
+
+  await expireSupersededAttempts(ctx, replaced, now);
 
   return { kind: "chosen", reusable };
 }
@@ -601,9 +671,16 @@ async function findCheckout(
  * Capacity), reuses an eligible completed or pending Checkout attempt when possible, and either
  * creates a free Registration or a pending paid Checkout, with a Seat hold when Capacity is
  * limited. A replay of a used Verification code continues only for the same submission key and
- * details, skipping the Allowlist and never spending an attempt on the used code.
+ * details, skipping the Allowlist and never spending an attempt on the used code, and only returns
+ * that key's Ticket, the Ticket of an earlier payment its first use found already paid, or resumes
+ * its own open Checkout without replacing another.
  *
- * @returns `checkout-refused` with a reason when the Event is closed or free, another Checkout for the email is in progress or over the cap, or Stripe is not configured; nothing is written in that case.
+ * When the submission would replace open payments, from its own key or the same email, it writes
+ * nothing, leaves the code unused and returns `checkouts-to-close`. The caller closes those Stripe
+ * sessions and calls again with their IDs in `closedSessionIds`, which moves the holds to the new
+ * Checkout at once, unless Stripe's expiry webhook released them first.
+ *
+ * @returns `checkout-refused` with a reason when the Event is closed or free, another Checkout for the email is still opening or over the cap, the submission key's Ticket was deleted, or Stripe is not configured; nothing is written in that case.
  * @throws {ConvexError} When the submission key or Participant details are invalid, or when an exhausted Discount Code must roll back writes already made.
  */
 export const prepare = internalMutation({
@@ -617,6 +694,7 @@ export const prepare = internalMutation({
     verificationCode: v.string(),
     verificationRequest: v.string(),
     allowlistRevision: v.union(v.number(), v.null()),
+    closedSessionIds: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     const submissionKey = args.submissionKey.trim();
@@ -629,25 +707,15 @@ export const prepare = internalMutation({
     if (Result.isFailure(loaded)) return refusedCheckout(loaded.failure);
     const draft = loaded.success;
 
-    const check = await checkVerificationCodeFor(
+    const check = await checkSubmissionCode(
       ctx,
-      {
-        eventId: draft.event._id,
-        email: draft.email,
-        code: parseOrThrow(verificationCodeSchema, args.verificationCode),
-        request: args.verificationRequest,
-      },
-      "checkout",
+      { eventId: draft.event._id, email: draft.email },
+      args,
     );
 
     if (check.kind === "code-rejected") return check;
 
-    const submitted = await submissionFingerprint(ctx, draft.event._id, {
-      name: draft.name,
-      email: draft.email,
-      fieldValues: draft.fieldValues,
-      discountCode: args.discountCode,
-    });
+    const submitted = await submissionFingerprint(ctx, draft, args.discountCode);
 
     if (
       check.kind === "replayed" &&
@@ -662,14 +730,20 @@ export const prepare = internalMutation({
     const refundPolicyUrl = org?.refundPolicyUrl ?? null;
 
     if (submitted !== null) {
-      const completedAccessToken = await completedAttemptAccessToken(
+      const completed = await alreadyBought(
         ctx,
-        draft.attempts,
-        submitted,
-        now,
+        draft.event._id,
+        submissionKey,
+        check.kind === "replayed" ? check.outcome.completedCheckoutId : undefined,
       );
 
-      if (completedAccessToken) {
+      if (completed) {
+        const { accessToken } = completed;
+
+        if (!accessToken) {
+          return { kind: "checkout-refused" as const, reason: "TicketUnavailable" as const };
+        }
+
         if (unusedCodeId) {
           await consumeVerificationCode(ctx, unusedCodeId, {
             flow: "checkout",
@@ -678,7 +752,7 @@ export const prepare = internalMutation({
           });
         }
 
-        return { kind: "registered" as const, accessToken: completedAccessToken };
+        return { kind: "registered" as const, accessToken };
       }
     }
 
@@ -740,9 +814,28 @@ export const prepare = internalMutation({
       discountCodeId: price.discount?.codeId,
     });
 
-    const chosen = await chooseCheckoutAttempt(ctx, draft, price, fingerprint, attempts, now);
+    const chosen = await chooseCheckoutAttempt(
+      ctx,
+      draft,
+      price,
+      fingerprint,
+      attempts,
+      args.closedSessionIds ?? [],
+      unusedCodeId === null ? "replayed" : "unused",
+      now,
+    );
 
-    if (chosen.kind === "full") return chosen;
+    if (chosen.kind === "checkouts-to-close") {
+      return {
+        ...chosen,
+        eventId: draft.event._id,
+        email: draft.email,
+        submissionKey,
+        fingerprint,
+      };
+    }
+
+    if (chosen.kind !== "chosen") return chosen;
 
     if (unusedCodeId) {
       await consumeVerificationCode(ctx, unusedCodeId, {
@@ -765,6 +858,59 @@ export const prepare = internalMutation({
     const created = await createPaidCheckout(ctx, draft, price, now);
 
     return { ...paidCheckoutResult(draft.event, draft, refundPolicyUrl), ...created };
+  },
+});
+
+/**
+ * Uses up a submission's unused Verification code once closing an earlier payment found it already
+ * paid, recording that payment's Checkout so a replay of the same submission returns its Ticket and
+ * the code cannot open another Checkout. Returns `accepted` only after consuming the code or
+ * confirming a matching replay, and rejects any other state.
+ *
+ * @throws {ConvexError} When `verificationCode` is malformed.
+ */
+export const consumeCodeForPaidCheckout = internalMutation({
+  args: {
+    eventId: v.id("events"),
+    email: v.string(),
+    submissionKey: v.string(),
+    fingerprint: v.string(),
+    verificationCode: v.string(),
+    verificationRequest: v.string(),
+    stripeSessionId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const check = await checkSubmissionCode(
+      ctx,
+      { eventId: args.eventId, email: args.email },
+      args,
+    );
+
+    if (check.kind === "code-rejected") return check;
+
+    if (check.kind === "replayed") {
+      if (
+        check.outcome.submissionKey !== args.submissionKey ||
+        check.outcome.fingerprint !== args.fingerprint
+      ) {
+        return usedVerificationCodeRejected();
+      }
+
+      return { kind: "accepted" as const };
+    }
+
+    const paid = await checkoutByStripeSession(ctx, args.stripeSessionId);
+
+    if (paid?.detail.kind !== "completed") return usedVerificationCodeRejected();
+
+    await consumeVerificationCode(ctx, check.verificationCodeId, {
+      flow: "checkout",
+      submissionKey: args.submissionKey,
+      fingerprint: args.fingerprint,
+      completedCheckoutId: paid._id,
+    });
+
+    return { kind: "accepted" as const };
   },
 });
 
@@ -828,8 +974,9 @@ export type CompletionOutcome = Infer<typeof completionOutcome>;
 
 /**
  * Idempotently completes a paid Stripe Checkout by creating its Registration and Ticket, or marks
- * the Checkout for overflow refund when the email already has a conflicting Registration or the
- * Event, Capacity, or Discount Code can no longer be fulfilled.
+ * the Checkout for overflow refund when its submission key already has a Ticket, the email already
+ * has a conflicting Registration, or the Event, Capacity, or Discount Code can no longer be
+ * fulfilled.
  *
  * @returns `registered` with the Ticket access token, `refunded`, `already-completed` when the Ticket is gone, or `checkout-missing` / `event-missing` so the caller can retry.
  */
@@ -878,7 +1025,17 @@ export const complete = internalMutation({
 
     const discountCodeId = discountUseToConsume(state);
 
+    const completedForSubmission = await findCompletedForSubmission(
+      ctx,
+      checkout.eventId,
+      checkout.submissionKey,
+    );
+
+    const ticketedForSubmission =
+      completedForSubmission !== null && completedForSubmission._id !== checkout._id;
+
     if (
+      ticketedForSubmission ||
       (await findConflictingRegistration(ctx, event, checkout.attendeeEmail)) ||
       (discountCodeId !== null && (await isDiscountCodeExhaustedById(ctx, discountCodeId)))
     ) {
@@ -962,6 +1119,53 @@ export const release = internalMutation({
     if (!checkout) return;
 
     await applyCheckoutEvent(ctx, checkout, { type: "checkout-expired", now: Date.now() });
+  },
+});
+
+const submittedPayment = v.object({
+  kind: v.literal("payment-submitted"),
+  stripeSessionId: v.string(),
+});
+
+const nothingToCancel = v.object({ kind: v.literal("nothing-to-cancel") });
+
+/** Result of cancelling a Checkout: its Seat hold was released, its payment was already submitted, it is still held because Stripe did not close it, or there was nothing to cancel. */
+export const checkoutCancellation = v.union(
+  v.object({ kind: v.literal("released") }),
+  submittedPayment,
+  v.object({ kind: v.literal("still-held") }),
+  nothingToCancel,
+);
+
+/** Finds what a Checkout has left to cancel: an open Stripe session, a payment already submitted, or nothing, also when the submission key did not open that Checkout. */
+export const cancellationTarget = internalQuery({
+  args: { submissionKey: v.string(), checkoutId: v.string() },
+  returns: v.union(
+    v.object({ kind: v.literal("pending"), stripeSessionId: v.string() }),
+    submittedPayment,
+    nothingToCancel,
+  ),
+  handler: async (ctx, { submissionKey, checkoutId }) => {
+    const id = ctx.db.normalizeId("checkoutSessions", checkoutId);
+    const checkout = id && (await ctx.db.get("checkoutSessions", id));
+
+    if (checkout?.submissionKey !== submissionKey || !checkout.stripeSessionId) {
+      return { kind: "nothing-to-cancel" as const };
+    }
+
+    const { status, stripeSessionId } = checkout;
+
+    switch (status) {
+      case "pending":
+        return { kind: "pending" as const, stripeSessionId };
+      case "completed":
+      case "refunded":
+        return { kind: "payment-submitted" as const, stripeSessionId };
+      case "expired":
+        return { kind: "nothing-to-cancel" as const };
+      default:
+        return casesHandled(status);
+    }
   },
 });
 

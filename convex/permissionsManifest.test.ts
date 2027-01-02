@@ -80,6 +80,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "badges:removeSponsorLogo": { kind: "member", permission: "badges:manage" },
   "badges:reorderSponsorLogos": { kind: "member", permission: "badges:manage" },
   "badges:saveTemplate": { kind: "member", permission: "badges:manage" },
+  "checkouts/actions:cancelCheckout": { kind: "public" },
   "checkouts/actions:createCheckout": { kind: "verified-submission" },
   "checkouts/actions:reconcilePayment": { kind: "public" },
   "checkouts/disputes:decideDisputedTicket": { kind: "member", permission: "participants:manage" },

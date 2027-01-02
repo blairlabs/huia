@@ -1094,39 +1094,3 @@ export const markNotificationsFailed = internalMutation({
     }
   },
 });
-
-/** Check suppression and hand off one queued Waitlist opening email. Only `sendWaitlistOpen` calls it: delete them together. */
-export const queueWaitlistOpenEmail = internalMutation({
-  args: { ...renderedWaitlistEmail.fields, notificationQueuedAt: v.number() },
-  handler: async (ctx, { notificationQueuedAt, ...rendered }) => {
-    await handOffWaitlistEmail(ctx, rendered, notificationQueuedAt);
-  },
-});
-
-/** Record a Waitlist opening email failure on an entry if its queued timestamp still matches. Only `sendWaitlistOpen` calls it: delete them together. */
-export const markNotificationFailed = internalMutation({
-  args: {
-    entryId: v.id("waitlistEntries"),
-    notificationQueuedAt: v.number(),
-    failure: waitlistNotificationFailureValidator,
-  },
-  handler: async (ctx, { entryId, notificationQueuedAt, failure }) => {
-    await failQueuedNotification(ctx, entryId, notificationQueuedAt, failure);
-  },
-});
-
-/** Release a queued Waitlist Entry notification back to `idle` when its queued timestamp matches. Only `sendWaitlistOpen` calls it: delete them together. */
-export const releaseQueuedNotification = internalMutation({
-  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.number() },
-  handler: async (ctx, { entryId, notificationQueuedAt }) => {
-    const entry = await ctx.db.get("waitlistEntries", entryId);
-
-    if (!entry) return;
-
-    await applyWaitlistNotificationEvent(ctx, entry, {
-      type: "queue-released",
-      at: Date.now(),
-      queuedAt: notificationQueuedAt,
-    });
-  },
-});

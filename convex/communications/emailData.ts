@@ -1,8 +1,6 @@
 import { v } from "convex/values";
 import { withRegistrationCounts } from "@/convex/lib/registrationCounts";
-import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalQuery } from "@/convex/_generated/server";
-import type { QueryCtx } from "@/convex/_generated/server";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { canEmailWaitlist } from "@/convex/lib/waitlistEmails";
 import { shouldNeverHappen } from "@/shared/defects";
@@ -47,23 +45,6 @@ export const confirmationData = internalQuery({
   },
 });
 
-/** Load what every opening email to an Event's Waitlist shares, or `null` when the Event is gone or can no longer email its Waitlist. */
-async function waitlistOpenEventData(ctx: QueryCtx, eventId: Id<"events">) {
-  const event = await ctx.db.get("events", eventId);
-
-  if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) return null;
-  const org = await ctx.db.get("organizations", event.orgId);
-
-  if (!org) return shouldNeverHappen("Missing organisation for event");
-
-  return {
-    eventName: event.name,
-    eventSlug: event.slug,
-    contactEmail: event.contactEmail ?? null,
-    brand: await emailBrandFor(ctx, org),
-  };
-}
-
 /** Load the Event details and still-queued recipients for part of a Waitlist opening batch, or `null` when the Event can no longer email its Waitlist. */
 export const waitlistOpenBatchData = internalQuery({
   args: {
@@ -72,9 +53,13 @@ export const waitlistOpenBatchData = internalQuery({
     notificationQueuedAt: v.number(),
   },
   handler: async (ctx, { eventId, entryIds, notificationQueuedAt }) => {
-    const event = await waitlistOpenEventData(ctx, eventId);
+    const event = await ctx.db.get("events", eventId);
 
-    if (!event) return null;
+    if (!event || !canEmailWaitlist(await withRegistrationCounts(ctx, event))) return null;
+
+    const org = await ctx.db.get("organizations", event.orgId);
+
+    if (!org) return shouldNeverHappen("Missing organisation for event");
 
     const entries = await Promise.all(
       entryIds.map((entryId) => ctx.db.get("waitlistEntries", entryId)),
@@ -83,37 +68,20 @@ export const waitlistOpenBatchData = internalQuery({
     const recipients = [];
 
     for (const entry of entries) {
-      if (!entry || !isQueuedAt(entry, notificationQueuedAt)) continue;
+      if (!entry || entry.notifiedAt !== undefined) continue;
+
+      if (entry.notificationQueuedAt !== notificationQueuedAt) continue;
+
       recipients.push({ entryId: entry._id, name: entry.name, email: entry.email });
     }
 
-    return { ...event, recipients };
-  },
-});
-
-/** Report whether a Waitlist Entry is still queued by the batch or job that set `notificationQueuedAt`. */
-function isQueuedAt(entry: Doc<"waitlistEntries">, notificationQueuedAt: number): boolean {
-  return entry.notifiedAt === undefined && entry.notificationQueuedAt === notificationQueuedAt;
-}
-
-/** Load the Waitlist opening email data for one entry, or `null` when the entry or Event is stale. Only `sendWaitlistOpen` calls it: delete them together. */
-export const waitlistOpenData = internalQuery({
-  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.number() },
-  handler: async (ctx, { entryId, notificationQueuedAt }) => {
-    const entry = await ctx.db.get("waitlistEntries", entryId);
-
-    if (!entry || !isQueuedAt(entry, notificationQueuedAt)) return null;
-
-    const event = await waitlistOpenEventData(ctx, entry.eventId);
-
-    return (
-      event && {
-        ...event,
-        recipientName: entry.name,
-        recipientEmail: entry.email,
-        notificationQueuedAt,
-      }
-    );
+    return {
+      eventName: event.name,
+      eventSlug: event.slug,
+      contactEmail: event.contactEmail ?? null,
+      brand: await emailBrandFor(ctx, org),
+      recipients,
+    };
   },
 });
 

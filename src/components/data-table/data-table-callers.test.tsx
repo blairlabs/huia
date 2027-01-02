@@ -21,10 +21,7 @@ import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { EventWithRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { DataTablePage } from "@/components/data-table/data-table-page";
-import {
-  sameDataTableRowInputs,
-  tableStateKey,
-} from "@/components/data-table/data-table-row-inputs";
+import { sameDataTableRowInputs } from "@/components/data-table/data-table-row-inputs";
 import type { DataTableRowInputs } from "@/components/data-table/data-table-row-inputs";
 import { AccessTable } from "@/features/access/access-table";
 import type { Person } from "@/features/access/access-types";
@@ -338,7 +335,6 @@ async function mountTable<P>(
       position,
       selected: row.getIsSelected(),
       cells: row.getVisibleCells(),
-      stateKey: tableStateKey(table()),
     };
   };
 
@@ -379,6 +375,12 @@ describe("participants table", () => {
   const rows = [registration(0), registration(1)];
   const listQuery = participantsListQuery(EVENT._id, FIRST_PAGE).queryKey;
 
+  const searchQuery = convexQuery(api.registrations.searchPage, {
+    eventId: EVENT._id,
+    term: "person",
+    paginationOpts: FIRST_PAGE,
+  }).queryKey;
+
   const props = {
     event: EVENT,
     fields: [FIELD],
@@ -404,6 +406,45 @@ describe("participants table", () => {
         table.rerender({ ...props, event: counted, fields: answered }),
       ),
     ).toEqual(NEITHER);
+  });
+
+  it("skips every row while a search loads, and shows its results unsorted", async () => {
+    const table = await mount();
+    const sorting = () => table.table().store.state.sorting;
+    const listSorting = sorting();
+
+    expect(listSorting).toEqual([{ id: "registered", desc: true }]);
+    expect(
+      await table.rowsRendered(() => table.rerender({ ...props, search: { q: "person" } })),
+    ).toEqual(NEITHER);
+
+    await table.setResult(searchQuery, page(rows));
+    expect(sorting()).toEqual([]);
+
+    expect(
+      await table.rowsRendered(() => table.rerender({ ...props, search: { q: "person 1" } })),
+    ).toEqual(NEITHER);
+    expect(sorting()).toEqual([]);
+
+    table.rerender(props);
+    expect(sorting()).toEqual(listSorting);
+  });
+
+  it("turns off the sorts a search or check-in filter can't use", async () => {
+    const { container, render } = await renderTable(ParticipantsDataTable, props, [
+      [listQuery, page(rows)],
+    ]);
+
+    const disabledSorts = () =>
+      [...container.querySelectorAll("thead button:disabled")].map((button) => button.textContent);
+
+    expect(disabledSorts()).toEqual([]);
+    await render({ ...props, search: { checkIn: "checked-in" } });
+    expect(disabledSorts()).toEqual(["Name", "Email"]);
+    await render({ ...props, search: { q: "person" } });
+    expect(disabledSorts()).toEqual(["Name", "Email", "Registered"]);
+    await render(props);
+    expect(disabledSorts()).toEqual([]);
   });
 
   it("re-renders rows when the organisation's time zone changes", async () => {
@@ -479,7 +520,7 @@ describe("waitlist table", () => {
   const props = { event: EVENT, search: {}, onSearchChange: () => {} };
   const listQuery = waitlistListQuery(EVENT._id, FIRST_PAGE).queryKey;
 
-  it("skips rows on an event update and re-renders them on time zone, selection and data changes", async () => {
+  it("skips rows on an event update or a new search, and re-renders them on time zone, selection and data changes", async () => {
     const table = await mountTable(WaitlistDataTable, props, [
       [TIME_ZONE_QUERY, AUCKLAND],
       [listQuery, page([waitlistEntry(0), waitlistEntry(1)])],
@@ -490,6 +531,10 @@ describe("waitlist table", () => {
         table.rerender({ ...props, event: { ...EVENT, waitlistCount: 3 } }),
       ),
     ).toEqual(NEITHER);
+    expect(
+      await table.rowsRendered(() => table.rerender({ ...props, search: { q: "person" } })),
+    ).toEqual(NEITHER);
+    table.rerender(props);
 
     const before = table.cellMarkup("joinedAt");
 
@@ -512,7 +557,7 @@ describe("payments table", () => {
   const props = { event: EVENT, search: {}, onSearchChange: () => {} };
   const listQuery = paymentsListQuery(EVENT._id, FIRST_PAGE).queryKey;
 
-  it("skips rows on an event update and re-renders them on time zone, selection and data changes", async () => {
+  it("skips rows on an event update or a new search, and re-renders them on time zone, selection and data changes", async () => {
     const table = await mountTable(PaymentsDataTable, props, [
       [TIME_ZONE_QUERY, AUCKLAND],
       [listQuery, page([payment(0), payment(1)])],
@@ -523,6 +568,10 @@ describe("payments table", () => {
         table.rerender({ ...props, event: { ...EVENT, registeredCount: 3 } }),
       ),
     ).toEqual(NEITHER);
+    expect(
+      await table.rowsRendered(() => table.rerender({ ...props, search: { q: "person" } })),
+    ).toEqual(NEITHER);
+    table.rerender(props);
 
     const before = table.cellMarkup("started");
 
@@ -544,7 +593,7 @@ describe("payments table", () => {
 });
 
 describe("audit log table", () => {
-  it("re-renders rows when the time zone, an entry or the sort order changes", async () => {
+  it("re-renders rows when the time zone or an entry changes, but not for the sort order alone", async () => {
     const listQuery = auditLogListQuery({ order: "desc" }, FIRST_PAGE).queryKey;
 
     const table = await mountTable(AuditLogTable, { timeZone: "Pacific/Auckland" }, [
@@ -564,7 +613,7 @@ describe("audit log table", () => {
       await table.rowsRendered(() =>
         act(() => table.table().setSorting([{ id: "time", desc: false }])),
       ),
-    ).toEqual(BOTH);
+    ).toEqual(NEITHER);
   });
 });
 
@@ -686,6 +735,7 @@ async function renderTable<P extends object>(
     itemAt([...container.querySelectorAll<HTMLTableRowElement>("tbody tr")], position);
 
   return {
+    container,
     row,
     render,
     /** Opens a row's menu and chooses `label`. */

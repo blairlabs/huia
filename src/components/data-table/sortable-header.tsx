@@ -7,17 +7,16 @@ import { ArrowUpDownIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
 const SORT_ICONS = { asc: ChevronUpIcon, desc: ChevronDownIcon, unsorted: ArrowUpDownIcon };
 
-/** Column header button that toggles TanStack Table sorting direction, or disables sorting with a tooltip when `disabledReason` is provided. */
+/** Column header button that toggles TanStack Table sorting direction, or disables sorting with a tooltip when the table's `sortDisabledReason` meta gives a reason. */
 export function SortableHeader<TData extends RowData>({
   label,
   column,
-  disabledReason,
 }: {
   label: string;
   column: Column<DataTableFeatures, TData>;
-  disabledReason?: string;
 }) {
   const sorted = column.getIsSorted();
+  const disabledReason = column.table.options.meta?.sortDisabledReason?.(column.id);
 
   const SortIcon = SORT_ICONS[sorted || "unsorted"];
 

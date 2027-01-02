@@ -68,7 +68,27 @@ updates:
         update-types:
           - minor
           - patch
+      effect:
+        patterns:
+          - effect
+          - "@effect/*"
+        update-types:
+          - minor
+          - patch
+      # oxlint must be the version vite-plus pins, or its JS plugins crash on every file.
+      # Dependabot skips the aliased `vite` in pnpm-workspace.yaml: set it by hand to the
+      # vite-plus-core that vite-plus pins, or tests load two copies of Vitest.
+      vite-plus:
+        patterns:
+          - vite-plus
+          - oxlint
+        update-types:
+          - minor
+          - patch
       dev-dependencies:
+        # Without a pattern, Dependabot ranks this group above the wildcard groups and takes their dev dependencies.
+        patterns:
+          - "*"
         dependency-type: development
         update-types:
           - minor

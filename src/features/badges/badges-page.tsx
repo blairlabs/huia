@@ -5,7 +5,6 @@ import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import type { FunctionReturnType } from "convex/server";
 import { toast, toastError } from "@/lib/toast";
 import { runClientEffect } from "@/lib/run-client-effect";
 import { FileCheckIcon, PrinterIcon } from "lucide-react";
@@ -44,8 +43,6 @@ import { countRegistrations } from "@/shared/seats";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 import { parseValidated } from "@/lib/schema-validator";
 
-type Template = FunctionReturnType<typeof api.badges.getTemplate>;
-
 /**
  * Page for editing and printing the selected Event's Badge Template.
  */
@@ -76,7 +73,6 @@ export function BadgesPage() {
     <BadgesEditor
       eventId={eventId}
       org={org}
-      template={template}
       registrations={registrations.page}
       participantCount={countRegistrations(event)}
       fields={fields}
@@ -87,23 +83,24 @@ export function BadgesPage() {
 function BadgesEditor({
   eventId,
   org,
-  template,
   registrations,
   participantCount,
   fields,
 }: {
   eventId: Id<"events">;
   org: OrgDoc;
-  template: Template;
   registrations: Registration[];
   participantCount: number;
   fields: ParticipantField[];
 }) {
   const saveTemplate = useMutation(api.badges.saveTemplate);
+  const { data: template = null } = useQuery(convexQuery(api.badges.getTemplate, { eventId }));
   const savedConfig = useMemo(() => savedBadgeConfig(template), [template]);
 
+  const [opened, setOpened] = useState(savedConfig);
+
   const form = useAppForm({
-    defaultValues: savedConfig,
+    defaultValues: opened,
     validators: { onSubmit: badgeConfigSchema },
     onSubmit: async () => {
       try {
@@ -117,15 +114,23 @@ function BadgesEditor({
   async function saveAndGetConfig(): Promise<boolean> {
     const value = form.state.values;
     parseValidated(badgeConfigSchema, value);
-    const saved = await saveTemplate({ eventId, ...value });
+    const saved = await saveTemplate({ eventId, ...value, opened });
 
     if (!saved) return false;
-    resetIfUnedited(form, value, templateToConfig(saved));
+    const config = templateToConfig(saved);
+    setOpened(config);
+    resetIfUnedited(form, value, config);
 
     return true;
   }
 
-  useSyncedForm(form, template?.updatedAt, eventId, () => savedConfig);
+  const edited = useSelector(form.store, (state) => !state.isDefaultValue);
+
+  useSyncedForm(form, `${template?.updatedAt} ${edited}`, eventId, () => {
+    setOpened(savedConfig);
+
+    return savedConfig;
+  });
 
   const { printBadges, batchOutput } = useBadgePrint();
   const testSheetTask = useExclusiveTask<{ kind: "printing-test-sheet" }>();

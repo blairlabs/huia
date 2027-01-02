@@ -33,10 +33,13 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     ignore:
-      # 1.95.x aborts vp lint on no-unsafe-class-instance-assignment: https://github.com/oxc-project/oxc/blob/main/CHANGELOG.md
-      - dependency-name: oxlint
-        versions:
-          - "1.95.x"
+      # Version 6 ships only .woff2 files, which crash fontkit when it renders badge and door list PDFs.
+      - dependency-name: "@fontsource/*"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@fontsource-variable/*"
+        update-types:
+          - version-update:semver-major
     groups:
       tanstack:
         patterns:
@@ -73,8 +76,36 @@ updates:
         update-types:
           - minor
           - patch
+      effect:
+        patterns:
+          - effect
+          - "@effect/*"
+        update-types:
+          - minor
+          - patch
+      # oxlint must be the version vite-plus pins, or its JS plugins crash on every file.
+      # Dependabot skips the aliased `vite` in pnpm-workspace.yaml: set it by hand to the
+      # vite-plus-core that vite-plus pins, or tests load two copies of Vitest.
+      vite-plus:
+        patterns:
+          - vite-plus
+          - oxlint
+        update-types:
+          - minor
+          - patch
+      # The two groups below take every package that no group above matches. Keep them last, with
+      # the pattern "*": without a pattern, Dependabot ranks them above the wildcard groups.
       dev-dependencies:
+        patterns:
+          - "*"
         dependency-type: development
+        update-types:
+          - minor
+          - patch
+      production-dependencies:
+        patterns:
+          - "*"
+        dependency-type: production
         update-types:
           - minor
           - patch

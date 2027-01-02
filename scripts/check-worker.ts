@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { createServer } from "node:http";
 import path from "node:path";
 import { Workerd } from "@alchemy.run/cloudflare-runtime/core/workerd";

@@ -141,7 +141,94 @@ test("editing a Registration moves each Participant Field's answer counts from t
     select: 1,
     options: { m: 1 },
   });
-  await expect(answerWith({})).resolves.toEqual({ text: 0, select: 0, options: {} });
+  await expect(answerWith({ [textId]: "", [selectId]: null })).resolves.toEqual({
+    text: 0,
+    select: 0,
+    options: {},
+  });
+});
+
+test("an edit keeps what another organiser saved to the other answers, and saves a cleared answer as cleared", async () => {
+  const { t, registration, asAdmin, textId, checkboxId } = await setUpEventWithFields();
+  const registrationId = registration._id;
+
+  const answers = async () => {
+    const saved = await t.run((ctx) => ctx.db.get("registrations", registrationId));
+
+    return {
+      name: saved?.attendeeName,
+      dietary: saved?.fieldValues[textId]?.value,
+      photos: saved?.fieldValues[checkboxId]?.value,
+    };
+  };
+
+  await asAdmin.mutation(api.registrations.update, {
+    registrationId,
+    answers: { [textId]: "Allergic to nuts", [checkboxId]: true },
+  });
+  await asAdmin.mutation(api.registrations.update, { registrationId, attendeeName: "Ana Tui" });
+  await expect(answers()).resolves.toEqual({
+    name: "Ana Tui",
+    dietary: "Allergic to nuts",
+    photos: true,
+  });
+
+  await asAdmin.mutation(api.registrations.update, {
+    registrationId,
+    answers: { [textId]: "" },
+    replacing: { answers: { [textId]: "Allergic to nuts" } },
+  });
+  await expect(answers()).resolves.toEqual({ name: "Ana Tui", dietary: null, photos: true });
+});
+
+test("an edit that replaces something changed since it was shown saves nothing and returns the stored values", async () => {
+  const { t, registration, asAdmin, textId, selectId } = await setUpEventWithFields();
+  const registrationId = registration._id;
+  const read = () => t.run((ctx) => ctx.db.get("registrations", registrationId));
+
+  await asAdmin.mutation(api.registrations.update, {
+    registrationId,
+    attendeeName: "Ana Tui",
+    answers: { [textId]: "Allergic to nuts", [selectId]: shirt("m") },
+  });
+
+  const stored = await read();
+
+  const edit = {
+    registrationId,
+    attendeeName: "Anna",
+    attendeeEmail: "anna@example.com",
+    answers: { [textId]: "Vegan", [selectId]: shirt("m") },
+  };
+
+  await expect(
+    asAdmin.mutation(api.registrations.update, {
+      ...edit,
+      replacing: {
+        attendeeName: registration.attendeeName,
+        attendeeEmail: registration.attendeeEmail,
+        answers: { [textId]: null, [selectId]: null },
+      },
+    }),
+  ).resolves.toEqual({
+    kind: "changedMeanwhile",
+    stored: { attendeeName: "Ana Tui", answers: { [textId]: "Allergic to nuts" } },
+  });
+  await expect(read()).resolves.toEqual(stored);
+
+  await expect(
+    asAdmin.mutation(api.registrations.update, {
+      ...edit,
+      answers: { [textId]: "Vegan", [selectId]: shirt("l") },
+      replacing: {
+        attendeeName: "Ana Tui",
+        answers: {
+          [textId]: "Allergic to nuts",
+          [selectId]: { optionId: "m", label: "M before it was renamed" },
+        },
+      },
+    }),
+  ).resolves.toEqual({ kind: "saved" });
 });
 
 test("editing a Registration rejects an answer whose type does not match its Participant Field", async () => {

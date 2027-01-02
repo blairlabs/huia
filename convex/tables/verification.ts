@@ -2,7 +2,11 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { confirmationResendReservationValidator } from "@/convex/lib/emailSendSeed";
 
-/** What a consumed Verification code was used for, by flow, so a replay of the same submission returns it. */
+/**
+ * What a consumed Verification code was used for, by flow, so a replay of the same submission
+ * returns it. A `checkout` outcome names `completedCheckoutId` when the submission found an earlier
+ * payment already paid, so a replay returns that Checkout's Ticket.
+ */
 export const verificationCodeOutcomeValidator = v.union(
   v.object({
     flow: v.literal("waitlist-join"),
@@ -10,7 +14,12 @@ export const verificationCodeOutcomeValidator = v.union(
     alreadyJoined: v.boolean(),
   }),
   v.object({ flow: v.literal("registration"), registrationId: v.id("registrations") }),
-  v.object({ flow: v.literal("checkout"), submissionKey: v.string(), fingerprint: v.string() }),
+  v.object({
+    flow: v.literal("checkout"),
+    submissionKey: v.string(),
+    fingerprint: v.string(),
+    completedCheckoutId: v.optional(v.id("checkoutSessions")),
+  }),
   v.object({
     flow: v.literal("ticket-resend"),
     registrationId: v.id("registrations"),

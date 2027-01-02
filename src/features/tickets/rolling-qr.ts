@@ -1,8 +1,8 @@
+import { Effect, Result } from "effect";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
-import { appliedWithEffects } from "@/shared/state-machine";
-import type { AppliedTransition } from "@/shared/state-machine";
-import { casesHandled } from "@/shared/defects";
+import { reportUnexpectedError } from "@/lib/error-tracking";
+import { clientRequest, untilAborted } from "@/lib/run-client-effect";
 
 /** The shortest delay in milliseconds before a Ticket requests another Rolling QR payload. */
 export const QR_MINIMUM_REFRESH_DELAY_MS = 1_000;
@@ -25,60 +25,49 @@ export type RollingQrState =
   | { kind: "ready"; payload: string }
   | { kind: "refresh-error-retrying" };
 
-type PayloadReceived = FunctionReturnType<typeof api.ticketActions.issueRollingQrPayload> & {
-  type: "payload-received";
-};
-
-/** The events that drive the Rolling QR state machine: a received payload or a failed refresh. */
-export type RollingQrEvent = PayloadReceived | { type: "refresh-failed" };
+type RollingQrPayload = FunctionReturnType<typeof api.ticketActions.issueRollingQrPayload>;
 
 /**
- * A side effect returned by a Rolling QR transition, scheduling the next refresh after `delayMs`
- * milliseconds.
+ * Keeps a Ticket's Rolling QR code fresh until `signal` aborts: loads a payload, shows the state
+ * it leads to, waits its refresh delay and loads again. A rejected load is reported and shown as
+ * retrying, then retried after the retry delay. Aborting `signal` interrupts the loop, so no load
+ * starts and no state is shown afterwards.
+ *
+ * @returns A program that completes when `signal` aborts, and dies when a payload is malformed.
  */
-export type RollingQrEffect = { type: "refreshAfter"; delayMs: number };
+export function refreshRollingQr(
+  loadPayload: () => Promise<RollingQrPayload>,
+  showState: (state: RollingQrState) => void,
+  signal: AbortSignal,
+): Effect.Effect<void> {
+  const refreshLoop = Effect.gen(function* () {
+    for (;;) {
+      const outcome = yield* Effect.result(clientRequest(loadPayload));
 
-/** A Rolling QR state transition together with the refresh effect that should follow it. */
-export type RollingQrTransition = AppliedTransition<RollingQrState, never, RollingQrEffect>;
+      if (Result.isFailure(outcome)) {
+        reportUnexpectedError(outcome.failure.cause);
+        showState({ kind: "refresh-error-retrying" });
+        yield* Effect.sleep(QR_RETRY_DELAY_MS);
+        continue;
+      }
 
-/** Returns the initial loading state for a Ticket's Rolling QR code. */
-export function initialRollingQrState(): RollingQrState {
-  return { kind: "loading" };
-}
+      const { payload, expiresAt, serverTime } = outcome.success;
 
-/**
- * Advances the Rolling QR state for an event and returns the refresh delay applied after receipt:
- * a ready payload adds `QR_REFRESH_BUFFER_MS` to the server-reported time until expiry and clamps
- * to `QR_MINIMUM_REFRESH_DELAY_MS`, a missing payload uses the minimum delay, and a failed refresh
- * uses `QR_RETRY_DELAY_MS`.
- */
-export function transitionRollingQr(event: RollingQrEvent): RollingQrTransition {
-  switch (event.type) {
-    case "payload-received":
-      return receivePayload(event);
-    case "refresh-failed":
-      return appliedWithEffects({ kind: "refresh-error-retrying" }, [
-        { type: "refreshAfter", delayMs: QR_RETRY_DELAY_MS },
-      ]);
-    default:
-      return casesHandled(event);
-  }
-}
+      if (payload === null || expiresAt === null) {
+        showState({ kind: "loading" });
+        yield* Effect.sleep(QR_MINIMUM_REFRESH_DELAY_MS);
+        continue;
+      }
 
-function receivePayload(event: PayloadReceived): RollingQrTransition {
-  if (event.payload === null || event.expiresAt === null) {
-    return appliedWithEffects({ kind: "loading" }, [
-      { type: "refreshAfter", delayMs: QR_MINIMUM_REFRESH_DELAY_MS },
-    ]);
-  }
-
-  return appliedWithEffects({ kind: "ready", payload: event.payload }, [
-    {
-      type: "refreshAfter",
-      delayMs: Math.max(
+      const delayMs = Math.max(
         QR_MINIMUM_REFRESH_DELAY_MS,
-        event.expiresAt - event.serverTime + QR_REFRESH_BUFFER_MS,
-      ),
-    },
-  ]);
+        expiresAt - serverTime + QR_REFRESH_BUFFER_MS,
+      );
+
+      showState({ kind: "ready", payload });
+      yield* Effect.sleep(delayMs);
+    }
+  });
+
+  return Effect.raceFirst(untilAborted(signal), refreshLoop);
 }

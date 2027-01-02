@@ -4,7 +4,6 @@ import {
   html,
   invalid,
   json,
-  list,
   nowSeconds,
   obj,
   randomId,
@@ -24,7 +23,7 @@ const MIN_EXPIRY_SECONDS = 30 * 60;
 const MAX_EXPIRY_SECONDS = 24 * 60 * 60;
 
 function parseLineItems(body: Params): LineItem[] | Reply {
-  const items = list(body.line_items);
+  const items = Array.isArray(body.line_items) ? body.line_items : [];
 
   if (items.length === 0) return invalid("Missing required param: line_items.", "line_items");
   const parsed: LineItem[] = [];
@@ -135,12 +134,28 @@ function retrieveSession(id: string): Reply {
 
   if (stored) return json(stored.session);
 
-  return stripeError("v1", 404, {
+  return stripeError(404, {
     code: "resource_missing",
     param: "session",
     message: `No such checkout.session: '${id}'`,
   });
 }
+
+const expireSession = Effect.fnUntraced(function* (id: string) {
+  const stored = state.checkoutSessions[id];
+
+  if (!stored) return retrieveSession(id);
+
+  if (stored.session.status !== "open") {
+    return invalid(
+      `Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of ${stored.session.status}.`,
+    );
+  }
+
+  yield* expire(stored);
+
+  return json(stored.session);
+});
 
 /** The succeeded PaymentIntent `id` that pays `session`, with a new charge whose receipt is served from `origin`. */
 function succeededPaymentIntent(
@@ -268,32 +283,22 @@ function checkoutPage(stored: StoredCheckoutSession): Reply {
 }
 
 function retrievePaymentIntent(id: string, origin: string): Reply {
-  const alreadyStored = Boolean(state.paymentIntents[id]);
-  let paymentIntent = state.paymentIntents[id];
+  const paymentIntent = state.paymentIntents[id];
 
   if (!paymentIntent) {
-    const stored = Object.values(state.checkoutSessions).find(
-      (checkout) => checkout.session.payment_intent === id,
-    );
-
-    if (!stored) {
-      return stripeError("v1", 404, {
-        code: "resource_missing",
-        param: "payment_intent",
-        message: `No such payment_intent: '${id}'`,
-      });
-    }
-
-    paymentIntent = succeededPaymentIntent(id, stored.session, origin);
-    state.paymentIntents[id] = paymentIntent;
+    return stripeError(404, {
+      code: "resource_missing",
+      param: "payment_intent",
+      message: `No such payment_intent: '${id}'`,
+    });
   }
 
   const receiptUrl = `${origin}/receipts/${paymentIntent.latest_charge.id}`;
-  const changed = paymentIntent.latest_charge.receipt_url !== receiptUrl;
 
-  paymentIntent.latest_charge.receipt_url = receiptUrl;
-
-  if (!alreadyStored || changed) save();
+  if (paymentIntent.latest_charge.receipt_url !== receiptUrl) {
+    paymentIntent.latest_charge.receipt_url = receiptUrl;
+    save();
+  }
 
   return json(paymentIntent);
 }
@@ -371,6 +376,7 @@ export const checkoutRoutes = [
   route("POST", "/v1/checkout/sessions", (req) =>
     Effect.sync(() => withIdempotency(req.headers["idempotency-key"], () => createSession(req))),
   ),
+  route("POST", "/v1/checkout/sessions/:id(.+)/expire", (_req, { id = "" }) => expireSession(id)),
   route("GET", "/v1/checkout/sessions/:id(.+)", (_req, { id = "" }) =>
     Effect.sync(() => retrieveSession(id)),
   ),

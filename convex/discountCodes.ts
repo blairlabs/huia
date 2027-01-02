@@ -29,6 +29,7 @@ import {
   validityWindowError,
 } from "@/shared/discount-codes";
 import { validationError } from "@/convex/lib/zodMutations";
+import { refuseIfEditedMeanwhile } from "@/convex/lib/editedMeanwhile";
 import { casesHandled } from "@/shared/defects";
 
 function normalizeCode(code: string): string {
@@ -247,7 +248,7 @@ export const update = zMemberMutation({
   permission: "discounts:manage",
   audit: { action: "Edited discount code", table: "discountCodes" },
   args: updateDiscountCodeArgs,
-  handler: async (ctx, { discountCodeId, maxUses, validFrom, validUntil, ...rest }) => {
+  handler: async (ctx, { discountCodeId, opened, maxUses, validFrom, validUntil, ...rest }) => {
     const { codeDoc, event } = await requireEditableDiscountCode(ctx, discountCodeId);
 
     const nextType = rest.type ?? codeDoc.type;
@@ -257,6 +258,12 @@ export const update = zMemberMutation({
     const nextValidUntil =
       validUntil === undefined ? codeDoc.validUntil : (validUntil ?? undefined);
 
+    refuseIfEditedMeanwhile(codeDoc, opened, {
+      ...rest,
+      maxUses: maxUses ?? undefined,
+      validFrom: nextValidFrom,
+      validUntil: nextValidUntil,
+    });
     assertDiscountValue(nextType, nextValue, event.ticketPriceCents);
     assertValidityWindow(nextValidFrom, nextValidUntil);
 

@@ -85,6 +85,30 @@ it.live("a Checkout Session can be paid, read back and disputed", () =>
   ),
 );
 
+it.live("the API expires an open Checkout Session once, and refuses one that is not open", () =>
+  withEmulator(
+    checkoutWebhooksTestLayer,
+    Effect.fnUntraced(function* (send) {
+      const id = yield* createSession(send);
+      const expired = yield* send("POST", `/v1/checkout/sessions/${id}/expire`);
+
+      expect(expired.status).toBe(200);
+      expect(yield* json(expired)).toMatchObject({ id, status: "expired", url: null });
+
+      yield* send("POST", `/checkout/${id}/pay`);
+      expect(yield* json(yield* send("GET", `/v1/checkout/sessions/${id}`))).toMatchObject({
+        status: "expired",
+        payment_status: "unpaid",
+      });
+
+      const again = yield* send("POST", `/v1/checkout/sessions/${id}/expire`);
+
+      expect(again.status).toBe(400);
+      expect(yield* json(again)).toMatchObject({ error: { type: "invalid_request_error" } });
+    }),
+  ),
+);
+
 it.live("an Idempotency-Key replays the first Checkout Session", () =>
   withEmulator(
     checkoutWebhooksTestLayer,

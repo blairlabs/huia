@@ -28,18 +28,16 @@ for file in "${staged[@]}"; do
   esac
 done
 
-if [ ${#format[@]} -eq 0 ] && [ ${#code[@]} -eq 0 ]; then
+if [ ${#format[@]} -eq 0 ]; then
   exit 0
 fi
 
 unstaged=()
-if [ ${#format[@]} -gt 0 ]; then
-  for file in "${format[@]}"; do
-    if ! git diff --quiet -- "$file"; then
-      unstaged+=("$file")
-    fi
-  done
-fi
+for file in "${format[@]}"; do
+  if ! git diff --quiet -- "$file"; then
+    unstaged+=("$file")
+  fi
+done
 
 if [ ${#unstaged[@]} -gt 0 ]; then
   echo "pre-commit: these files have unstaged changes, so the staged version is not what was checked:" >&2
@@ -48,7 +46,7 @@ if [ ${#unstaged[@]} -gt 0 ]; then
   exit 1
 fi
 
-if [ ${#format[@]} -gt 0 ] && ! pnpm exec vp fmt --check --no-error-on-unmatched-pattern "${format[@]}"; then
+if ! pnpm exec vp fmt --check --no-error-on-unmatched-pattern "${format[@]}"; then
   echo "pre-commit: format failed. Fix with: pnpm exec vp fmt --no-error-on-unmatched-pattern ${format[*]}" >&2
   exit 1
 fi

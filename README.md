@@ -10,7 +10,7 @@ Event registration and ticketing for your organisation.
 
 </div>
 
-![Huia's dark-mode dashboard showing registrations and upcoming events](docs/assets/huia-dashboard-dark.png)
+![Huia's dark-mode dashboard showing registrations and upcoming events](site/src/assets/dashboard.png)
 
 ## Get running
 

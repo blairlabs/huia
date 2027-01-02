@@ -24,7 +24,8 @@ import { DataTablePage } from "@/components/data-table/data-table-page";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
 import { DateTimeCell } from "@/components/data-table/date-time-cell";
-import { RowActionsCell } from "@/components/data-table/row-actions-cell";
+import { editDeleteActions } from "@/components/row-actions";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useCrossPageSelection } from "@/components/data-table/use-cross-page-selection";
@@ -62,51 +63,50 @@ function sortForColumn(columnId: string): WaitlistSort | undefined {
 
 function ActionsCell({
   entry,
+  onEdit,
   onDeleted,
 }: {
   entry: WaitlistEntry;
+  onEdit: (entry: WaitlistEntry) => void;
   onDeleted: (entryId: Id<"waitlistEntries">) => void;
 }) {
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
   return (
-    <RowActionsCell
-      renderEdit={({ open, onOpenChange }) => (
-        <EditWaitlistEntryDialog entry={entry} open={open} onOpenChange={onOpenChange} />
-      )}
-      renderDelete={({ open, onOpenChange }) => (
-        <DeleteWaitlistEntryDialog
-          entry={entry}
-          open={open}
-          onOpenChange={onOpenChange}
-          onDeleted={() => onDeleted(entry._id)}
-        />
-      )}
-    />
+    <div className="flex justify-end">
+      <RowActionsMenu
+        actions={editDeleteActions(
+          () => onEdit(entry),
+          () => setDeleteOpen(true),
+        )}
+      />
+      <DeleteWaitlistEntryDialog
+        entry={entry}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        onDeleted={() => onDeleted(entry._id)}
+      />
+    </div>
   );
 }
 
 function buildColumns(
   timeZone: string,
-  searching: boolean,
+  onEdit: (entry: WaitlistEntry) => void,
   onDeleted: (entryId: Id<"waitlistEntries">) => void,
 ): ColumnDef<DataTableFeatures, WaitlistEntry>[] {
-  const disabledReason = searching ? SEARCH_SORT_REASON : undefined;
-
   return [
     selectionColumn<WaitlistEntry>(),
     {
       accessorKey: "name",
       meta: { label: "Name", loadingClassName: "w-32" },
-      header: ({ column }) => (
-        <SortableHeader label="Name" column={column} disabledReason={disabledReason} />
-      ),
+      header: ({ column }) => <SortableHeader label="Name" column={column} />,
       cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
     },
     {
       accessorKey: "email",
       meta: { label: "Email", loadingClassName: "w-44" },
-      header: ({ column }) => (
-        <SortableHeader label="Email" column={column} disabledReason={disabledReason} />
-      ),
+      header: ({ column }) => <SortableHeader label="Email" column={column} />,
       cell: ({ row }) => (
         <CopyTextButton masked subject="email address" value={row.original.email} />
       ),
@@ -115,9 +115,7 @@ function buildColumns(
       id: "joinedAt",
       meta: { label: "Joined", loadingClassName: "w-32" },
       accessorFn: (row) => row._creationTime,
-      header: ({ column }) => (
-        <SortableHeader label="Joined" column={column} disabledReason={disabledReason} />
-      ),
+      header: ({ column }) => <SortableHeader label="Joined" column={column} />,
       cell: ({ row }) => <DateTimeCell value={row.original._creationTime} timeZone={timeZone} />,
     },
     {
@@ -140,7 +138,7 @@ function buildColumns(
       meta: { className: "w-12" },
       enableHiding: false,
       enableSorting: false,
-      cell: ({ row }) => <ActionsCell entry={row.original} onDeleted={onDeleted} />,
+      cell: ({ row }) => <ActionsCell entry={row.original} onEdit={onEdit} onDeleted={onDeleted} />,
     },
   ];
 }
@@ -162,6 +160,7 @@ export function WaitlistDataTable({
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const [importHandle] = useState(DialogCreateHandle);
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
+  const [editing, setEditing] = useState<WaitlistEntry | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const selection = useCrossPageSelection<"waitlistEntries">();
 
@@ -182,8 +181,8 @@ export function WaitlistDataTable({
   });
 
   const columns = useMemo(
-    () => buildColumns(timeZone, searching, selection.deselect),
-    [timeZone, searching, selection.deselect],
+    () => buildColumns(timeZone, setEditing, selection.deselect),
+    [timeZone, selection.deselect],
   );
 
   const sorting: SortingState = term ? [] : [{ id: SORT_COLUMN_IDS[sort], desc: order === "desc" }];
@@ -201,6 +200,7 @@ export function WaitlistDataTable({
     features: dataTableFeatures,
     data: pages.rows ?? EMPTY_TABLE_ROWS,
     columns,
+    meta: { sortDisabledReason: () => (searching ? SEARCH_SORT_REASON : undefined) },
     state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
     manualSorting: true,
     manualFiltering: true,
@@ -291,6 +291,14 @@ export function WaitlistDataTable({
           />
         }
       >
+        {editing ? (
+          <EditWaitlistEntryDialog
+            key={editing._id}
+            entry={editing}
+            open
+            onOpenChange={() => setEditing(null)}
+          />
+        ) : null}
         <BulkDeleteDialog
           count={selection.selectedIds.length}
           noun="waitlist entry"

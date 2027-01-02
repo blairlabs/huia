@@ -27,10 +27,6 @@ import { casesHandled } from "@/shared/defects";
 import { formatEventSchedule } from "@/shared/event-schedule";
 import { notificationFingerprint } from "@/convex/notifications/notificationConnection";
 import {
-  deriveNotificationEmailDeliveryState,
-  transitionNotificationEmailDelivery,
-} from "@/convex/notifications/emailDelivery";
-import {
   EMAIL_VERIFICATION_TTL_MS,
   emailVerificationValue,
   deriveEmailVerificationState,
@@ -2146,57 +2142,7 @@ test("a delivered attempt clears the failure and a connection change forgets the
   });
 });
 
-test("a provider event settles a tracked notification email exactly once", () => {
-  const id = emailId("email_delivery_lifecycle");
-  const tracked = transitionNotificationEmailDelivery({ kind: "untracked" }, { type: "sent" });
-
-  expect(deriveNotificationEmailDeliveryState(null)).toEqual({ kind: "untracked" });
-  expect(tracked).toEqual({ kind: "tracking" });
-  expect(
-    transitionNotificationEmailDelivery(tracked, {
-      type: "provider-event",
-      event: { ...deliveredEvent(id), type: "email.delivery_delayed" },
-    }),
-  ).toEqual({ kind: "tracking" });
-  expect(
-    transitionNotificationEmailDelivery(tracked, {
-      type: "provider-event",
-      event: deliveredEvent(id),
-    }),
-  ).toEqual({ kind: "delivered" });
-  expect(
-    transitionNotificationEmailDelivery(tracked, {
-      type: "provider-event",
-      event: resendEvent("email.bounced", id),
-    }),
-  ).toEqual({
-    kind: "failed",
-    failure: { reason: "email-bounced", detail: "Mailbox does not exist" },
-  });
-  expect(
-    transitionNotificationEmailDelivery(
-      { kind: "untracked" },
-      {
-        type: "provider-event",
-        event: deliveredEvent(id),
-      },
-    ),
-  ).toEqual({ kind: "untracked" });
-  expect(transitionNotificationEmailDelivery({ kind: "delivered" }, { type: "sent" })).toEqual({
-    kind: "delivered",
-  });
-  expect(
-    transitionNotificationEmailDelivery(
-      { kind: "failed", failure: { reason: "email-failed", detail: "Mailbox does not exist" } },
-      { type: "provider-event", event: deliveredEvent(id) },
-    ),
-  ).toEqual({
-    kind: "failed",
-    failure: { reason: "email-failed", detail: "Mailbox does not exist" },
-  });
-});
-
-test("a delivered notification email stops being tracked", async () => {
+test("a notification email is tracked through a delay until it is delivered", async () => {
   const { t, identity } = await setup();
   const notificationId = await createEmailNotification(t, identity);
   const resendEmailId = emailId("email_delivery_delivered");
@@ -2213,6 +2159,11 @@ test("a delivered notification email stops being tracked", async () => {
     fingerprint,
     purpose: "test",
     resendEmailId,
+  });
+
+  await t.mutation(internal.communications.campaignDispatch.handleEmailEvent, {
+    id: resendEmailId,
+    event: { ...deliveredEvent(resendEmailId), type: "email.delivery_delayed" },
   });
 
   const tracked = await t.run((ctx) =>

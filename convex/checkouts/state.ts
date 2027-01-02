@@ -28,6 +28,7 @@ export type PendingCheckoutState = CheckoutStateBase & {
   discountCodeId: Id<"discountCodes"> | null;
   discountReserved: boolean;
   stripeSession: StripeSession;
+  asyncHoldApplied: boolean;
   expiresAt: number;
   lapsed: boolean;
 };
@@ -148,6 +149,7 @@ export function deriveCheckoutState(checkout: Doc<"checkoutSessions">, now: numb
         discountCodeId: checkout.discount?.codeId ?? null,
         discountReserved: checkout.detail.discountReserved,
         stripeSession: stripeSessionState(checkout, now, checkout.detail.attachingUntil),
+        asyncHoldApplied: checkout.detail.asyncHoldApplied === true,
         expiresAt: checkout.expiresAt,
         lapsed: checkout.expiresAt <= now,
       };
@@ -219,6 +221,7 @@ function attachStripeSession(
           seatHeld: state.seatHeld,
           discountReserved: state.discountReserved,
           attachingUntil: undefined,
+          asyncHoldApplied: state.asyncHoldApplied || undefined,
         },
       },
       [],
@@ -350,11 +353,24 @@ function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): C
     case "stripe-session-attached":
       return attachStripeSession(state, event);
     case "async-payment-started": {
+      if (state.asyncHoldApplied) return ignored(state);
+
       const expiresAt = Math.max(state.expiresAt, event.now + event.holdMs);
 
       return applied(
-        { ...state, expiresAt, lapsed: expiresAt <= event.now },
-        { expiresAt, updatedAt: event.now },
+        { ...state, asyncHoldApplied: true, expiresAt, lapsed: expiresAt <= event.now },
+        {
+          expiresAt,
+          updatedAt: event.now,
+          detail: {
+            kind: "pending",
+            seatHeld: state.seatHeld,
+            discountReserved: state.discountReserved,
+            attachingUntil:
+              state.stripeSession.kind === "attaching" ? state.stripeSession.until : undefined,
+            asyncHoldApplied: true,
+          },
+        },
         state.seatHeld
           ? [{ type: "scheduleHoldRelease", checkoutId: state.checkoutId, at: expiresAt }]
           : [],

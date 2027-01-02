@@ -2,7 +2,6 @@ packages: []
 
 allowBuilds:
   esbuild: true
-  lightningcss: true
   workerd: true
 
 minimumReleaseAge: 2880

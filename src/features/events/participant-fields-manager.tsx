@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { pick } from "convex-helpers";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -26,7 +27,7 @@ import { DeleteParticipantFieldDialog } from "@/features/events/delete-participa
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import { activeParticipantFieldOptions } from "@/shared/participant-fields";
-import type { ParticipantFieldOption, ParticipantFieldType } from "@/shared/participant-fields";
+import type { ParticipantFieldType } from "@/shared/participant-fields";
 import {
   emptyParticipantFieldForm,
   participantFieldFormSchema,
@@ -353,10 +354,7 @@ function FieldFormDialog({
 function EditFieldDialog({ field }: { field: ParticipantField }) {
   const update = useMutation(api.participantFields.update);
 
-  const opened = useRef<{ options: ParticipantFieldOption[]; revision: number }>({
-    options: activeParticipantFieldOptions(field.options),
-    revision: field.optionsRevision,
-  });
+  const [opened, setOpened] = useState(field);
 
   return (
     <FieldFormDialog
@@ -366,15 +364,10 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
       pendingLabel="Saving…"
       errorLabel="Could not update field"
       requireDirty
-      defaultValues={() => participantFieldFormValues(field)}
-      onOpen={() => {
-        opened.current = {
-          options: activeParticipantFieldOptions(field.options),
-          revision: field.optionsRevision,
-        };
-      }}
+      defaultValues={() => participantFieldFormValues(opened)}
+      onOpen={() => setOpened(field)}
       onSubmit={async (parsed) => {
-        const { options: saved, revision } = opened.current;
+        const saved = activeParticipantFieldOptions(opened.options);
         const next = parsed.options ?? [];
 
         const optionsChanged =
@@ -391,7 +384,8 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           required: parsed.required,
           filledBy: parsed.filledBy,
           options: optionsChanged ? next : undefined,
-          optionsRevision: optionsChanged ? revision : undefined,
+          optionsRevision: optionsChanged ? opened.optionsRevision : undefined,
+          opened: pick(opened, ["label", "type", "required", "filledBy", "optionsRevision"]),
         });
       }}
       fieldFormProps={{

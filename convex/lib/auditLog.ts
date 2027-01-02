@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import type { Infer, Value } from "convex/values";
+import type { WithoutSystemFields } from "convex/server";
 import { z } from "zod";
 import { Triggers } from "convex-helpers/server/triggers";
 import type { DataModel, Doc, Id, TableNames } from "@/convex/_generated/dataModel";
@@ -9,10 +10,12 @@ import { auditViaValidator } from "@/convex/tables/auditLog";
 import type { auditTargetValidator } from "@/convex/tables/auditLog";
 
 import type { auditFilterKind } from "@/shared/audit-log";
+import { searchableText } from "@/convex/lib/tablePages";
 import { findCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessions";
 import { answerHasValue, isSelectAnswer } from "@/shared/participant-answers";
 import { membershipRoleValidator } from "@/shared/permissions";
 import { isPhoneAnswer } from "@/shared/phone";
+import { cutText } from "@/shared/cut-text";
 import { shouldNeverHappen } from "@/shared/defects";
 
 type AuditTarget = Infer<typeof auditTargetValidator>;
@@ -148,6 +151,12 @@ const privateFields = new Set([
 const simpleAuditValue = z.union([z.string(), z.number(), z.boolean()]);
 const stateAuditValue = z.object({ kind: z.string() });
 
+const AUDIT_TEXT_MAX_CHARS = 300;
+
+function auditText(text: string): string {
+  return cutText(text, AUDIT_TEXT_MAX_CHARS);
+}
+
 const checkInSessionsAuditValue = z.array(
   z.object({ id: z.string(), name: z.string(), deletingAt: z.number().optional() }),
 );
@@ -175,7 +184,7 @@ function summarizeSessionSlice(
     .map((session) => session.name)
     .join(", ");
 
-  return (startIndex > 0 ? `… ${joined}` : joined).slice(0, 300);
+  return auditText(startIndex > 0 ? `… ${joined}` : joined);
 }
 
 function diffCheckInSessionsAudit(
@@ -206,7 +215,7 @@ function diffCheckInSessionsAudit(
   const fullBefore = before.map((session) => session.name).join(", ");
   const fullAfter = after.map((session) => session.name).join(", ");
 
-  if (fullBefore.length <= 300 && fullAfter.length <= 300) {
+  if (fullBefore.length <= AUDIT_TEXT_MAX_CHARS && fullAfter.length <= AUDIT_TEXT_MAX_CHARS) {
     return { before: fullBefore, after: fullAfter };
   }
 
@@ -218,7 +227,7 @@ function diffCheckInSessionsAudit(
   if (added.length > 0 && before.length < after.length) {
     return {
       before: `${before.length} sessions`,
-      after: `Added ${added.map((session) => session.name).join(", ")}`.slice(0, 300),
+      after: auditText(`Added ${added.map((session) => session.name).join(", ")}`),
     };
   }
 
@@ -226,7 +235,7 @@ function diffCheckInSessionsAudit(
 
   if (removed.length > 0 && after.length < before.length) {
     return {
-      before: `Removed ${removed.map((session) => session.name).join(", ")}`.slice(0, 300),
+      before: auditText(`Removed ${removed.map((session) => session.name).join(", ")}`),
       after: `${after.length} sessions`,
     };
   }
@@ -240,14 +249,8 @@ function diffCheckInSessionsAudit(
 
   if (renamed.length > 0) {
     return {
-      before: renamed
-        .map((entry) => entry.before)
-        .join(", ")
-        .slice(0, 300),
-      after: renamed
-        .map((entry) => entry.after)
-        .join(", ")
-        .slice(0, 300),
+      before: auditText(renamed.map((entry) => entry.before).join(", ")),
+      after: auditText(renamed.map((entry) => entry.after).join(", ")),
     };
   }
 
@@ -273,9 +276,9 @@ function formatActiveSessionAudit(
   const sessionId = parsedId.data;
   const parsed = checkInSessionsAuditValue.safeParse(sessionsValue);
 
-  if (!parsed.success) return sessionId.slice(0, 300);
+  if (!parsed.success) return auditText(sessionId);
 
-  return (findCheckInSession(parsed.data, sessionId)?.name ?? sessionId).slice(0, 300);
+  return auditText(findCheckInSession(parsed.data, sessionId)?.name ?? sessionId);
 }
 
 type ParticipantAnswers = Doc<"registrations">["fieldValues"];
@@ -350,7 +353,7 @@ function auditValue(
 
   const simple = simpleAuditValue.safeParse(value);
 
-  if (simple.success) return String(simple.data).slice(0, 300);
+  if (simple.success) return auditText(String(simple.data));
 
   if (field === "restriction") {
     return stateAuditValue.safeParse(value).data?.kind ?? "Set";
@@ -390,8 +393,10 @@ async function rememberAuditFilter(
   orgId: Id<"organizations">,
   kind: Infer<typeof auditFilterKind>,
   value: string,
-  label: string,
+  name: string,
 ) {
+  const label = searchableText(name);
+
   const existing = await ctx.db
     .query("auditLogFilterValues")
     .withIndex("by_org_and_kind_and_value_and_label", (q) =>
@@ -496,13 +501,15 @@ export async function appendAuditEntry(
       eventName,
       targets: paginatedTargets ? [] : targets,
       paginatedTargets: paginatedTargets ? true : undefined,
-      searchText: [
-        actor.actorName,
-        actor.via?.clientName,
-        action,
-        eventName,
-        ...(paginatedTargets ? [] : targets.map(({ label }) => label)),
-      ].join(" "),
+      searchText: searchableText(
+        [
+          actor.actorName,
+          actor.via?.clientName,
+          action,
+          eventName,
+          ...(paginatedTargets ? [] : targets.map(({ label }) => label)),
+        ].join(" "),
+      ),
     });
 
     entry = await ctx.db.get("auditLog", entryId);
@@ -581,166 +588,181 @@ const auditFallbackLabels: Partial<Record<AuditTable, string>> = {
   users: "Profile",
 };
 
+type AuditedChange = {
+  id: Id<AuditTable>;
+  oldDoc: Doc<AuditTable> | null;
+  newDoc: Doc<AuditTable> | null;
+};
+
 /** Wraps `ctx.db` with triggers for the configured audited tables and returns a `commit` callback that logs the diffed field changes. */
 export function captureMemberAudit(
   ctx: MutationCtx,
   member: MemberActionContext,
-  audit?: MemberAudit,
+  audit: MemberAudit,
   batchId?: Id<"auditLogOperations">,
 ) {
-  if (!audit) return { db: ctx.db, commit: async () => {} };
-
   const targets = new Map<string, AuditTarget>();
   let eventId: Id<"events"> | undefined;
   const triggers = new Triggers<DataModel>();
 
   const tables = Array.isArray(audit.table) ? audit.table : [audit.table];
 
-  tables.forEach((table) => {
-    triggers.register(table, async (_ctx, { id, oldDoc, newDoc }) => {
-      const document = newDoc ?? oldDoc;
+  async function recordChange(table: AuditTable, { id, oldDoc, newDoc }: AuditedChange) {
+    const document = newDoc ?? oldDoc;
 
-      if (!document) return;
+    if (!document) return;
 
-      const previous = targets.get(id);
-      const changes = new Map(previous?.changes.map((change) => [change.field, change]));
-      const beforeFields = auditDocumentFields(oldDoc);
-      const afterFields = auditDocumentFields(newDoc);
-      let changed = false;
+    const previous = targets.get(id);
+    const changes = new Map(previous?.changes.map((change) => [change.field, change]));
+    const beforeFields = auditDocumentFields(oldDoc);
+    const afterFields = auditDocumentFields(newDoc);
+    let changed = false;
 
-      for (const [field, label] of Object.entries(auditFields[table])) {
-        const before = beforeFields.get(field);
-        const after = afterFields.get(field);
+    for (const [field, label] of Object.entries(auditFields[table])) {
+      const before = beforeFields.get(field);
+      const after = afterFields.get(field);
 
-        if (JSON.stringify(before) === JSON.stringify(after)) continue;
+      if (JSON.stringify(before) === JSON.stringify(after)) continue;
 
-        if (table === "tickets" && field === "checkIns") {
-          const beforeKeys = ticketCheckInSessionKeys(before);
-          const afterKeys = ticketCheckInSessionKeys(after);
-          const event = "eventId" in document ? await ctx.db.get("events", document.eventId) : null;
+      if (table === "tickets" && field === "checkIns") {
+        const beforeKeys = ticketCheckInSessionKeys(before);
+        const afterKeys = ticketCheckInSessionKeys(after);
+        const event = "eventId" in document ? await ctx.db.get("events", document.eventId) : null;
 
-          if (event && isMultiSessionEvent(event)) {
-            const orderedIds = [
-              ...event.checkInSessions.map((session) => session.id),
-              ...[...beforeKeys, ...afterKeys].filter(
-                (sessionId) => !findCheckInSession(event.checkInSessions, sessionId),
-              ),
-            ];
+        if (event && isMultiSessionEvent(event)) {
+          const orderedIds = [
+            ...event.checkInSessions.map((session) => session.id),
+            ...[...beforeKeys, ...afterKeys].filter(
+              (sessionId) => !findCheckInSession(event.checkInSessions, sessionId),
+            ),
+          ];
 
-            for (const sessionId of new Set(orderedIds)) {
-              const wasIn = beforeKeys.has(sessionId);
-              const isIn = afterKeys.has(sessionId);
+          for (const sessionId of new Set(orderedIds)) {
+            const wasIn = beforeKeys.has(sessionId);
+            const isIn = afterKeys.has(sessionId);
 
-              if (wasIn === isIn) continue;
+            if (wasIn === isIn) continue;
 
-              const sessionName =
-                findCheckInSession(event.checkInSessions, sessionId)?.name ?? sessionId;
+            const sessionName =
+              findCheckInSession(event.checkInSessions, sessionId)?.name ?? sessionId;
 
-              const sessionField = `Check-in: ${sessionName}`;
-              changed = true;
-              changes.set(sessionField, {
-                field: sessionField,
-                before: wasIn ? "checked-in" : "not-checked-in",
-                after: isIn ? "checked-in" : "not-checked-in",
-              });
-            }
-          } else {
-            const wasIn = beforeKeys.size > 0;
-            const isIn = afterKeys.size > 0;
-
-            if (wasIn !== isIn) {
-              changed = true;
-              changes.set(label, {
-                field: label,
-                before: wasIn ? "checked-in" : "not-checked-in",
-                after: isIn ? "checked-in" : "not-checked-in",
-              });
-            }
-          }
-
-          continue;
-        }
-
-        if (
-          field === "fieldValues" &&
-          oldDoc &&
-          newDoc &&
-          "fieldValues" in oldDoc &&
-          "fieldValues" in newDoc
-        ) {
-          for (const change of diffParticipantAnswersAudit(
-            oldDoc.fieldValues,
-            newDoc.fieldValues,
-          )) {
+            const sessionField = `Check-in: ${sessionName}`;
             changed = true;
-            changes.set(change.field, change);
+            changes.set(sessionField, {
+              field: sessionField,
+              before: wasIn ? "checked-in" : "not-checked-in",
+              after: isIn ? "checked-in" : "not-checked-in",
+            });
           }
+        } else {
+          const wasIn = beforeKeys.size > 0;
+          const isIn = afterKeys.size > 0;
 
-          continue;
-        }
-
-        if (table === "events" && field === "checkInSessions") {
-          const diff = diffCheckInSessionsAudit(before, after);
-
-          if (diff) {
+          if (wasIn !== isIn) {
             changed = true;
-            changes.set(label, { field: label, ...diff });
+            changes.set(label, {
+              field: label,
+              before: wasIn ? "checked-in" : "not-checked-in",
+              after: isIn ? "checked-in" : "not-checked-in",
+            });
           }
-
-          continue;
         }
 
-        const oldValue = auditValue(field, before, beforeFields);
-        const newValue = auditValue(field, after, afterFields);
-
-        if (oldValue === undefined && newValue === undefined) continue;
-
-        changed = true;
-        changes.set(
-          label,
-          oldValue === newValue
-            ? { field: label }
-            : { field: label, before: oldValue, after: newValue },
-        );
+        continue;
       }
 
-      if (oldDoc && newDoc && !changed) return;
+      if (
+        field === "fieldValues" &&
+        oldDoc &&
+        newDoc &&
+        "fieldValues" in oldDoc &&
+        "fieldValues" in newDoc
+      ) {
+        for (const change of diffParticipantAnswersAudit(oldDoc.fieldValues, newDoc.fieldValues)) {
+          changed = true;
+          changes.set(change.field, change);
+        }
 
-      if ("eventId" in document) eventId = document.eventId;
-
-      if (table === "events") eventId = ctx.db.normalizeId("events", id) ?? undefined;
-
-      let label = "name" in document ? document.name : undefined;
-
-      if ("attendeeName" in document) label = document.attendeeName;
-
-      if ("label" in document) label = document.label;
-
-      if ("code" in document) label = document.code;
-
-      if ("subject" in document && table === "emailCampaigns") label = document.subject;
-
-      if ("userId" in document) {
-        const user = await ctx.db.get("users", document.userId);
-        label = user?.name || user?.email;
+        continue;
       }
 
-      if ("registrationId" in document) {
-        const registration = await ctx.db.get("registrations", document.registrationId);
-        label = registration?.attendeeName;
+      if (table === "events" && field === "checkInSessions") {
+        const diff = diffCheckInSessionsAudit(before, after);
+
+        if (diff) {
+          changed = true;
+          changes.set(label, { field: label, ...diff });
+        }
+
+        continue;
       }
 
-      targets.set(id, {
-        id,
-        registrationId: "registrationId" in document ? document.registrationId : undefined,
-        label: label ?? auditFallbackLabels[table] ?? id,
-        changes: [...changes.values()],
-      });
+      const oldValue = auditValue(field, before, beforeFields);
+      const newValue = auditValue(field, after, afterFields);
+
+      if (oldValue === undefined && newValue === undefined) continue;
+
+      changed = true;
+      changes.set(
+        label,
+        oldValue === newValue
+          ? { field: label }
+          : { field: label, before: oldValue, after: newValue },
+      );
+    }
+
+    if (oldDoc && newDoc && !changed) return;
+
+    if ("eventId" in document) eventId = document.eventId;
+
+    if (table === "events") eventId = ctx.db.normalizeId("events", id) ?? undefined;
+
+    let label = "name" in document ? document.name : undefined;
+
+    if ("attendeeName" in document) label = document.attendeeName;
+
+    if ("label" in document) label = document.label;
+
+    if ("code" in document) label = document.code;
+
+    if ("subject" in document && table === "emailCampaigns") label = document.subject;
+
+    if ("userId" in document) {
+      const user = await ctx.db.get("users", document.userId);
+      label = user?.name || user?.email;
+    }
+
+    if ("registrationId" in document) {
+      const registration = await ctx.db.get("registrations", document.registrationId);
+      label = registration?.attendeeName;
+    }
+
+    targets.set(id, {
+      id,
+      registrationId: "registrationId" in document ? document.registrationId : undefined,
+      label: label ?? auditFallbackLabels[table] ?? id,
+      changes: [...changes.values()],
     });
+  }
+
+  tables.forEach((table) => {
+    triggers.register(table, async (_ctx, change) => await recordChange(table, change));
   });
 
   return {
     db: triggers.wrapDB(ctx).db,
+    /** Patches a Registration and logs the change without reading it again: Convex counts every read of a document towards the mutation's limits, and `db.patch` adds two for the log. `stored` must be the whole document as it is now, read in this mutation and not written since. */
+    patchReadRegistration: async (
+      stored: Doc<"registrations">,
+      fields: Partial<WithoutSystemFields<Doc<"registrations">>>,
+    ) => {
+      await ctx.db.patch("registrations", stored._id, fields);
+      await recordChange("registrations", {
+        id: stored._id,
+        oldDoc: stored,
+        newDoc: { ...stored, ...fields },
+      });
+    },
     commit: async (active?: boolean) => {
       if (targets.size > 0)
         await appendAuditEntry(

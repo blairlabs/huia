@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import path from "node:path";
 import { ROOT } from "../../lib/convex.ts";
 

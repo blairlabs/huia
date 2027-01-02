@@ -19,6 +19,7 @@ const checkoutDetail = v.union(
     seatHeld: v.boolean(),
     discountReserved: v.boolean(),
     attachingUntil: v.optional(v.number()),
+    asyncHoldApplied: v.optional(v.literal(true)),
   }),
   v.object({
     kind: v.literal("completed"),
@@ -70,11 +71,12 @@ export const checkoutTables = {
     expiresAt: v.number(),
     updatedAt: v.number(),
   })
-    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists an Event's Checkouts by creation time; the longer indexes filter by email, status, or refund outcome.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists an Event's Checkouts by creation time; the longer indexes filter by email, submission key, status, or refund outcome.
     .index("by_event", ["eventId"])
     .index("by_event_and_email", ["eventId", "attendeeEmail"])
     .index("by_event_and_deleted_org", ["eventId", "deletedEvent.orgId"])
     .index("by_submission_key", ["submissionKey"])
+    .index("by_event_and_submission_key_and_status", ["eventId", "submissionKey", "status"])
     .index("by_stripe_session", ["stripeSessionId"])
     .index("by_stripe_payment_intent", ["stripePaymentIntentId"])
     .index("by_status_and_expiry", ["status", "expiresAt"])

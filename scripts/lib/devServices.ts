@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import path from "node:path";
 import type { Effect, FileSystem } from "effect";
 import { ROOT } from "./convex.ts";

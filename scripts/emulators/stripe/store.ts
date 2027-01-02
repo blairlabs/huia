@@ -1,7 +1,5 @@
-/// <reference types="node" />
 import { z } from "zod";
 import { disputeStatusSchema } from "../../../shared/payment-disputes.ts";
-import type { DisputeStatus } from "../../../shared/payment-disputes.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Data, Result } from "effect";
@@ -74,15 +72,17 @@ export type StoredRefund = {
   status: "succeeded";
 };
 
+const storedDisputeSchema = z.object({
+  id: z.string(),
+  object: z.literal("dispute"),
+  payment_intent: z.string(),
+  charge: z.string(),
+  amount: z.number(),
+  status: disputeStatusSchema,
+});
+
 /** Emulated Stripe Payment dispute record linked to a PaymentIntent and charge. */
-export type StoredDispute = {
-  id: string;
-  object: "dispute";
-  payment_intent: string;
-  charge: string;
-  amount: number;
-  status: DisputeStatus;
-};
+export type StoredDispute = z.infer<typeof storedDisputeSchema>;
 
 type State = {
   disputes: Record<string, StoredDispute>;
@@ -94,6 +94,10 @@ type State = {
 
 function emptyState(): State {
   return { disputes: {}, checkoutSessions: {}, paymentIntents: {}, refunds: {}, idempotency: {} };
+}
+
+function isStoredDispute(value: unknown): value is StoredDispute {
+  return storedDisputeSchema.safeParse(value).success;
 }
 
 function isStoredCheckoutSession(value: unknown): value is StoredCheckoutSession {
@@ -125,6 +129,18 @@ function isStoredRefund(value: unknown): value is StoredRefund {
     typeof value.id === "string" &&
     typeof value.payment_intent === "string" &&
     typeof value.amount === "number"
+  );
+}
+
+/** Keeps the entries of a persisted collection that still have the stored shape. */
+function validEntries<T>(
+  collection: JsonValue | undefined,
+  isValid: (value: unknown) => value is T,
+) {
+  const entries = isRecord(collection) ? Object.entries(collection) : [];
+
+  return Object.fromEntries(
+    entries.flatMap(([id, entry]) => (isValid(entry) ? [[id, entry] as const] : [])),
   );
 }
 
@@ -190,49 +206,14 @@ export function loadStoredState(
   }
 
   const stored = parsed.success;
-  const state = emptyState();
 
-  const disputes = z
-    .record(
-      z.string(),
-      z.object({
-        id: z.string(),
-        object: z.literal("dispute"),
-        payment_intent: z.string(),
-        charge: z.string(),
-        amount: z.number(),
-        status: disputeStatusSchema,
-      }),
-    )
-    .safeParse(stored.disputes);
-
-  if (disputes.success) state.disputes = disputes.data;
-
-  if (isRecord(stored.checkoutSessions)) {
-    for (const [id, session] of Object.entries(stored.checkoutSessions)) {
-      if (isStoredCheckoutSession(session)) state.checkoutSessions[id] = session;
-    }
-  }
-
-  if (isRecord(stored.paymentIntents)) {
-    for (const [id, paymentIntent] of Object.entries(stored.paymentIntents)) {
-      if (isStoredPaymentIntent(paymentIntent)) state.paymentIntents[id] = paymentIntent;
-    }
-  }
-
-  if (isRecord(stored.refunds)) {
-    for (const [id, refund] of Object.entries(stored.refunds)) {
-      if (isStoredRefund(refund)) state.refunds[id] = refund;
-    }
-  }
-
-  if (isRecord(stored.idempotency)) {
-    for (const [key, reply] of Object.entries(stored.idempotency)) {
-      if (isIdempotentReply(reply)) state.idempotency[key] = reply;
-    }
-  }
-
-  return Result.succeed(state);
+  return Result.succeed({
+    disputes: validEntries(stored.disputes, isStoredDispute),
+    checkoutSessions: validEntries(stored.checkoutSessions, isStoredCheckoutSession),
+    paymentIntents: validEntries(stored.paymentIntents, isStoredPaymentIntent),
+    refunds: validEntries(stored.refunds, isStoredRefund),
+    idempotency: validEntries(stored.idempotency, isIdempotentReply),
+  });
 }
 
 function load(): State {

@@ -1,3 +1,4 @@
+import { Predicate } from "effect";
 import { Stack } from "@/components/layout";
 import type { ReactNode } from "react";
 import type { FormValidateOrFn } from "@tanstack/react-form";
@@ -18,8 +19,8 @@ import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
 import { toast, toastError } from "@/lib/toast";
 
-/** Expected rejection a `FormDialog` submit handler returns to show `error` in a toast and keep the dialog open. */
-export type FormDialogRejection = { ok: false; error: string };
+/** Expected rejection a `FormDialog` submit handler returns to keep the dialog open, showing `error` in a toast when given. */
+export type FormDialogRejection = { ok: false; error?: string };
 
 type FormDialogProps<TFormData> = {
   open: boolean;
@@ -28,7 +29,8 @@ type FormDialogProps<TFormData> = {
   title: React.ReactNode;
   description?: ReactNode;
   size?: React.ComponentProps<typeof DialogPopup>["size"];
-  submitLabel: string;
+  /** The submit button's label, or a function deriving it from the current draft. */
+  submitLabel: string | ((values: TFormData) => string);
   pendingLabel?: string;
   errorLabel?: string;
   requireDirty?: boolean;
@@ -43,7 +45,7 @@ type FormDialogProps<TFormData> = {
 
 /**
  * Modal dialog wrapping a TanStack Form that resets to `defaultValues` (or `getDefaultValues`) when opened,
- * enforces optional `requireDirty`/`requireNonEmpty` submit guards, closes on successful `onSubmit`, shows `toastError` when it throws, and shows a returned `FormDialogRejection` as an error toast without closing.
+ * enforces optional `requireDirty`/`requireNonEmpty` submit guards, closes on successful `onSubmit`, shows `toastError` when it throws, and stays open for a returned `FormDialogRejection`, showing its `error` as a toast when given.
  */
 export function FormDialog<TFormData>({
   open,
@@ -73,7 +75,7 @@ export function FormDialog<TFormData>({
         const rejection = await onSubmit({ value });
 
         if (rejection) {
-          toast.error(rejection.error);
+          if (rejection.error !== undefined) toast.error(rejection.error);
 
           return;
         }
@@ -108,13 +110,21 @@ export function FormDialog<TFormData>({
             <DialogPanel render={<Stack />}>{children}</DialogPanel>
             <DialogFooter>
               <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-              <form.SubmitButton
-                pendingLabel={pendingLabel}
-                requireDirty={requireDirty}
-                requireNonEmpty={requireNonEmpty}
+              <form.Subscribe
+                selector={(state) =>
+                  Predicate.isString(submitLabel) ? submitLabel : submitLabel(state.values)
+                }
               >
-                {submitLabel}
-              </form.SubmitButton>
+                {(label) => (
+                  <form.SubmitButton
+                    pendingLabel={pendingLabel}
+                    requireDirty={requireDirty}
+                    requireNonEmpty={requireNonEmpty}
+                  >
+                    {label}
+                  </form.SubmitButton>
+                )}
+              </form.Subscribe>
             </DialogFooter>
           </form.AppForm>
         </form>

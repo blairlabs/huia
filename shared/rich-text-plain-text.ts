@@ -1,3 +1,4 @@
+import { cutText } from "@/shared/cut-text";
 import type { RichTextContent, RichTextNode } from "@/shared/rich-text";
 
 /** The subset of a rich-text node needed to extract text, without its marks or attributes. */
@@ -87,7 +88,7 @@ export function richTextExcerpt(
 
   if (plainText.length <= maxChars) return plainText;
 
-  return `${plainText.slice(0, maxChars).trimEnd()}…`;
+  return `${cutText(plainText, maxChars).trimEnd()}…`;
 }
 
 /** Counts UTF-16 code units in node text only and may return a partial total once it exceeds `max`. */

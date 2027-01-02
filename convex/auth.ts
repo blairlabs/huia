@@ -37,6 +37,7 @@ import {
 } from "@/shared/auth";
 import {
   MCP_ISSUED_AT_CLAIM,
+  MCP_ASSISTANTS_OFF_MESSAGE,
   MCP_SCOPES,
   isMcpServerPath,
   mcpIssuerUrl,
@@ -178,7 +179,7 @@ const consentAccepted = z.object({ accept: z.literal(true) });
 
 const GRANT_REFUSED = {
   "no-access": "You don't have access to this organisation, so you can't connect an AI assistant.",
-  "assistants-off": "This organisation doesn't allow AI assistants.",
+  "assistants-off": MCP_ASSISTANTS_OFF_MESSAGE,
 } as const;
 
 function guardMcpRequests(ctx: GenericCtx<DataModel>) {

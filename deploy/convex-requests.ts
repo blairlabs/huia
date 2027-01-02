@@ -40,7 +40,6 @@ function unreachable(operation: Operation) {
       new ConvexRequestError({
         operation,
         reason: "Unreachable",
-        status: null,
         message: `Convex could not be reached to ${TASKS[operation]}. Check your connection, then deploy again.`,
       }),
     );
@@ -56,7 +55,6 @@ const send = Effect.fnUntraced(
       return yield* new ConvexRequestError({
         operation,
         reason: "Refused",
-        status: response.status,
         message: `Convex answered ${response.status} when asked to ${TASKS[operation]}. Check the Convex token in your Alchemy profile and the deployment's logs, then deploy again.`,
       });
     }
@@ -87,7 +85,6 @@ export function parseReply<T>(
         new ConvexRequestError({
           operation,
           reason: "UnexpectedAnswer",
-          status: 200,
           message: `Convex gave an unexpected answer when asked to ${TASKS[operation]}. Check the deployment's logs, then deploy again.`,
         }),
     ),

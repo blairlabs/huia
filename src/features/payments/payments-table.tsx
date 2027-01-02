@@ -59,7 +59,6 @@ const SEARCH_SORT_REASON = "Search results are in order of relevance";
 
 function buildColumns(
   timeZone: string,
-  searching: boolean,
   openReceipt: OpenReceipt,
 ): ColumnDef<DataTableFeatures, Payment>[] {
   return [
@@ -97,13 +96,7 @@ function buildColumns(
       id: "started",
       meta: { label: "Started", loadingClassName: "w-36" },
       accessorFn: (row) => row._creationTime,
-      header: ({ column }) => (
-        <SortableHeader
-          label="Started"
-          column={column}
-          disabledReason={searching ? SEARCH_SORT_REASON : undefined}
-        />
-      ),
+      header: ({ column }) => <SortableHeader label="Started" column={column} />,
       cell: ({ row }) => <DateTimeCell value={row.original._creationTime} timeZone={timeZone} />,
     },
     {
@@ -217,10 +210,7 @@ export function PaymentsDataTable({
     [convex],
   );
 
-  const columns = useMemo(
-    () => buildColumns(timeZone, searching, openReceipt),
-    [timeZone, searching, openReceipt],
-  );
+  const columns = useMemo(() => buildColumns(timeZone, openReceipt), [timeZone, openReceipt]);
 
   const sorting: SortingState = term ? [] : [{ id: "started", desc: order === "desc" }];
 
@@ -234,6 +224,7 @@ export function PaymentsDataTable({
     features: dataTableFeatures,
     data: pages.rows ?? EMPTY_TABLE_ROWS,
     columns,
+    meta: { sortDisabledReason: () => (searching ? SEARCH_SORT_REASON : undefined) },
     state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
     manualSorting: true,
     manualFiltering: true,

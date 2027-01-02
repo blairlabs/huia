@@ -2,15 +2,10 @@ node_modules
 .DS_Store
 .idea
 dist
-dist-ssr
 *.local
 .env*
-!.env.example
 .tanstack
 .wrangler
-.vinxi
-__unconfig*
-todos.json
 
 # typescript
 *.tsbuildinfo

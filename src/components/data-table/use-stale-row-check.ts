@@ -30,8 +30,12 @@ type RenderedRow = { inputs: DataTableRowInputs; element: HTMLTableRowElement };
 
 type RowSnapshot = { inputs: DataTableRowInputs; markup: readonly string[] };
 
+/**
+ * Returns each cell's markup without `aria-hidden="true"`, which Base UI sets on elements outside an open modal dialog.
+ * Nothing on them tells it from one a cell renders, so the check misses a cell whose only stale markup is that attribute.
+ */
 function cellMarkup(row: HTMLTableRowElement): readonly string[] {
-  return Array.from(row.cells, (cell) => cell.innerHTML);
+  return Array.from(row.cells, (cell) => cell.innerHTML.replaceAll(' aria-hidden="true"', ""));
 }
 
 function verifySkippedRow(id: string, snapshot: RowSnapshot, row: RenderedRow) {
@@ -44,7 +48,7 @@ function verifySkippedRow(id: string, snapshot: RowSnapshot, row: RenderedRow) {
   if (changed === -1 && after.length === before.length) return;
 
   shouldNeverHappen(
-    `DataTable skipped row ${id}, but rendering it again changed cell ${changed + 1}. A cell in that column reads a value that is not a row input (a ref, module state or table options): pass it through the column definitions, row data, table state or context.`,
+    `DataTable skipped row ${id}, but rendering it again changed cell ${changed + 1}. A cell in that column reads a value that is not a row input (a ref, module state, table state or table options): pass it through the column definitions, row data or context.`,
   );
 }
 
@@ -122,9 +126,10 @@ function createTracker(): StaleRowTracker {
 /**
  * Proves in development that `DataTable`'s row skipping never shows a stale cell. In a task after a commit that skipped
  * rows, it snapshots their cells' markup, re-renders every row once (`token` changes, which no row skips), and throws if
- * a skipped row's markup changed: one of its cells read something that is not a row input, such as a ref, module state
- * or `table.options`. Context updates, and state a cell sets for itself such as a closing menu, reach skipped rows before
- * the snapshot, and a row whose inputs change during the check is left out, so none of them trip it. When not `enabled`, as in production, it does nothing and `token` stays 0.
+ * a skipped row's markup changed: one of its cells read something that is not a row input, such as a ref, module state,
+ * table state or `table.options`. Context updates, and state a cell sets for itself such as a closing menu, reach
+ * skipped rows before the snapshot, and a row whose inputs change during the check is left out, so none of them trip it.
+ * When not `enabled`, as in production, it does nothing and `token` stays 0.
  *
  * @throws {Error} A defect, from an effect, when rendering a skipped row again changes its markup.
  */

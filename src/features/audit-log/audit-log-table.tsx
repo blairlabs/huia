@@ -224,19 +224,13 @@ function AuditDetailsCell({ row }: CellContext<DataTableFeatures, Entry>) {
   );
 }
 
-function auditColumns(timeZone: string, searching: boolean): ColumnDef<DataTableFeatures, Entry>[] {
+function auditColumns(timeZone: string): ColumnDef<DataTableFeatures, Entry>[] {
   return [
     {
       id: "time",
       meta: { label: "Time", loadingClassName: "w-32" },
       accessorKey: "_creationTime",
-      header: ({ column }) => (
-        <SortableHeader
-          label="Time"
-          column={column}
-          disabledReason={searching ? "Search results are ordered by relevance" : undefined}
-        />
-      ),
+      header: ({ column }) => <SortableHeader label="Time" column={column} />,
       cell: ({ row }) => <DateTimeCell value={row.original._creationTime} timeZone={timeZone} />,
     },
     {
@@ -329,10 +323,7 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
   const relevanceSearch =
     search.searching && criteria.from === undefined && criteria.until === undefined;
 
-  const columns = useMemo(
-    () => auditColumns(timeZone, relevanceSearch),
-    [timeZone, relevanceSearch],
-  );
+  const columns = useMemo(() => auditColumns(timeZone), [timeZone]);
 
   const sorting: SortingState = relevanceSearch ? [] : [{ id: "time", desc: order === "desc" }];
 
@@ -340,6 +331,10 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
     features: dataTableFeatures,
     data: pages.rows ?? EMPTY_TABLE_ROWS,
     columns,
+    meta: {
+      sortDisabledReason: () =>
+        relevanceSearch ? "Search results are ordered by relevance" : undefined,
+    },
     state: { sorting },
     manualSorting: true,
     onSortingChange: (updater) => {

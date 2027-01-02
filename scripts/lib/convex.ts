@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";

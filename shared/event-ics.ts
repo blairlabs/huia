@@ -22,7 +22,7 @@ function escapeIcsText(value: string): string {
     .replaceAll("\\", String.raw`\\`)
     .replaceAll(";", String.raw`\;`)
     .replaceAll(",", String.raw`\,`)
-    .replaceAll(/\r?\n/g, String.raw`\n`);
+    .replaceAll(/\r\n?|\n/g, String.raw`\n`);
 }
 
 /** Formats epoch milliseconds as a UTC iCalendar timestamp, leaving the year unpadded. */

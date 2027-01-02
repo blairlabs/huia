@@ -27,15 +27,12 @@ import {
 import { Frame } from "@/components/ui/frame";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import {
-  sameDataTableRowInputs,
-  tableStateKey,
-} from "@/components/data-table/data-table-row-inputs";
+import { sameDataTableRowInputs } from "@/components/data-table/data-table-row-inputs";
 import type { DataTableRowInputs } from "@/components/data-table/data-table-row-inputs";
 import { useStaleRowCheck } from "@/components/data-table/use-stale-row-check";
 import type { StaleRowTracker } from "@/components/data-table/use-stale-row-check";
 
-/** Shared TanStack Table feature bundle enabling column visibility, column/global filtering, row selection, sorting (`alphanumeric`, `datetime`, `text`), and typed column metadata. */
+/** Shared TanStack Table feature bundle enabling column visibility, column/global filtering, row selection, sorting (`alphanumeric`, `datetime`, `text`), and typed column and table metadata. */
 export const dataTableFeatures = tableFeatures({
   columnFilteringFeature,
   columnVisibilityFeature,
@@ -46,6 +43,8 @@ export const dataTableFeatures = tableFeatures({
   sortedRowModel: createSortedRowModel(),
   sortFns: { alphanumeric: sortFn_alphanumeric, datetime: sortFn_datetime, text: sortFn_text },
   columnMeta: metaHelper<{ className?: string; label?: string; loadingClassName?: string }>(),
+  /** What headers read that changes while the rows don't: a value in the column definitions re-renders every row. */
+  tableMeta: metaHelper<{ sortDisabledReason?: (columnId: string) => string | undefined }>(),
 });
 
 /** Type of the shared `dataTableFeatures` configuration for typing `TanstackTable` instances. */
@@ -106,7 +105,6 @@ export function DataTable<TData extends RowData>({
   loadingRowClassName,
 }: DataTableProps<TData>) {
   const visibleColumnCount = table.getVisibleLeafColumns().length;
-  const stateKey = tableStateKey(table);
   const staleRowCheck = useStaleRowCheck({ enabled: CHECK_STALE_ROWS });
 
   const placeholder =
@@ -143,7 +141,6 @@ export function DataTable<TData extends RowData>({
                       row={row}
                       position={position}
                       cells={cells}
-                      stateKey={stateKey}
                       selected={row.getIsSelected()}
                       checkToken={staleRowCheck.token}
                       tracker={staleRowCheck.tracker}

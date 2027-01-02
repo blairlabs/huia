@@ -1,9 +1,9 @@
-/// <reference types="node" />
 import { randomUUID } from "node:crypto";
 import { readFileSync, rmSync, statSync } from "node:fs";
 import { Data, Effect, FileSystem, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
 import { errnoCode, failWithErrno } from "./errno.ts";
+import { isRecord } from "./json.ts";
 
 const POLL_MS = 500;
 const STALE_GUARD_MS = 10_000;
@@ -37,14 +37,7 @@ export class LockWriteError extends Data.TaggedError("LockWriteError")<{
 type HolderState = LockHolder | "missing" | "invalid";
 
 function isLockHolder(value: unknown): value is LockHolder {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "pid" in value &&
-    typeof value.pid === "number" &&
-    "label" in value &&
-    typeof value.label === "string"
-  );
+  return isRecord(value) && typeof value.pid === "number" && typeof value.label === "string";
 }
 
 function parseHolder(text: string): LockHolder | "invalid" {

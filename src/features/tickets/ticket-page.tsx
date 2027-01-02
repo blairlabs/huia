@@ -43,9 +43,8 @@ import {
   observeCheckIn,
 } from "@/features/tickets/check-in-scan";
 import type { CheckInScan } from "@/features/tickets/check-in-scan";
-import { initialRollingQrState } from "@/features/tickets/rolling-qr";
+import { refreshRollingQr } from "@/features/tickets/rolling-qr";
 import type { RollingQrState } from "@/features/tickets/rolling-qr";
-import { refreshRollingQr } from "@/features/tickets/rolling-qr-loader";
 import { usePageRollingQr } from "@/features/tickets/use-page-rolling-qr";
 import type { PageRollingQr } from "@/features/tickets/use-page-rolling-qr";
 import { ticketByAccessTokenQuery } from "@/features/tickets/queries";
@@ -112,7 +111,7 @@ function StreamedQrCode({
 function RollingTicketQr({ accessToken, pageQr }: { accessToken: string; pageQr: PageRollingQr }) {
   const { firstQr, dropFirstQr } = usePageRollingQr(pageQr);
   const issueRollingQrPayload = useAction(api.ticketActions.issueRollingQrPayload);
-  const [qr, setQr] = useState<RollingQrState>(initialRollingQrState);
+  const [qr, setQr] = useState<RollingQrState>({ kind: "loading" });
 
   useEffect(() => {
     const controller = new AbortController();

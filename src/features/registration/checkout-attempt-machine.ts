@@ -3,12 +3,11 @@ import { appliedWithEffects } from "@/shared/state-machine";
 import type { AppliedTransition } from "@/shared/state-machine";
 import { casesHandled } from "@/shared/defects";
 
-/** Per-Event checkout submission key state: absent, saved, consumed from session storage, or restored after back-forward navigation. */
+/** Per-Event checkout submission key state: absent, saved, or consumed from session storage. */
 export type CheckoutAttempt =
   | { kind: "none" }
   | { kind: "saved"; key: string }
-  | { kind: "consumed"; key: string }
-  | { kind: "restored-after-back-forward"; key: string };
+  | { kind: "consumed"; key: string };
 
 /** Read-only map from Event slug to its checkout submission key state. */
 export type CheckoutAttempts = ReadonlyMap<string, CheckoutAttempt>;
@@ -18,8 +17,7 @@ export type CheckoutAttemptEvent =
   | { type: "attempt-saved"; event: string; key: string }
   | { type: "stored-attempt-read"; event: string; stored: string | null }
   | { type: "attempt-cleared"; event: string }
-  | { type: "page-hidden" }
-  | { type: "page-restored" };
+  | { type: "page-hidden" };
 
 /** Storage side effect for the caller to apply: persist or drop an Event's checkout submission key. */
 export type CheckoutAttemptEffect =
@@ -45,7 +43,7 @@ export function checkoutAttemptKey(attempts: CheckoutAttempts, event: string): s
   return attempt === undefined || attempt.kind === "none" ? null : attempt.key;
 }
 
-/** Apply a checkout attempt event, returning the next map and storage effects; `page-hidden` stores every keyed attempt while `page-restored` drops their stored copies after back-forward restore without clearing them from memory. */
+/** Apply a checkout attempt event, returning the next map and storage effects; `page-hidden` stores every keyed attempt, and `stored-attempt-read` takes the stored copy as the current one, also after a back-forward restore. */
 export function transitionCheckoutAttempts(
   attempts: CheckoutAttempts,
   event: CheckoutAttemptEvent,
@@ -75,8 +73,6 @@ export function transitionCheckoutAttempts(
       ]);
     case "page-hidden":
       return saveKeyedAttempts(attempts);
-    case "page-restored":
-      return takeKeyedAttempts(attempts);
     default:
       return casesHandled(event);
   }
@@ -103,20 +99,6 @@ function saveKeyedAttempts(attempts: CheckoutAttempts): CheckoutAttemptTransitio
 
     next.set(event, { kind: "saved", key: attempt.key });
     effects.push({ type: "store", event, key: attempt.key });
-  }
-
-  return appliedWithEffects(next, effects);
-}
-
-function takeKeyedAttempts(attempts: CheckoutAttempts): CheckoutAttemptTransition {
-  const next = new Map(attempts);
-  const effects: CheckoutAttemptEffect[] = [];
-
-  for (const [event, attempt] of attempts) {
-    if (attempt.kind === "none") continue;
-
-    next.set(event, { kind: "restored-after-back-forward", key: attempt.key });
-    effects.push({ type: "drop", event });
   }
 
   return appliedWithEffects(next, effects);

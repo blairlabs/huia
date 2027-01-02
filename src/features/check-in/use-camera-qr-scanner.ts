@@ -1,10 +1,8 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { Data, Deferred, Effect, Exit, Fiber, Match, Result } from "effect";
 import type { Scope } from "effect";
 import type * as ZxingReader from "zxing-wasm/reader";
-import { cameraFailureForName, scannerReducer } from "@/features/check-in/scanner-state";
-import type { ScannerEvent } from "@/features/check-in/scanner-state";
 import { QrDecoderError, applyWorkerResponse } from "@/features/check-in/qr-decoder-protocol";
 import type {
   PendingQrScan,
@@ -22,6 +20,7 @@ import {
   ZXING_READER_OPTIONS,
   createDecodeFailureTracker,
   locateZxingReaderWasm,
+  scanSizeFor,
 } from "@/features/check-in/qr-zxing-shared";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { runClientEffect, untilAborted } from "@/lib/run-client-effect";
@@ -47,7 +46,9 @@ type VideoFrameCallbackApi = {
 };
 
 const DUPLICATE_SCAN_COOLDOWN_MS = 2500;
-const MAX_SCAN_SIZE = 1280;
+const WORKER_SCAN_INTERVAL_MS = 100;
+const FIRST_WORKER_ANSWER_TIMEOUT_MS = 15_000;
+const WORKER_ANSWER_TIMEOUT_MS = 2000;
 const MAIN_THREAD_SCAN_INTERVAL_MS = 200;
 
 function hasVideoFrameCallbackApi(
@@ -67,20 +68,6 @@ type ScanSize = {
   width: number;
   height: number;
 };
-
-function getScanSize(source: HTMLVideoElement, maxSize: number): ScanSize | null {
-  const sourceWidth = source.videoWidth;
-  const sourceHeight = source.videoHeight;
-
-  if (!sourceWidth || !sourceHeight) return null;
-
-  const scale = Math.min(1, maxSize / Math.max(sourceWidth, sourceHeight));
-
-  return {
-    width: Math.max(1, Math.round(sourceWidth * scale)),
-    height: Math.max(1, Math.round(sourceHeight * scale)),
-  };
-}
 
 type ScanFrame = { imageData: ImageData; size: ScanSize };
 
@@ -108,14 +95,11 @@ function createScanCanvas() {
   if (!context) return null;
 
   return {
-    canvas,
-    context,
     frame(
       source: HTMLVideoElement,
-      maxSize: number,
       decoder: QrDecoderName,
     ): Effect.Effect<ScanFrame | null, QrDecoderError> {
-      const size = getScanSize(source, maxSize);
+      const size = scanSizeFor(source.videoWidth, source.videoHeight);
 
       if (!size) return Effect.succeed(null);
 
@@ -267,7 +251,7 @@ const createMainThreadQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.f
         if (now - lastDecodeAt < MAIN_THREAD_SCAN_INTERVAL_MS) return null;
         lastDecodeAt = now;
 
-        const frame = yield* scanCanvas.frame(source, MAX_SCAN_SIZE, "main-thread");
+        const frame = yield* scanCanvas.frame(source, "main-thread");
 
         if (!frame) return null;
 
@@ -322,6 +306,9 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
     const worker = started.success;
     let nextScanId = 0;
     let decoderFailure: QrDecoderError | null = null;
+    let hasAnswered = false;
+    let useVideoFrame = typeof VideoFrame !== "undefined";
+    let lastScanAt = -Infinity;
     const pendingScans = new Map<number, PendingQrScan>();
 
     function failDecoder(failure: QrDecoderError) {
@@ -338,7 +325,16 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
     }
 
     worker.addEventListener("message", (event: MessageEvent<QrWorkerResponse>) => {
-      const failure = applyWorkerResponse(pendingScans, event.data);
+      const response = event.data;
+
+      if (
+        response.type === "decode-result" ||
+        (response.type === "decode-failed" && response.reason !== "WorkerUnreadableFrame")
+      ) {
+        hasAnswered = true;
+      }
+
+      const failure = applyWorkerResponse(pendingScans, response);
 
       if (failure) failDecoder(failure);
     });
@@ -356,9 +352,9 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
       );
     });
 
-    function decodeOnWorker({ imageData, size }: ScanFrame) {
+    /** Waits for the worker in two halves so suspension can expire only the timer already running. */
+    function decodeOnWorker(post: (id: number) => void) {
       return Effect.suspend(() => {
-        const buffer = imageData.data.buffer;
         const id = nextScanId;
         nextScanId += 1;
 
@@ -367,42 +363,105 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUnt
           resolve: (outcome) => Deferred.doneUnsafe(response, Effect.fromResult(outcome)),
         });
 
-        return tryBrowserCall(
-          () =>
-            worker.postMessage({ id, width: size.width, height: size.height, buffer }, [buffer]),
-          (cause) =>
-            cause instanceof DOMException
-              ? new QrDecoderError({
-                  operation: "decodeFrame",
-                  decoder: "worker",
-                  reason: "WorkerRejectedFrame",
-                  message:
-                    "The QR decoder worker rejected a frame. Scanning falls back to the main thread.",
-                  cause,
-                })
-              : null,
-        ).pipe(
-          Effect.tapError((failure) => Effect.sync(() => failDecoder(failure))),
+        const timeoutMs = hasAnswered ? WORKER_ANSWER_TIMEOUT_MS : FIRST_WORKER_ANSWER_TIMEOUT_MS;
+
+        const workerSilent = Effect.suspend(() => {
+          const failure = new QrDecoderError({
+            operation: "decodeFrame",
+            decoder: "worker",
+            reason: "WorkerSilent",
+            message:
+              "The QR decoder worker stopped responding. Scanning falls back to the main thread.",
+          });
+
+          failDecoder(failure);
+
+          return Effect.fail(failure);
+        });
+
+        return Effect.try({
+          try: () => post(id),
+          catch: (cause) =>
+            new QrDecoderError({
+              operation: "decodeFrame",
+              decoder: "worker",
+              reason: "WorkerRejectedFrame",
+              message: "The camera frame could not be sent to the QR decoder worker.",
+              cause,
+            }),
+        }).pipe(
           Effect.andThen(Deferred.await(response)),
+          Effect.raceFirst(
+            Effect.sleep(timeoutMs / 2).pipe(
+              Effect.repeat({ times: 1 }),
+              Effect.andThen(workerSilent),
+            ),
+          ),
           Effect.ensuring(Effect.sync(() => pendingScans.delete(id))),
         );
       });
     }
 
     return {
-      detect: (source) =>
-        Effect.suspend(() => {
-          if (decoderFailure) return Effect.fail(decoderFailure);
+      detect: Effect.fnUntraced(function* (source) {
+        if (decoderFailure) return yield* decoderFailure;
 
-          return scanCanvas
-            .frame(source, MAX_SCAN_SIZE, "worker")
-            .pipe(
-              Effect.flatMap((frame) => (frame ? decodeOnWorker(frame) : Effect.succeed(null))),
-            );
-        }),
+        if (!source.videoWidth || !source.videoHeight) return null;
+
+        const now = performance.now();
+
+        if (now - lastScanAt < WORKER_SCAN_INTERVAL_MS) return null;
+        lastScanAt = now;
+
+        if (useVideoFrame) {
+          const outcome = yield* Effect.result(
+            decodeOnWorker((id) => {
+              const frame = new VideoFrame(source);
+
+              try {
+                worker.postMessage({ id, frame }, [frame]);
+              } finally {
+                frame.close();
+              }
+            }),
+          );
+
+          if (Result.isSuccess(outcome)) return outcome.success;
+          const { reason } = outcome.failure;
+
+          if (reason !== "WorkerRejectedFrame" && reason !== "WorkerUnreadableFrame") {
+            return yield* outcome.failure;
+          }
+
+          reportUnexpectedError(outcome.failure);
+          useVideoFrame = false;
+        }
+
+        const pixels = yield* scanCanvas.frame(source, "worker");
+
+        if (!pixels) return null;
+
+        const buffer = pixels.imageData.data.buffer;
+
+        return yield* decodeOnWorker((id) => {
+          worker.postMessage({ id, ...pixels.size, buffer }, [buffer]);
+        }).pipe(
+          Effect.tapError((failure) =>
+            Effect.sync(() => {
+              if (failure.reason === "WorkerRejectedFrame") failDecoder(failure);
+            }),
+          ),
+        );
+      }),
     };
   },
 );
+
+/** Expected failure when the browser has no camera capture API. */
+class CameraUnsupported extends Data.TaggedError("CameraUnsupported")<{
+  readonly operation: "startCamera";
+  readonly reason: "MediaDevicesUnavailable";
+}> {}
 
 /** Expected failure when the camera stream cannot start or play; `exceptionName` is the browser's `DOMException` name, or empty for any other error. */
 class CameraStartFailed extends Data.TaggedError("CameraStartFailed")<{
@@ -508,7 +567,7 @@ function nextVideoFrame({ frameApi }: CameraVideo): Effect.Effect<void> {
 }
 
 /** Expected ways the camera scanner stops before it is unmounted. */
-type CameraQrScannerFailure = CameraStartFailed | QrDecodersUnavailable;
+type CameraQrScannerFailure = CameraUnsupported | CameraStartFailed | QrDecodersUnavailable;
 
 /**
  * Opens the decoders, starts the camera and decodes its frames until interrupted. Each frame takes
@@ -516,16 +575,15 @@ type CameraQrScannerFailure = CameraStartFailed | QrDecodersUnavailable;
  * changed still goes to the handler current when its frame was taken. The camera and decoders are
  * released when the program ends.
  *
- * @returns Fails with `QrDecodersUnavailable` when no decoder can run or every decoder has failed,
- * or `CameraStartFailed` when the camera cannot start. Succeeds only when the video element is gone.
+ * @returns Fails with `CameraUnsupported` when the browser has no camera API, `QrDecodersUnavailable`
+ * when no decoder can run or every decoder has failed, or `CameraStartFailed` when the camera cannot
+ * start. Succeeds only when the video element is gone.
  */
 function runCameraQrScanner({
   videoRef,
-  onStreamStarted,
   scanHandler,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
-  onStreamStarted: () => void;
   scanHandler: () => (value: string) => void;
 }): Effect.Effect<void, CameraQrScannerFailure> {
   let reportedCaptureFailure = false;
@@ -544,6 +602,8 @@ function runCameraQrScanner({
       case "WorkerStartFailed":
       case "WorkerCrashed":
       case "WorkerRejectedFrame":
+      case "WorkerUnreadableFrame":
+      case "WorkerSilent":
       case "DetectorUnsupported":
         return;
       default:
@@ -582,6 +642,13 @@ function runCameraQrScanner({
 
   return Effect.scoped(
     Effect.gen(function* () {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        return yield* new CameraUnsupported({
+          operation: "startCamera",
+          reason: "MediaDevicesUnavailable",
+        });
+      }
+
       const cascade = yield* openQrDecoderCascade({
         worker: createWorkerQrDetector,
         mainThread: createMainThreadQrDetector,
@@ -594,8 +661,6 @@ function runCameraQrScanner({
       const camera = startCamera(videoRef).pipe(
         Effect.flatMap((started) => {
           if (!started) return Effect.void;
-
-          onStreamStarted();
 
           return Deferred.succeed(cameraStarted, started).pipe(Effect.andThen(Effect.never));
         }),
@@ -612,29 +677,56 @@ function runCameraQrScanner({
   );
 }
 
-function scannerEventForFailure(failure: CameraQrScannerFailure): ScannerEvent {
+function cameraFailureMessage(name: string): string {
+  switch (name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return "Camera access was denied. Use manual lookup instead.";
+
+    case "NotFoundError":
+    case "OverconstrainedError":
+      return "No usable camera was found. Use manual lookup instead.";
+
+    case "NotReadableError":
+      return "The camera is in use elsewhere or not responding. Use manual lookup instead.";
+
+    default:
+      return "The camera could not be started. Use manual lookup instead.";
+  }
+}
+
+type ScannerStatus =
+  | { kind: "working" }
+  | { kind: "unsupported" }
+  | { kind: "failed"; message: string };
+
+function statusForFailure(failure: CameraQrScannerFailure): ScannerStatus {
   return Match.valueTags(failure, {
-    CameraStartFailed: (cameraFailure): ScannerEvent => ({
-      type: "camera-failed",
-      failure: cameraFailureForName(cameraFailure.exceptionName),
+    CameraUnsupported: (): ScannerStatus => ({ kind: "unsupported" }),
+    CameraStartFailed: ({ exceptionName }): ScannerStatus => ({
+      kind: "failed",
+      message: cameraFailureMessage(exceptionName),
     }),
-    QrDecodersUnavailable: (unavailable): ScannerEvent => {
-      switch (unavailable.reason) {
+    QrDecodersUnavailable: ({ reason }): ScannerStatus => {
+      switch (reason) {
         case "NoneSupported":
-          return { type: "camera-unsupported" };
+          return { kind: "unsupported" };
         case "AllFailed":
-          return { type: "decoder-failed" };
+          return {
+            kind: "failed",
+            message: "QR code decoding couldn't start. Use manual lookup instead.",
+          };
         default:
-          return casesHandled(unavailable.reason);
+          return casesHandled(reason);
       }
     },
   });
 }
 
-/** Attach a camera stream (preferring the rear camera) to `videoRef` and report support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within 2500 ms. */
+/** Attaches a camera stream (preferring the rear camera) to `videoRef` and reports support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within 2500 ms. */
 export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [state, dispatch] = useReducer(scannerReducer, { kind: "starting" });
+  const [status, setStatus] = useState<ScannerStatus>({ kind: "working" });
   const lastScanRef = useRef<{ value: string; at: number } | null>(null);
   const onScanRef = useRef(onScan);
 
@@ -643,12 +735,6 @@ export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void
   }, [onScan]);
 
   useEffect(() => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      dispatch({ type: "camera-unsupported" });
-
-      return;
-    }
-
     function shouldEmitScan(value: string) {
       const now = Date.now();
       const lastScan = lastScanRef.current;
@@ -667,7 +753,6 @@ export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void
 
     const scanner = runCameraQrScanner({
       videoRef,
-      onStreamStarted: () => dispatch({ type: "stream-started" }),
       scanHandler: () => {
         const handleScan = onScanRef.current;
 
@@ -677,15 +762,11 @@ export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void
       },
     });
 
-    async function scanUntilUnmounted() {
-      const outcome = await runClientEffect(
-        Effect.raceFirst(scanner, untilAborted(unmounted.signal)),
-      );
-
-      if (Result.isFailure(outcome)) dispatch(scannerEventForFailure(outcome.failure));
-    }
-
-    void scanUntilUnmounted();
+    void runClientEffect(
+      Effect.raceFirst(untilAborted(unmounted.signal), scanner).pipe(
+        Effect.catch((cause) => Effect.sync(() => setStatus(statusForFailure(cause)))),
+      ),
+    );
 
     return () => {
       unmounted.abort();
@@ -695,8 +776,8 @@ export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void
   }, []);
 
   return {
-    error: "message" in state ? state.message : null,
-    supported: state.kind !== "unsupported",
+    supported: status.kind !== "unsupported",
+    error: status.kind === "failed" ? status.message : null,
     videoRef,
   };
 }

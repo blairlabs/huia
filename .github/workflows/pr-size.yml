@@ -43,7 +43,7 @@ jobs:
               { name: "size:XL", color: "d93f0b", below: 1000, description: "500-999 effective changed lines." },
               { name: "size:XXL", color: "b60205", below: Infinity, description: "1,000+ effective changed lines." },
             ];
-            const ignored = [/(^|\/)pnpm-lock\.yaml$/, /(^|\/)skills-lock\.json$/, /\/_generated\//, /(^|\/)routeTree\.gen\.ts$/, /^docs\/assets\//];
+            const ignored = [/(^|\/)pnpm-lock\.yaml$/, /(^|\/)skills-lock\.json$/, /\/_generated\//, /(^|\/)routeTree\.gen\.ts$/];
             const tests = [/\.(test|spec)\.[^/]+$/, /(^|\/)(__tests__|tests?)\//];
 
             const { owner, repo } = context.repo;
@@ -52,21 +52,16 @@ jobs:
             const headSha = context.payload.pull_request.head.sha;
             const headTrackingRef = `refs/remotes/pr-size/${issue_number}`;
 
-            const serverUrl = (process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/$/, "");
-            const token = process.env.GITHUB_TOKEN || "";
-            let gitEnv = process.env;
-            if (token) {
-              const basicAuth = Buffer.from(`x-access-token:${token}`).toString("base64");
-              const authHeader = `AUTHORIZATION: basic ${basicAuth}`;
-              core.setSecret(basicAuth);
-              core.setSecret(authHeader);
-              gitEnv = {
-                ...process.env,
-                GIT_CONFIG_COUNT: "1",
-                GIT_CONFIG_KEY_0: `http.${serverUrl}/.extraheader`,
-                GIT_CONFIG_VALUE_0: authHeader,
-              };
-            }
+            const basicAuth = Buffer.from(`x-access-token:${process.env.GITHUB_TOKEN}`).toString("base64");
+            const authHeader = `AUTHORIZATION: basic ${basicAuth}`;
+            core.setSecret(basicAuth);
+            core.setSecret(authHeader);
+            const gitEnv = {
+              ...process.env,
+              GIT_CONFIG_COUNT: "1",
+              GIT_CONFIG_KEY_0: `http.${process.env.GITHUB_SERVER_URL}/.extraheader`,
+              GIT_CONFIG_VALUE_0: authHeader,
+            };
 
             try {
               execFileSync("git", ["cat-file", "-e", `${baseSha}^{commit}`], { stdio: "ignore" });

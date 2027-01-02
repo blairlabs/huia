@@ -14,6 +14,7 @@ import {
   insertVerificationCode,
   nextSubmissionKey,
 } from "@/convex/test/huiaFixtures.testHelper";
+import { SESSION_ATTACH_LEASE_MS } from "@/shared/limits";
 import {
   VERIFICATION_CODE_REJECTION_MESSAGES,
   VERIFICATION_CODE_TTL_MS,
@@ -216,6 +217,49 @@ test("a checkout replay with another discount code or submission key is refused"
   }));
 
   expect(stored).toEqual({ checkouts: 1, failedAttempts: [0] });
+});
+
+test("a used code replayed after a newer tab replaced its checkout is refused and leaves that tab open", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const { t, event, code } = await setUp({ ticketPriceCents: 2_500 });
+  const first = paidCheckoutArgs(event.slug, code);
+
+  await expect(t.mutation(internal.checkouts.lifecycle.prepare, first)).resolves.toMatchObject({
+    kind: "paid",
+  });
+
+  vi.advanceTimersByTime(SESSION_ATTACH_LEASE_MS + 1_000);
+
+  const newerCode = await insertVerificationCode(t, { eventSlug: event.slug, email: EMAIL });
+
+  const newer = await t.mutation(
+    internal.checkouts.lifecycle.prepare,
+    paidCheckoutArgs(event.slug, newerCode),
+  );
+
+  if (newer.kind !== "paid") throw new Error("Expected a paid checkout");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: newer.checkoutId,
+    stripeSessionId: "cs_newer_tab",
+  });
+
+  await expect(
+    t.mutation(internal.checkouts.lifecycle.prepare, {
+      ...first,
+      closedSessionIds: ["cs_newer_tab"],
+    }),
+  ).resolves.toEqual({
+    kind: "code-rejected",
+    message: VERIFICATION_CODE_REJECTION_MESSAGES["no-code"],
+  });
+
+  const stored = await t.run(async (ctx) => await ctx.db.query("checkoutSessions").take(5));
+  expect(stored.map(({ _id, status }) => ({ _id, status }))).toContainEqual({
+    _id: newer.checkoutId,
+    status: "pending",
+  });
+  expect(stored).toHaveLength(2);
 });
 
 test("a replayed Email my ticket returns the same resend reservation without spending another", async () => {

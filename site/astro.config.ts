@@ -8,7 +8,6 @@ const repoRoot = path.resolve(import.meta.dirname, "..");
 export default defineConfig({
   site: "https://huia.app",
   build: { inlineStylesheets: "always" },
-  trailingSlash: "ignore",
   vite: {
     plugins: [tailwindcss()],
     server: {

@@ -1,6 +1,18 @@
 import zxingReaderWasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 import type { ReaderOptions } from "zxing-wasm/reader";
 
+/** Fit a camera frame within 1280 pixels on its longest side, preserving its aspect ratio. */
+export function scanSizeFor(width: number, height: number) {
+  if (!width || !height) return null;
+
+  const scale = Math.min(1, 1280 / Math.max(width, height));
+
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
 /** Number of consecutive decode failures before a decoder reports a fatal failure. */
 export const MAX_CONSECUTIVE_DECODE_FAILURES = 3;
 

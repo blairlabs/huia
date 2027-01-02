@@ -28,7 +28,6 @@ export class SiteSettingsError extends Data.TaggedError("SiteSettingsError")<{
 export class AuthSecretError extends Data.TaggedError("AuthSecretError")<{
   readonly operation: "keepSiteSecret";
   readonly reason: "DiffersFromSaved" | "DiffersFromConvex";
-  readonly variable: string;
   readonly message: string;
 }> {
   readonly [UserFacingError] = true;
@@ -44,7 +43,6 @@ export class ConvexRequestError extends Data.TaggedError("ConvexRequestError")<{
     | "storeAuthSecrets"
     | "storeSigningKeys";
   readonly reason: "Unreachable" | "Refused" | "UnexpectedAnswer";
-  readonly status: number | null;
   readonly message: string;
 }> {
   readonly [UserFacingError] = true;

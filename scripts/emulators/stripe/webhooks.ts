@@ -1,15 +1,14 @@
-/// <reference types="node" />
 import { createHmac } from "node:crypto";
 import { Console, Context, Effect, Fiber, FileSystem, Layer } from "effect";
 import { FetchHttpClient, HttpBody, HttpClient } from "effect/http";
 import { NodeServices } from "@effect/platform-node";
 import { readLocalConvexSiteUrl } from "../../lib/convex.ts";
 import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
+import { STRIPE_WEBHOOK_PATH } from "../../../shared/stripe-webhook.ts";
 import { STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET } from "./config.ts";
 import { nowSeconds, randomId } from "./http.ts";
 import type { Params } from "./http.ts";
 
-const WEBHOOK_PATH = "/webhooks/stripe";
 const ATTEMPTS = 3;
 const RETRY_DELAY_MS = 1000;
 
@@ -49,16 +48,18 @@ export const makeCheckoutWebhooks = Effect.gen(function* () {
   /** Posts `payload` once and returns whether the backend accepted it. */
   const attemptDelivery = (siteUrl: string, type: string, payload: string) =>
     client
-      .post(`${siteUrl}${WEBHOOK_PATH}`, {
+      .post(`${siteUrl}${STRIPE_WEBHOOK_PATH}`, {
         headers: { "Stripe-Signature": sign(payload) },
         body: HttpBody.text(payload, "application/json"),
       })
       .pipe(
-        Effect.tap(({ status }) => Console.log(`webhook ${type} → ${WEBHOOK_PATH} (${status})`)),
+        Effect.tap(({ status }) =>
+          Console.log(`webhook ${type} → ${STRIPE_WEBHOOK_PATH} (${status})`),
+        ),
         Effect.map(({ status }) => status >= 200 && status < 300),
         Effect.catchTag("HttpClientError", (error) =>
           Effect.as(
-            Console.error(`webhook ${type} → ${WEBHOOK_PATH} failed: ${error.message}`),
+            Console.error(`webhook ${type} → ${STRIPE_WEBHOOK_PATH} failed: ${error.message}`),
             false,
           ),
         ),

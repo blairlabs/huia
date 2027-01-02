@@ -10,6 +10,7 @@ import {
   PLACE_QUERY_MIN_CHARS,
   PLACE_RESULT_LIMIT,
 } from "@/shared/limits";
+import { cutText } from "@/shared/cut-text";
 import { parseJson } from "@/shared/json";
 
 const PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
@@ -171,7 +172,7 @@ function toPlaceResult(feature: PhotonFeature) {
 
   if (!isValidCoordinates(latitude, longitude)) return null;
 
-  const label = placeLabel(properties).slice(0, PLACE_LABEL_MAX_CHARS).trim();
+  const label = cutText(placeLabel(properties), PLACE_LABEL_MAX_CHARS).trim();
 
   if (label === "") return null;
 

@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { Console, Deferred, Effect, Match, Predicate, Scope, Stream } from "effect";
 import type { Duration, PlatformError } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";

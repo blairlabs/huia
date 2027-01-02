@@ -17,65 +17,11 @@ import {
 } from "@/convex/test/huiaFixtures.testHelper";
 import { createPngOfSize, TINY_PNG } from "@/shared/image-test-fixtures";
 import { ICON_MAX_BYTES } from "@/shared/limits";
-import {
-  deriveUploadStagingState,
-  ORPHANED_STORAGE_GRACE_MS,
-  uploadSweepAction,
-} from "@/convex/uploads";
+import { ORPHANED_STORAGE_GRACE_MS } from "@/convex/uploads";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const NOW = Date.UTC(2026, 0, 1);
 const EXPIRED = NOW - 1;
-
-async function seededStorageIds() {
-  const t = convexTest(schema, modules);
-
-  return await t.run(async (ctx) => ({
-    pending: await ctx.storage.store(new Blob(["pending"])),
-    claimed: await ctx.storage.store(new Blob(["claimed"])),
-  }));
-}
-
-test("upload staging states derive from the pending and claimed fields", async () => {
-  const storage = await seededStorageIds();
-
-  expect(deriveUploadStagingState({})).toEqual({ kind: "empty" });
-  expect(deriveUploadStagingState({ pendingExpiresAt: EXPIRED })).toEqual({
-    kind: "pending",
-    storageId: undefined,
-    expiresAt: EXPIRED,
-    claimedStorageId: undefined,
-  });
-  expect(deriveUploadStagingState({ claimedStorageId: storage.claimed })).toEqual({
-    kind: "claimed",
-    storageId: storage.claimed,
-  });
-});
-
-test("sweep actions follow the retention chosen for the table", async () => {
-  const storage = await seededStorageIds();
-
-  const unclaimed = deriveUploadStagingState({
-    pendingStorageId: storage.pending,
-    pendingExpiresAt: EXPIRED,
-  });
-
-  const claimed = deriveUploadStagingState({
-    pendingStorageId: storage.pending,
-    pendingExpiresAt: EXPIRED,
-    claimedStorageId: storage.claimed,
-  });
-
-  expect(uploadSweepAction(unclaimed, "delete-row")).toBe("delete-row");
-  expect(uploadSweepAction(unclaimed, "clear-pending")).toBe("clear-pending");
-  expect(uploadSweepAction(unclaimed, "keep-claimed")).toBe("delete-row");
-  expect(uploadSweepAction(claimed, "keep-claimed")).toBe("clear-pending");
-  expect(uploadSweepAction(claimed, "delete-row")).toBe("delete-row");
-  expect(uploadSweepAction({ kind: "empty" }, "delete-row")).toBe("keep-row");
-  expect(uploadSweepAction({ kind: "claimed", storageId: storage.claimed }, "clear-pending")).toBe(
-    "keep-row",
-  );
-});
 
 test("an expired event image upload is deleted with its uncommitted storage", async () => {
   const t = convexTest(schema, modules);
@@ -170,13 +116,21 @@ test("a branding upload keeps its row and clears the pending fields at the insta
       updatedAt: EXPIRED,
     });
 
-    return { uploadId, pendingStorageId };
+    const emptyUploadId = await ctx.db.insert("orgBrandingUploads", {
+      orgId: org._id,
+      field: "icon",
+      pendingExpiresAt: NOW,
+      updatedAt: EXPIRED,
+    });
+
+    return { uploadId, emptyUploadId, pendingStorageId };
   });
 
   await t.mutation(internal.uploads.sweepStaleUploads, { now: NOW });
 
   const state = await t.run(async (ctx) => ({
     upload: await ctx.db.get("orgBrandingUploads", seeded.uploadId),
+    emptyUpload: await ctx.db.get("orgBrandingUploads", seeded.emptyUploadId),
     storageExists: (await ctx.storage.get(seeded.pendingStorageId)) !== null,
   }));
 
@@ -184,6 +138,8 @@ test("a branding upload keeps its row and clears the pending fields at the insta
   expect(state.upload?.pendingExpiresAt).toBeUndefined();
   expect(state.upload?.updatedAt).toBe(NOW);
   expect(state.storageExists).toBe(false);
+  expect(state.emptyUpload).toMatchObject({ field: "icon", updatedAt: NOW });
+  expect(state.emptyUpload?.pendingExpiresAt).toBeUndefined();
 });
 
 test("an expired branding upload keeps storage that the organisation already uses", async () => {
@@ -250,18 +206,28 @@ test("an unclaimed sponsor logo upload is deleted with its storage at the instan
       updatedAt: EXPIRED,
     });
 
-    return { uploadId, pendingStorageId };
+    const emptyUploadId = await ctx.db.insert("badgeSponsorLogoUploads", {
+      orgId: org._id,
+      eventId: event._id,
+      templateId,
+      pendingExpiresAt: NOW,
+      updatedAt: EXPIRED,
+    });
+
+    return { uploadId, emptyUploadId, pendingStorageId };
   });
 
   await t.mutation(internal.uploads.sweepStaleUploads, { now: NOW });
 
   const state = await t.run(async (ctx) => ({
     upload: await ctx.db.get("badgeSponsorLogoUploads", seeded.uploadId),
+    emptyUpload: await ctx.db.get("badgeSponsorLogoUploads", seeded.emptyUploadId),
     storageExists: (await ctx.storage.get(seeded.pendingStorageId)) !== null,
   }));
 
   expect(state.upload).toBeNull();
   expect(state.storageExists).toBe(false);
+  expect(state.emptyUpload).toBeNull();
 });
 
 test("an expired claimed sponsor logo upload keeps its row and clears the pending fields", async () => {

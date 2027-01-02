@@ -1,6 +1,6 @@
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import type schema from "@/convex/schema";
+import schema from "@/convex/schema";
 import type { TestConvex } from "convex-test";
 import type { FunctionArgs } from "convex/server";
 import { api, internal } from "@/convex/_generated/api";
@@ -48,6 +48,26 @@ function requireInserted<T>(document: T | null, label: string): T {
   if (!document) shouldNeverHappen(`Fixture ${label} was not inserted`);
 
   return document;
+}
+
+const APP_TABLES = Object.keys(schema.tables).filter(
+  (table): table is TableNames => table in schema.tables,
+);
+
+/**
+ * Empties the database, so a property test can run every case in one app.
+ *
+ * `convexTest` keeps each app it creates in memory until the test ends. This reads pages because
+ * `convex-test` also keeps every query that is not paginated.
+ */
+export async function deleteAllDocuments(ctx: MutationCtx): Promise<void> {
+  for (const table of APP_TABLES) {
+    const { page, isDone } = await ctx.db.query(table).paginate({ cursor: null, numItems: 500 });
+
+    if (!isDone) shouldNeverHappen(`Table ${table} has more documents than one page`);
+
+    for (const document of page) await ctx.db.delete(table, document._id);
+  }
 }
 
 /** Insert a default test Organisation document and return the stored record. */

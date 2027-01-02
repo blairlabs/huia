@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
@@ -97,6 +98,18 @@ function notificationDraft(notification: NotificationRecord | undefined): Notifi
     userKey: connection.channel === "pushover" ? connection.userKey : "",
     address: connection.channel === "email" ? connection.address : "",
     events: eventSelection((kind) => notification.enabledEvents.includes(kind)),
+  };
+}
+
+function notificationSettings(draft: NotificationDraft) {
+  return {
+    channel: draft.channel,
+    label: draft.label || undefined,
+    enabledEvents: NOTIFICATION_EVENT_ORDER.filter((kind) => draft.events[kind]),
+    webhookUrl: draft.channel === "discord" ? draft.webhookUrl : undefined,
+    appToken: draft.channel === "pushover" ? draft.appToken : undefined,
+    userKey: draft.channel === "pushover" ? draft.userKey : undefined,
+    address: draft.channel === "email" ? draft.address : undefined,
   };
 }
 
@@ -331,25 +344,23 @@ export function NotificationForm({ notification }: { notification?: Notification
   const update = useMutation(api.notifications.manage.update);
   const navigate = useNavigate();
 
+  const [openedValues] = useState(() => notificationDraft(notification));
+
   const form = useAppForm({
-    defaultValues: notificationDraft(notification),
+    defaultValues: openedValues,
     validators: { onSubmit: notificationSchema },
     onSubmit: async ({ value }) => {
       try {
         const parsed = parseValidated(notificationSchema, value);
 
-        const args = {
-          channel: parsed.channel,
-          label: parsed.label || undefined,
-          enabledEvents: NOTIFICATION_EVENT_ORDER.filter((kind) => parsed.events[kind]),
-          webhookUrl: parsed.channel === "discord" ? parsed.webhookUrl : undefined,
-          appToken: parsed.channel === "pushover" ? parsed.appToken : undefined,
-          userKey: parsed.channel === "pushover" ? parsed.userKey : undefined,
-          address: parsed.channel === "email" ? parsed.address : undefined,
-        };
+        const args = notificationSettings(parsed);
 
         if (notification) {
-          await update({ notificationId: notification._id, ...args });
+          await update({
+            notificationId: notification._id,
+            ...args,
+            opened: notificationSettings(openedValues),
+          });
           toast.success("Notification saved");
         } else {
           await create(args);

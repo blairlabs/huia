@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { Data, Effect, FileSystem } from "effect";
 import { HttpClient } from "effect/http";
 import { ROOT } from "../../lib/convex.ts";
@@ -13,15 +12,15 @@ const RESET_PATH = "/__emulator/reset";
 
 const ROOT_HEADER = "x-huia-root";
 
-/** Builds the `POST /__emulator/reset` route, verifying the `x-huia-root` header matches `ROOT` before running `clearAndReseed`. */
-export function resetRoute(clearAndReseed: () => void) {
+/** Builds the `POST /__emulator/reset` route, verifying the `x-huia-root` header matches `ROOT` before running `clearState`. */
+export function resetRoute(clearState: () => void) {
   return route("POST", RESET_PATH, (req) =>
     Effect.sync(() => {
       if (req.headers[ROOT_HEADER] !== ROOT) {
         return json({ error: "This emulator belongs to another checkout" }, 409);
       }
 
-      clearAndReseed();
+      clearState();
 
       return json({ reset: true });
     }),

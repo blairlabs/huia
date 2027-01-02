@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { DashboardBreadcrumbs } from "@/components/shell/dashboard-breadcrumbs";
 import { DashboardNavigationProgress } from "@/components/shell/dashboard-navigation-progress";
+import { ReconnectingNote } from "@/components/shell/reconnecting-note";
 import { hasShellEntered, markShellEntered } from "@/components/shell/shell-entered";
 import { useShellReveal } from "@/components/shell/use-shell-reveal";
 
@@ -52,6 +53,7 @@ export function DashboardLayout({
             <Separator orientation="vertical" className="mx-1.5 my-auto h-4" />
             <DashboardBreadcrumbs />
             <DashboardNavigationProgress />
+            <ReconnectingNote />
           </header>
           <Container className="flex-1">{children}</Container>
         </SidebarInset>

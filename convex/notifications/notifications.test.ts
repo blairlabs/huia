@@ -48,6 +48,7 @@ import { parseNotificationEmailAddress } from "@/shared/notification-email";
 import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { sha256Hex } from "@/convex/lib/sha256";
 import {
   insertAdmin,
@@ -801,7 +802,7 @@ test("completing a checkout moves its Seat hold to a registration without a capa
   await t.run(async (ctx) => {
     const now = Date.now();
 
-    await ctx.db.patch("events", event._id, { heldCount: 1 });
+    await addRegistrationCounts(ctx, event._id, { heldCount: 1 });
     await ctx.db.insert("checkoutSessions", {
       eventId: event._id,
       attendeeName: "Ana Ngata",
@@ -1538,7 +1539,7 @@ test("importing into a reclaimed last seat sends both space and full notices", a
   await t.run(async (ctx) => {
     const now = Date.now();
 
-    await ctx.db.patch("events", event._id, { heldCount: 1 });
+    await addRegistrationCounts(ctx, event._id, { heldCount: 1 });
     await ctx.db.insert("checkoutSessions", {
       eventId: event._id,
       attendeeName: "Held Seat",

@@ -6,6 +6,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { api, internal } from "@/convex/_generated/api";
 import { buildNotificationMessage } from "@/convex/notifications/notificationMessage";
 import { notificationEventSummary } from "@/convex/notifications/notificationEventSummary";
+import { countCheckIns } from "@/convex/lib/checkInCounts";
 import schema from "@/convex/schema";
 import {
   insertAdmin,
@@ -245,13 +246,15 @@ test("deleting a session with over 200 checked-in tickets stays pending until cl
       records.push(created);
     }
 
-    await ctx.db.patch("events", event._id, {
-      checkedInCount: 210,
-      checkInSessions: [
-        { id: session1Id, name: "Session 1", checkedInCount: 0 },
-        { id: session2Id, name: "Session 2", checkedInCount: 210 },
-      ],
-    });
+    await countCheckIns(
+      ctx,
+      event._id,
+      records.map(({ ticket }) => ({
+        ticketId: ticket._id,
+        attendees: 1,
+        sessions: { [session2Id]: 1 },
+      })),
+    );
 
     return records;
   });

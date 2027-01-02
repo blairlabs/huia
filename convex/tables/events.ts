@@ -50,8 +50,6 @@ export const fieldValues = v.record(
 export const checkInSessionValidator = v.object({
   id: v.string(),
   name: v.string(),
-  /** The session's Check-in count from before counts moved to `eventCheckInCounts`; never written now. Read counts with `readCheckInCounts`, which adds this; drop once live documents are cleared. */
-  checkedInCount: v.optional(v.number()),
   deletingAt: v.optional(v.number()),
 });
 
@@ -98,12 +96,6 @@ export const eventTables = {
     previewToken: v.optional(v.string()),
     checkInSessions: v.array(checkInSessionValidator),
     activeCheckInSessionId: v.string(),
-    /** Counts from before Registration counts moved to `eventRegistrationCounts`; never written now. Read counts with `readRegistrationCounts`, which adds these. */
-    releasedRegistrationCount: v.optional(v.number()),
-    registeredCount: v.optional(v.number()),
-    /** The Event's unique Check-in count from before counts moved to `eventCheckInCounts`; never written now. Read counts with `readCheckInCounts`, which adds this; drop once live documents are cleared. */
-    checkedInCount: v.optional(v.number()),
-    heldCount: v.optional(v.number()),
     updatedAt: v.number(),
   })
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_org lists events by creation time; by_org_and_status_and_updated_at lists one status by last edit.

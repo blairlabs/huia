@@ -7,20 +7,20 @@ import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
-import { readCheckInCounts } from "@/convex/lib/checkInCounts";
+import { countCheckIns, readCheckInCounts } from "@/convex/lib/checkInCounts";
 import { addRegistrationCounts, readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 import {
   insertAdmin,
   insertEvent,
   insertOrganization,
+  insertRegistration,
   insertVerificationCode,
   nextSubmissionKey,
 } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { seededRandom } from "@/convex/test/seededRandom.testHelper";
 import { hasAnyTicketCheckIn } from "@/shared/check-in-sessions";
-import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -146,44 +146,11 @@ function succeeded(run: Run, op: string): void {
   run.succeeded.set(op, (run.succeeded.get(op) ?? 0) + 1);
 }
 
-/** Insert a Registration and its Ticket without touching any count, as a document written before counts moved off the Event. */
-async function insertUncountedRegistration(
-  ctx: MutationCtx,
-  eventId: Id<"events">,
-  email: string,
-  extra: { capacityReleasedAt?: number; checkIns?: Doc<"tickets">["checkIns"] } = {},
-) {
-  const now = Date.now();
-
-  const registrationId = await ctx.db.insert("registrations", {
-    eventId,
-    attendeeName: "Legacy Participant",
-    attendeeEmail: email,
-    ...personIndexFields("Legacy Participant", email),
-    fieldValues: {},
-    createdDay: todayInTimeZone(DEFAULT_TIME_ZONE, now),
-    capacityReleasedAt: extra.capacityReleasedAt,
-    updatedAt: now,
-  });
-
-  const checkIns = extra.checkIns ?? {};
-
-  await ctx.db.insert("tickets", {
-    registrationId,
-    eventId,
-    accessToken: `legacy-token-${email}`,
-    totpSecret: `legacy-secret-${email}`,
-    checkIns,
-    hasCheckIn: hasAnyTicketCheckIn(checkIns),
-    updatedAt: now,
-  });
-}
-
 /**
- * An Event that existed before counts moved off it: its documents carry its seat and Check-in counts, and its only count row holds its Waitlist count.
- * Seats: 3 registered (2 checked in), 1 released and 1 held.
+ * Insert an Event that starts a run part filled, with its counts already moved by earlier activity.
+ * Seats: 3 registered (2 checked in), 1 released and 1 held, with 1 Waitlist Entry.
  */
-async function insertPreExistingEvent(
+async function insertPartFilledEvent(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
   args: { paid: boolean; capacity: number; adminMembershipId: Id<"memberships"> },
@@ -196,22 +163,27 @@ async function insertPreExistingEvent(
   });
 
   const sessionId = event.activeCheckInSessionId;
-  const checkedIn = { [sessionId]: { at: 1_000, by: args.adminMembershipId } };
-  const prefix = args.paid ? "legacy-paid" : "legacy-free";
-
-  await insertUncountedRegistration(ctx, event._id, `${prefix}-1@example.com`, {
-    checkIns: checkedIn,
-  });
-  await insertUncountedRegistration(ctx, event._id, `${prefix}-2@example.com`, {
-    checkIns: checkedIn,
-  });
-  await insertUncountedRegistration(ctx, event._id, `${prefix}-3@example.com`);
-  await insertUncountedRegistration(ctx, event._id, `${prefix}-4@example.com`, {
-    capacityReleasedAt: 1_000,
-  });
-
   const now = Date.now();
-  const heldEmail = `${prefix}-held@example.com`;
+
+  for (let index = 0; index < 2; index += 1) {
+    const { ticket } = await insertRegistration(ctx, { event });
+
+    await ctx.db.patch("tickets", ticket._id, {
+      checkIns: { [sessionId]: { at: 1_000, by: args.adminMembershipId } },
+      hasCheckIn: true,
+    });
+    await countCheckIns(ctx, event._id, [
+      { ticketId: ticket._id, attendees: 1, sessions: { [sessionId]: 1 } },
+    ]);
+  }
+
+  await insertRegistration(ctx, { event });
+
+  const { registration: released } = await insertRegistration(ctx, { event });
+
+  await ctx.db.patch("registrations", released._id, { capacityReleasedAt: 1_000 });
+
+  const heldEmail = "held@example.com";
 
   await ctx.db.insert("checkoutSessions", {
     eventId: event._id,
@@ -228,7 +200,7 @@ async function insertPreExistingEvent(
     updatedAt: now,
   });
 
-  const waitlistEmail = `${prefix}-waiting@example.com`;
+  const waitlistEmail = "waiting@example.com";
 
   await ctx.db.insert("waitlistEntries", {
     eventId: event._id,
@@ -238,21 +210,14 @@ async function insertPreExistingEvent(
     updatedAt: now,
   });
 
-  await ctx.db.patch("events", event._id, {
-    registeredCount: 3,
+  await addRegistrationCounts(ctx, event._id, {
+    registeredCount: -1,
     releasedRegistrationCount: 1,
     heldCount: 1,
-    checkedInCount: 2,
-    checkInSessions: [{ id: sessionId, name: "Session 1", checkedInCount: 2 }],
+    waitlistCount: 1,
   });
 
-  await addRegistrationCounts(ctx, event._id, { waitlistCount: 1 });
-
-  const stored = await ctx.db.get("events", event._id);
-
-  if (!stored) throw new Error("Event missing");
-
-  return stored;
+  return event;
 }
 
 async function setUp(seed: number): Promise<Run> {
@@ -266,17 +231,17 @@ async function setUp(seed: number): Promise<Run> {
     const membershipId = admin.membership._id;
 
     const events = [
-      await insertPreExistingEvent(ctx, org._id, {
+      await insertPartFilledEvent(ctx, org._id, {
         paid: false,
         capacity: 6,
         adminMembershipId: membershipId,
       }),
-      await insertPreExistingEvent(ctx, org._id, {
+      await insertPartFilledEvent(ctx, org._id, {
         paid: true,
         capacity: 6,
         adminMembershipId: membershipId,
       }),
-      await insertPreExistingEvent(ctx, org._id, {
+      await insertPartFilledEvent(ctx, org._id, {
         paid: false,
         capacity: 0,
         adminMembershipId: membershipId,
@@ -303,9 +268,9 @@ async function setUp(seed: number): Promise<Run> {
   });
 
   const labels = [
-    "pre-existing free",
-    "pre-existing paid",
-    "pre-existing unlimited",
+    "part-filled free",
+    "part-filled paid",
+    "part-filled unlimited",
     "new unlimited",
     "new free",
     "new paid",
@@ -708,7 +673,7 @@ async function runSeed(seed: number): Promise<Map<string, number>> {
   return run.succeeded;
 }
 
-test("every count equals a recount from source documents after every step of random mixed sequences, on pre-existing and new Events", async () => {
+test("every count equals a recount from source documents after every step of random mixed sequences, on part-filled and new Events", async () => {
   const ran = new Map<string, number>();
 
   for (const seed of SEEDS) {

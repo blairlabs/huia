@@ -133,7 +133,7 @@ export async function eventCheckInCounts(
   return await readCheckInCounts(ctx, eventId);
 }
 
-/** Read an Event with its Check-in and Registration counts filled in from `eventCheckInCounts` and `eventRegistrationCounts`, the shape it had when the counts lived on the Event, or `null` when missing. */
+/** Read an Event with its Check-in and Registration counts filled in from `eventCheckInCounts` and `eventRegistrationCounts`, or `null` when missing. */
 export async function eventWithCounts(ctx: QueryCtx, eventId: Id<"events">) {
   const stored = await ctx.db.get("events", eventId);
 

@@ -11,6 +11,7 @@ import {
   insertPaymentDispute,
   insertRegistration,
 } from "@/convex/test/huiaFixtures.testHelper";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { generateTotp } from "@/convex/lib/totp";
 import { rollingTicketPayload } from "@/shared/rolling-ticket-payload";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -190,8 +191,6 @@ test("event lists return only the fields their callers use, even to admins", asy
     startTime: 3,
     endTime: 4,
     capacity: 40,
-    registeredCount: 5,
-    heldCount: 7,
   };
 
   const summarized = {
@@ -222,8 +221,17 @@ test("event lists return only the fields their callers use, even to admins", asy
         waitlistConfirmationText: "Thanks",
         latitude: 1,
         longitude: 2,
-        checkedInCount: 11,
+      });
+      await addRegistrationCounts(ctx, event._id, {
+        registeredCount: 5,
+        heldCount: 7,
         releasedRegistrationCount: 1,
+      });
+      await ctx.db.insert("eventCheckInCounts", {
+        eventId: event._id,
+        shard: 0,
+        checkedInCount: 11,
+        sessionCheckedInCounts: {},
       });
     }
 
@@ -234,7 +242,8 @@ test("event lists return only the fields their callers use, even to admins", asy
     _id: event._id,
     status: event.status,
     ...shown,
-    registeredCount: shown.registeredCount + 1,
+    registeredCount: 6,
+    heldCount: 7,
     waitlistCount: 2,
   });
 

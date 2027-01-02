@@ -6,6 +6,7 @@ import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { DiscountCodeType } from "@/shared/discount-codes";
 import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import type { CompletionOutcome } from "@/convex/checkouts/lifecycle";
@@ -492,7 +493,8 @@ test("a payment that arrives after the Checkout expired is refunded when the eve
   vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
   await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
   await t.run(async (ctx) => {
-    await ctx.db.patch("events", event._id, { capacity: 1, registeredCount: 1 });
+    await ctx.db.patch("events", event._id, { capacity: 1 });
+    await addRegistrationCounts(ctx, event._id, { registeredCount: 1 });
   });
 
   const completed = await t.mutation(internal.checkouts.lifecycle.complete, {

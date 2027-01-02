@@ -12,7 +12,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
 import { getEventWithMembership, getPublicEventBySlug } from "@/convex/lib/events";
-import { readCheckInCounts, withoutStoredCheckInCounts } from "@/convex/lib/checkInCounts";
+import { readCheckInCounts } from "@/convex/lib/checkInCounts";
 import { assertTablePageSize, emptyPage, paginateToExactEnd } from "@/convex/lib/tablePages";
 import schema from "@/convex/schema";
 import { eventStatus } from "@/convex/tables/events";
@@ -219,8 +219,8 @@ export const getById = memberQuery({
 
     if (!event) return null;
 
-    const countless = withoutStoredCheckInCounts(await withRegistrationCounts(ctx, event));
-    const visibleEvent = ctx.can("events:read-drafts") ? countless : withoutPreviewToken(countless);
+    const counted = await withRegistrationCounts(ctx, event);
+    const visibleEvent = ctx.can("events:read-drafts") ? counted : withoutPreviewToken(counted);
     const image = await imageStoragePreview(ctx, event.bannerStorageId, event.name, "Event image");
 
     return { ...visibleEvent, imageUrl: image.url, imagePreview: image.preview };

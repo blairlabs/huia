@@ -193,11 +193,7 @@ export const duplicate = zMemberMutation({
       publishedAt: undefined,
       ...checkInSessionFields,
       imageUploadId: undefined,
-      releasedRegistrationCount: undefined,
       deletingAt: undefined,
-      registeredCount: undefined,
-      checkedInCount: undefined,
-      heldCount: undefined,
       updatedAt: now,
     });
 

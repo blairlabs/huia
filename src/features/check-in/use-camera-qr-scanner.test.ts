@@ -1,9 +1,11 @@
-import { act, useLayoutEffect } from "react";
+import { act, useLayoutEffect, useState } from "react";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { useCameraQrScanner } from "@/features/check-in/use-camera-qr-scanner";
 import type { QrDecodeRequest, QrWorkerResponse } from "@/features/check-in/qr-decoder-protocol";
 import { MAX_CONSECUTIVE_DECODE_FAILURES } from "@/features/check-in/qr-zxing-shared";
 import { renderHook } from "@/lib/render-hook-test-helper";
+import type { ScanHandler } from "@/features/check-in/use-camera-qr-scanner";
+import { rollingTicketPayload } from "@/shared/rolling-ticket-payload";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -70,17 +72,17 @@ function stubCamera({
   };
 }
 
-function openScanner(
-  video: ReturnType<typeof stubCamera>["video"],
-  onScan: (value: string) => void,
-) {
+function openScanner(video: ReturnType<typeof stubCamera>["video"], onScan: ScanHandler) {
   return renderHook(() => {
-    const { videoRef } = useCameraQrScanner({ onScan });
+    const [handler, setHandler] = useState(() => onScan);
+    const { videoRef } = useCameraQrScanner({ onScan: handler });
 
     useLayoutEffect(() => {
       // @ts-expect-error -- The scanner uses only the stubbed parts of the video element.
       videoRef.current = video;
     }, [videoRef]);
+
+    return { changeHandler: (next: ScanHandler) => setHandler(() => next) };
   });
 }
 
@@ -125,6 +127,105 @@ test("reports scanning as unsupported when the browser has no camera API", async
   expect(scanner.current().error).toBeNull();
   expect(constructDetector).not.toHaveBeenCalled();
   scanner.unmount();
+});
+
+/** Opens the scanner on a camera whose view the test controls, with a clock that moves only between frames. */
+function watchView(onScan: ScanHandler) {
+  let inView: string | null = null;
+
+  const { video, requestFrame, emitFrame } = stubCamera({
+    detect: () => Promise.resolve(inView === null ? [] : [{ rawValue: inView }]),
+  });
+
+  const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+  let now = 0;
+  let frames = 0;
+
+  const scanner = openScanner(video, onScan);
+
+  const nextFrameRequested = () =>
+    vi.waitFor(() => expect(requestFrame).toHaveBeenCalledTimes(frames + 1), { interval: 1 });
+
+  return {
+    /** Keeps `value` (or nothing) in view for `seconds`, scanning a frame every 100 ms. */
+    show: async (value: string | null, seconds: number) => {
+      inView = value;
+
+      for (let frame = 0; frame < seconds * 10; frame += 1) {
+        await nextFrameRequested();
+        now += 100;
+        clock.mockReturnValue(now);
+        emitFrame();
+        frames += 1;
+      }
+
+      await nextFrameRequested();
+    },
+    changeHandler: (next: ScanHandler) => act(() => scanner.current().changeHandler(next)),
+    close: () => {
+      scanner.unmount();
+      clock.mockRestore();
+    },
+  };
+}
+
+const ANA = rollingTicketPayload("ana", "11111111");
+const ANA_ROLLED = rollingTicketPayload("ana", "22222222");
+const BEN = rollingTicketPayload("ben", "33333333");
+
+test("a ticket held in view is scanned once, even when its code rolls", async () => {
+  const onScan = vi.fn<ScanHandler>();
+  const view = watchView(onScan);
+
+  await view.show(ANA, 6);
+  await view.show(ANA_ROLLED, 6);
+  view.close();
+
+  expect(onScan.mock.calls.map(([value]) => value)).toEqual([ANA]);
+});
+
+test("another ticket scans straight away, and one shown again later scans again", async () => {
+  const onScan = vi.fn<ScanHandler>();
+  const view = watchView(onScan);
+
+  await view.show(ANA, 1);
+  await view.show(BEN, 0.1);
+  await view.show(ANA, 0.1);
+  expect(onScan.mock.calls.map(([value]) => value)).toEqual([ANA, BEN]);
+
+  await view.show(null, 3);
+  await view.show(ANA, 0.1);
+  view.close();
+
+  expect(onScan.mock.calls.map(([value]) => value)).toEqual([ANA, BEN, ANA]);
+});
+
+test("a ticket still in view when the handler changes is scanned once by the new handler", async () => {
+  const onScan = vi.fn<ScanHandler>();
+  const onScanNextSession = vi.fn<ScanHandler>();
+  const view = watchView(onScan);
+
+  await view.show(ANA, 1);
+  view.changeHandler(onScanNextSession);
+  await view.show(ANA, 6);
+  view.close();
+
+  expect(onScan).toHaveBeenCalledExactlyOnceWith(ANA);
+  expect(onScanNextSession).toHaveBeenCalledExactlyOnceWith(ANA);
+});
+
+test("after a failed scan, the same code waits but the ticket's next code is tried", async () => {
+  const onScan = vi.fn<ScanHandler>((value) => Promise.resolve(value !== ANA));
+
+  const view = watchView(onScan);
+
+  await view.show(ANA, 6);
+  expect(onScan.mock.calls.map(([value]) => value)).toEqual([ANA]);
+
+  await view.show(ANA_ROLLED, 6);
+  view.close();
+
+  expect(onScan.mock.calls.map(([value]) => value)).toEqual([ANA, ANA_ROLLED]);
 });
 
 test("reports scanning as unsupported when no QR decoder can run", async () => {

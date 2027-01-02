@@ -93,7 +93,7 @@ async function pageRouter(isServer: boolean) {
   const router = createRouter({
     routeTree,
     isServer,
-    context: { queryClient, pageConvexToken: {}, dashboardLoads: {} },
+    context: { queryClient, pageConvexToken: {}, earlyQueries: [], dashboardLoads: {} },
   });
 
   setupRouterSsrQueryIntegration({ router, queryClient });

@@ -93,11 +93,19 @@ updates:
         update-types:
           - minor
           - patch
+      # The two groups below take every package that no group above matches. Keep them last, with
+      # the pattern "*": without a pattern, Dependabot ranks them above the wildcard groups.
       dev-dependencies:
-        # Without a pattern, Dependabot ranks this group above the wildcard groups and takes their dev dependencies.
         patterns:
           - "*"
         dependency-type: development
+        update-types:
+          - minor
+          - patch
+      production-dependencies:
+        patterns:
+          - "*"
+        dependency-type: production
         update-types:
           - minor
           - patch

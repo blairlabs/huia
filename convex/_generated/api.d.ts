@@ -26,6 +26,7 @@ import type * as checkouts_state from "../checkouts/state.js";
 import type * as checkouts_stripe from "../checkouts/stripe.js";
 import type * as checkouts_stripeCompletion from "../checkouts/stripeCompletion.js";
 import type * as checkouts_stripeDashboard from "../checkouts/stripeDashboard.js";
+import type * as checkouts_stripeRefunds from "../checkouts/stripeRefunds.js";
 import type * as checkouts_stripeWebhook from "../checkouts/stripeWebhook.js";
 import type * as checkouts_transitions from "../checkouts/transitions.js";
 import type * as communications_campaignDispatch from "../communications/campaignDispatch.js";
@@ -196,6 +197,7 @@ declare const fullApi: ApiFromModules<{
   "checkouts/stripe": typeof checkouts_stripe;
   "checkouts/stripeCompletion": typeof checkouts_stripeCompletion;
   "checkouts/stripeDashboard": typeof checkouts_stripeDashboard;
+  "checkouts/stripeRefunds": typeof checkouts_stripeRefunds;
   "checkouts/stripeWebhook": typeof checkouts_stripeWebhook;
   "checkouts/transitions": typeof checkouts_transitions;
   "communications/campaignDispatch": typeof communications_campaignDispatch;

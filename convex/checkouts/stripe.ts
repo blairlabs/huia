@@ -26,6 +26,7 @@ type StripeOperation =
   | "paymentIntentStatus"
   | "createCheckoutSession"
   | "createRefund"
+  | "refundedCents"
   | "retrieveRefund";
 
 /** Failure returned when the Stripe secret key or webhook signing secret is not set. */
@@ -278,6 +279,12 @@ export interface IStripeClient {
     idempotencyKey: string,
   ) => Effect.Effect<StripeRefund, StripeRequestError>;
   /**
+   * Adds up a PaymentIntent's refunds as Stripe lists them now, leaving out failed and cancelled ones.
+   *
+   * @returns The refunded amount in cents, or `StripeRequestError` when Stripe rejects or cannot serve the lookup.
+   */
+  readonly refundedCents: (paymentIntentId: string) => Effect.Effect<number, StripeRequestError>;
+  /**
    * Reads a refund's current status.
    *
    * @returns The refund, or `StripeRequestError` when Stripe rejects or cannot serve the lookup.
@@ -436,6 +443,20 @@ export const stripeClientLayer = Layer.effect(
 
         return { id: refund.id, status: refund.status };
       }),
+      refundedCents: Effect.fn("StripeClient.refundedCents")(function* (paymentIntentId: string) {
+        const refunds = yield* stripeRequest(
+          "refundedCents",
+          paymentIntentId,
+          async () =>
+            await stripe.refunds
+              .list({ payment_intent: paymentIntentId, limit: 100 })
+              .autoPagingToArray({ limit: 10_000 }),
+        );
+
+        return refunds
+          .filter(({ status }) => status !== "failed" && status !== "canceled")
+          .reduce((sum, { amount }) => sum + amount, 0);
+      }),
       retrieveRefund: Effect.fn("StripeClient.retrieveRefund")(function* (refundId: string) {
         const refund = yield* stripeRequest(
           "retrieveRefund",
@@ -495,6 +516,7 @@ export const stripeClientTestLayer = Layer.succeed(
     retrieveCheckoutSession: (id) =>
       Effect.fail(missingStripeObject("retrieveCheckoutSession", id)),
     createRefund: (id) => Effect.fail(missingStripeObject("createRefund", id)),
+    refundedCents: (id) => Effect.fail(missingStripeObject("refundedCents", id)),
     retrieveRefund: (id) => Effect.fail(missingStripeObject("retrieveRefund", id)),
     expireCheckoutSession: (id) => Effect.fail(missingStripeObject("expireCheckoutSession", id)),
     paymentIntentStatus: (id) => Effect.fail(missingStripeObject("paymentIntentStatus", id)),

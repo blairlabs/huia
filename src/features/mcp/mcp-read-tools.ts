@@ -409,7 +409,7 @@ const getEventRevenueTool = defineMcpTool({
   name: "get_event_revenue",
   title: "Get event revenue",
   description:
-    "Get an Event's revenue in cents: what completed Checkouts paid, less disputes the buyer won. Also returns whether the read cap was reached.",
+    "Get an Event's revenue in cents: what completed Checkouts paid, less refunds and disputes the buyer won. Also returns whether the read cap was reached.",
   scope: "read",
   permission: "payments:read",
   annotations: READ_TOOL_ANNOTATIONS,

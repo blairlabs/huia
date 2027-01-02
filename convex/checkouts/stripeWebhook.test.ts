@@ -12,7 +12,7 @@ import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import type { Id } from "@/convex/_generated/dataModel";
-import { eventRevenue } from "@/convex/checkouts/revenue";
+import { eventRevenue, keptCents } from "@/convex/checkouts/revenue";
 import { StripeClient, stripeClientTestLayer } from "@/convex/checkouts/stripe";
 import type { IStripeClient } from "@/convex/checkouts/stripe";
 import { processStripeWebhook } from "@/convex/checkouts/stripeWebhook";
@@ -292,13 +292,10 @@ test("a defect while applying a verified event propagates instead of becoming an
   );
 });
 
-function signedDisputeEvent(disputeId: string) {
-  const payload = JSON.stringify({
-    id: "evt_dispute",
-    object: "event",
-    type: "charge.dispute.created",
-    data: { object: { id: disputeId, object: "dispute" } },
-  });
+type SignedObject = { id: string; object: string; payment_intent?: string | null };
+
+function signedEvent(type: string, object: SignedObject) {
+  const payload = JSON.stringify({ id: "evt_signed", object: "event", type, data: { object } });
 
   const signature = new Stripe("sk_test_fixture").webhooks.generateTestHeaderString({
     payload,
@@ -308,13 +305,21 @@ function signedDisputeEvent(disputeId: string) {
   return { payload, signature };
 }
 
+function signedDisputeEvent(disputeId: string) {
+  return signedEvent("charge.dispute.created", { id: disputeId, object: "dispute" });
+}
+
+function signedRefundEvent(type: string, paymentIntentId: string | null) {
+  return signedEvent(type, { id: "re_event", object: "refund", payment_intent: paymentIntentId });
+}
+
 type StripeDispute = Effect.Success<ReturnType<IStripeClient["retrieveDispute"]>>;
 
-/** Handles one dispute webhook delivery against a Stripe account where `retrieveDispute` answers. */
-async function deliverDispute(
+/** Handles one webhook delivery against a Stripe account that answers with `answers`. */
+async function deliverEvent(
   t: TestConvexApp,
-  disputeId: string,
-  retrieveDispute: () => Promise<Omit<StripeDispute, "id">> | Omit<StripeDispute, "id">,
+  signed: ReturnType<typeof signedEvent>,
+  answers: Partial<IStripeClient>,
 ) {
   const stripe = Layer.effect(
     StripeClient,
@@ -330,22 +335,31 @@ async function deliverDispute(
                 "whsec_fixture",
               ),
           ),
-        retrieveDispute: (id) => Effect.promise(async () => ({ id, ...(await retrieveDispute()) })),
+        ...answers,
       }),
     ),
   ).pipe(Layer.provide(stripeClientTestLayer));
 
-  const { payload, signature } = signedDisputeEvent(disputeId);
-
   await t.action(
     async (ctx) =>
       await runConvexAction(
-        processStripeWebhook(ctx, payload, signature).pipe(Effect.provide(stripe)),
+        processStripeWebhook(ctx, signed.payload, signed.signature).pipe(Effect.provide(stripe)),
         (error) => {
           throw error;
         },
       ),
   );
+}
+
+/** Handles one dispute webhook delivery against a Stripe account where `retrieveDispute` answers. */
+async function deliverDispute(
+  t: TestConvexApp,
+  disputeId: string,
+  retrieveDispute: () => Promise<Omit<StripeDispute, "id">> | Omit<StripeDispute, "id">,
+) {
+  await deliverEvent(t, signedDisputeEvent(disputeId), {
+    retrieveDispute: (id) => Effect.promise(async () => ({ id, ...(await retrieveDispute()) })),
+  });
 }
 
 test("a dispute with no PaymentIntent on it or its charge is still recorded", async () => {
@@ -467,8 +481,13 @@ async function withFakeStripe(reply: (url: URL) => FakeStripeReply, run: () => P
 }
 
 async function disputeStatus(t: TestConvexApp, disputeId: string): Promise<number> {
-  const { payload, signature } = signedDisputeEvent(disputeId);
+  return await webhookStatus(t, signedDisputeEvent(disputeId));
+}
 
+async function webhookStatus(
+  t: TestConvexApp,
+  { payload, signature }: ReturnType<typeof signedEvent>,
+): Promise<number> {
   const response = await t.fetch("/webhooks/stripe", {
     method: "POST",
     headers: { "stripe-signature": signature },
@@ -604,4 +623,196 @@ test("a dispute on a completed Checkout found by PaymentIntent suspends its Tick
     expect(linked.disputes[0]?.checkoutId).toBe(prepared.checkoutId);
     expect(linked.ticket?.restriction?.kind).toBe("suspended");
   });
+});
+
+type FakeRefund = { id: string; object: "refund"; amount: number; status: string };
+
+function refund(id: string, amount: number, status = "succeeded"): FakeRefund {
+  return { id, object: "refund", amount, status };
+}
+
+/** A Stripe account with one paid Session, whose refunds are whatever `refunds` returns at the time. */
+function refundedCheckoutStripe(refunds: () => FakeRefund[]) {
+  return (url: URL): FakeStripeReply =>
+    url.pathname === "/v1/refunds" && url.searchParams.get("payment_intent") === "pi_paid_checkout"
+      ? { status: 200, body: { object: "list", has_more: false, data: refunds() } }
+      : paidCheckoutStripe(url);
+}
+
+/** An Event's stored revenue, and the same total added up from its Checkouts. */
+async function storedAndScannedRevenue(t: TestConvexApp, eventId: Id<"events">) {
+  return await t.run(async (ctx) => {
+    const stored = await eventRevenue(ctx, eventId);
+
+    const completed = await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", "completed"))
+      .take(10);
+
+    return [
+      stored.paidCents,
+      completed.reduce((sum, checkout) => sum + keptCents(checkout), 0),
+    ] as const;
+  });
+}
+
+test("revenue follows the refunds Stripe lists, whichever refund event arrives and however often", async () => {
+  let refunds: FakeRefund[] = [];
+
+  await withFakeStripe(
+    refundedCheckoutStripe(() => refunds),
+    async () => {
+      const { t, event, prepared } = await setupCheckout();
+      await t.mutation(internal.checkouts.lifecycle.complete, {
+        stripeSessionId: "cs_test_reconcile",
+        stripePaymentIntentId: "pi_paid_checkout",
+      });
+
+      const first = refund("re_first", 1_000);
+
+      for (const [type, listed, expected] of [
+        ["refund.created", [refund("re_first", 1_000, "pending")], 1_500],
+        ["refund.created", [refund("re_first", 1_000, "pending")], 1_500],
+        ["refund.updated", [first], 1_500],
+        ["refund.created", [first, refund("re_second", 1_500)], 0],
+        ["refund.failed", [first, refund("re_second", 1_500, "failed")], 1_500],
+        ["refund.created", [first, refund("re_second", 1_500, "failed")], 1_500],
+        ["refund.updated", [refund("re_first", 1_000, "canceled")], 2_500],
+        ["refund.created", [refund("re_full", 2_500)], 0],
+      ] as const) {
+        refunds = [...listed];
+        expect(await webhookStatus(t, signedRefundEvent(type, "pi_paid_checkout"))).toBe(200);
+        expect(await storedAndScannedRevenue(t, event._id)).toEqual([expected, expected]);
+      }
+
+      const { ticket } = await disputedTicket(t, prepared.checkoutId);
+      expect(ticket).not.toBeNull();
+      expect(ticket?.restriction).toBeUndefined();
+    },
+  );
+});
+
+test("a payment that is refunded and disputed comes off the revenue once, in either order", async () => {
+  let refunds: FakeRefund[] = [];
+
+  await withFakeStripe(
+    refundedCheckoutStripe(() => refunds),
+    async () => {
+      const { t, event, prepared } = await setupCheckout();
+      await t.mutation(internal.checkouts.lifecycle.complete, {
+        stripeSessionId: "cs_test_reconcile",
+        stripePaymentIntentId: "pi_paid_checkout",
+      });
+
+      const refunded = async (...listed: FakeRefund[]) => {
+        refunds = listed;
+        await webhookStatus(t, signedRefundEvent("refund.updated", "pi_paid_checkout"));
+
+        return await storedAndScannedRevenue(t, event._id);
+      };
+
+      const disputed = async (
+        status: "lost" | "appeal_under_review" | "won",
+        amountCents = 2_500,
+      ) => {
+        await t.mutation(internal.checkouts.disputes.recordDispute, {
+          stripeDisputeId: `dp_${amountCents}`,
+          checkoutId: prepared.checkoutId,
+          status,
+          amountCents,
+        });
+
+        return await storedAndScannedRevenue(t, event._id);
+      };
+
+      expect(await refunded(refund("re_part", 1_000))).toEqual([1_500, 1_500]);
+      expect(await disputed("lost")).toEqual([0, 0]);
+      expect(await disputed("appeal_under_review")).toEqual([1_500, 1_500]);
+      expect(await disputed("lost")).toEqual([0, 0]);
+      expect(await refunded(refund("re_part", 1_000, "failed"))).toEqual([0, 0]);
+      expect(await disputed("appeal_under_review")).toEqual([2_500, 2_500]);
+
+      expect(await refunded(refund("re_part", 1_000))).toEqual([1_500, 1_500]);
+      expect(await disputed("lost", 500)).toEqual([1_000, 1_000]);
+      expect(await disputed("won", 500)).toEqual([1_500, 1_500]);
+    },
+  );
+});
+
+test("Huia's own refund of a payment it could not use takes nothing off the event's revenue", async () => {
+  await withFakeStripe(
+    refundedCheckoutStripe(() => [refund("re_overflow", 2_500)]),
+    async () => {
+      const { t, event } = await setupCheckout();
+      await t.run(async (ctx) => {
+        await ctx.db.patch("events", event._id, { capacity: 1, registeredCount: 1 });
+        await ctx.db.insert("eventRevenue", { eventId: event._id, paidCents: 4_000 });
+      });
+      expect(
+        await t.mutation(internal.checkouts.lifecycle.complete, {
+          stripeSessionId: "cs_test_reconcile",
+          stripePaymentIntentId: "pi_paid_checkout",
+        }),
+      ).toEqual({ kind: "refunded" });
+
+      expect(await webhookStatus(t, signedRefundEvent("refund.created", "pi_paid_checkout"))).toBe(
+        200,
+      );
+      expect(await storedAndScannedRevenue(t, event._id)).toEqual([4_000, 0]);
+    },
+  );
+});
+
+test("a refund that arrives before its payment's own webhook still comes off the revenue", async () => {
+  await withFakeStripe(
+    refundedCheckoutStripe(() => [refund("re_early", 1_000)]),
+    async () => {
+      const { t, event } = await setupCheckout();
+
+      expect(await webhookStatus(t, signedRefundEvent("refund.created", "pi_paid_checkout"))).toBe(
+        200,
+      );
+      expect(await storedAndScannedRevenue(t, event._id)).toEqual([1_500, 1_500]);
+    },
+  );
+});
+
+test.each([null, "pi_other_app"])(
+  "a refund of a payment Huia did not take (%s) is acknowledged",
+  async (paymentIntentId) => {
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_fixture");
+    const t = convexTest(schema, modules);
+
+    await expect(
+      deliverEvent(t, signedRefundEvent("refund.created", paymentIntentId), {}),
+    ).resolves.toBeUndefined();
+  },
+);
+
+function refundedAnswer(cents: number) {
+  return { refundedCents: () => Effect.succeed(cents) };
+}
+
+test("an older refund total is read again when a newer one was saved first", async () => {
+  const { t, saved } = await setupAppealedPayment();
+  const event = signedRefundEvent("refund.updated", "pi_appealed");
+
+  await deliverEvent(t, event, refundedAnswer(1_000));
+
+  let reads = 0;
+
+  await deliverEvent(t, event, {
+    refundedCents: () =>
+      Effect.promise(async () => {
+        reads += 1;
+
+        if (reads > 1) return 1_000;
+        await deliverEvent(t, event, refundedAnswer(1_000));
+
+        return 2_500;
+      }),
+  });
+
+  expect(reads).toBe(2);
+  expect((await saved()).paidCents).toBe(1_500);
 });

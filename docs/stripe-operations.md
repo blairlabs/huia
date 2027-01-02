@@ -1,6 +1,6 @@
 # Stripe setup and payment recovery
 
-Huia uses one Stripe account for paid Events. Stripe hosts Checkout; Convex receives payment and dispute webhooks.
+Huia uses one Stripe account for paid Events. Stripe hosts Checkout; Convex receives payment, refund and dispute webhooks.
 
 ## Configure the Stripe account
 
@@ -19,6 +19,9 @@ Huia uses one Stripe account for paid Events. Stripe hosts Checkout; Convex rece
    - `charge.dispute.created`
    - `charge.dispute.updated`
    - `charge.dispute.closed`
+   - `refund.created`
+   - `refund.updated`
+   - `refund.failed`
 
 8. Set `STRIPE_WEBHOOK_SECRET` to that destination's signing secret, in the same place as the key.
 9. In Huia, configure a Notification destination and enable **Payment dispute updated**, **Payment refunded**, and **Refund failed**. Notifications reach configured destinations, not every Admin automatically.
@@ -41,7 +44,7 @@ These are Stripe payment receipts, not itemised GST invoices. The Organisation r
 
 1. Run `pnpm check:changed` and `pnpm check:worker` before release.
 2. Deploy the release to the intended stage with `pnpm alchemy deploy --stage <stage>`. A deploy pushes the Convex backend and the Worker; it does not configure Stripe webhooks.
-3. Verify that the Stripe destination has all seven subscriptions and the matching API version and signing secret. An existing destination needs the dispute subscriptions added explicitly.
+3. Verify that the Stripe destination has all ten subscriptions and the matching API version and signing secret. An existing destination needs the dispute and refund subscriptions added explicitly.
 4. In a Stripe sandbox, complete a paid Registration. Confirm that Huia issues one Ticket and confirmation email, exposes the receipt from the Ticket page and Payments table, and acknowledges a repeated webhook without creating another Registration.
 5. Test a delayed payment method. A completed Session can remain unpaid while the payment processes; Huia must keep that payment pending.
 6. Open a formal test dispute. Confirm that the Ticket becomes Suspended, its QR code disappears, manual check-in is blocked, and the configured Notification arrives.
@@ -79,6 +82,6 @@ Use Stripe to submit evidence, accept a dispute, and inspect appeal deadlines. H
 
 A Ticket stays suspended while any dispute on its payment remains unresolved. After all disputes are won, an Admin can restore or permanently void it. If Huia first learns of a dispute after it was won, the Ticket is still suspended until an Admin makes that decision. Voiding before the Event starts releases the place through the existing Waitlist flow, preserves the Registration and check-in history, and does not itself issue a refund.
 
-Event revenue is the money kept: when a dispute is lost, its amount comes off the dashboard, the participants export and MCP. Open and won disputes don't change it. While a lost dispute is being appealed, its amount is added back. Stripe's fees and refunds made in the Stripe Dashboard don't come off revenue; check those in Stripe.
+Event revenue is the money kept: when a dispute is lost, its amount comes off the dashboard, the participants export and MCP. Open and won disputes don't change it. While a lost dispute is being appealed, its amount is added back. Full and partial refunds made in the Stripe Dashboard come off as soon as Stripe creates them, and are added back if they fail or are cancelled. A payment never counts for less than zero, however much was refunded and disputed. Stripe's fees don't come off revenue; check those in Stripe.
 
-Preliminary inquiries, early fraud warnings, and prevented disputes do not change Ticket validity. Refunds initiated independently in the Stripe Dashboard do not automatically revoke Tickets; handle the Registration explicitly. Bans across future Events are outside this workflow.
+Preliminary inquiries, early fraud warnings, and prevented disputes do not change Ticket validity. Refunds initiated independently in the Stripe Dashboard do not automatically revoke Tickets or free places; handle the Registration explicitly. Bans across future Events are outside this workflow.

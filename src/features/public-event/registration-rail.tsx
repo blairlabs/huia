@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MouseEventHandler, Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Stack } from "@/components/layout";
@@ -18,6 +18,8 @@ import {
 import { preloadRegistrationForm } from "@/features/public-event/registration-form-loaders";
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
+import type { TypedPersonReader } from "@/features/registration/registration-form";
+import type { WaitlistPerson } from "@/features/public-event/waitlist-form";
 import { casesHandled } from "@/shared/defects";
 
 /**
@@ -55,12 +57,16 @@ function RailAction({
   eventSlug,
   event,
   availability,
+  filledWhileRegistering,
+  readTypedPerson,
   onRegister,
   registerRef,
 }: {
   eventSlug: string;
   event: PublicEvent["event"];
   availability: PublicEventAvailability;
+  filledWhileRegistering: boolean;
+  readTypedPerson: () => WaitlistPerson | undefined;
   onRegister: MouseEventHandler<HTMLButtonElement>;
   registerRef: Ref<HTMLButtonElement>;
 }) {
@@ -78,11 +84,16 @@ function RailAction({
         <>
           <RegistrationStatus
             title="This event is full"
-            description={`Every spot for ${event.name} has been taken.`}
+            description={
+              filledWhileRegistering
+                ? "The last seat was just taken. You can join the waitlist instead."
+                : `Every spot for ${event.name} has been taken.`
+            }
           />
           <LazyWaitlistForm
             event={eventSlug}
             emailTrigger="spot-opens"
+            readInitialPerson={filledWhileRegistering ? readTypedPerson : undefined}
             confirmationText={event.waitlistConfirmationText}
           />
         </>
@@ -114,13 +125,15 @@ const revealClassName =
  * Renders the Public Event registration rail with price, dates, calendar actions, and the register,
  * waitlist, closed, or preview action for the availability. While `registering`, shows the form
  * instead of price and availability actions; calendar actions require a dated, non-preview Event
- * and a closed form.
+ * and a closed form. `filledWhileRegistering` says the Event filled while the visitor had the form
+ * open, so the Waitlist form explains that and starts with the name and email they typed.
  */
 export function RegistrationRail({
   eventSlug,
   data,
   availability,
   registering,
+  filledWhileRegistering,
   onRegister,
   onBack,
   onVerifyingChange,
@@ -132,6 +145,7 @@ export function RegistrationRail({
   data: PublicEvent;
   availability: PublicEventAvailability;
   registering: boolean;
+  filledWhileRegistering: boolean;
   onRegister: MouseEventHandler<HTMLButtonElement>;
   onBack: MouseEventHandler<HTMLButtonElement>;
   onVerifyingChange: (verifying: boolean) => void;
@@ -141,6 +155,7 @@ export function RegistrationRail({
 }) {
   const { event, org } = data;
   const [opened, setOpened] = useState(registering);
+  const typedPersonRef = useRef<TypedPersonReader>(null);
 
   if (registering && !opened) setOpened(true);
 
@@ -181,6 +196,8 @@ export function RegistrationRail({
             eventSlug={eventSlug}
             event={event}
             availability={availability}
+            filledWhileRegistering={filledWhileRegistering}
+            readTypedPerson={() => typedPersonRef.current?.read()}
             onRegister={onRegister}
             registerRef={registerRef}
           />
@@ -191,6 +208,7 @@ export function RegistrationRail({
             <LazyRegistrationForm
               event={event}
               fields={data.fields}
+              typedPersonRef={typedPersonRef}
               onBack={onBack}
               onVerifyingChange={onVerifyingChange}
               onShown={onFormShown}

@@ -13,6 +13,7 @@ import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
+import { TEST_PUBLIC_EVENT } from "@/features/public-event/public-event-test-helper";
 import {
   clearCheckoutAttempt,
   saveCheckoutAttempt,
@@ -20,28 +21,6 @@ import {
 } from "@/features/registration/checkout-attempt";
 import { RegistrationForm } from "@/features/registration/registration-form";
 import { useCheckoutCancellation } from "@/features/registration/use-checkout-cancellation";
-import { asId } from "@/shared/ids";
-
-const EVENT = {
-  _id: asId<"events">("event"),
-  name: "Workshop",
-  slug: "workshop",
-  status: "open" as const,
-  ticketPriceCents: 2_500,
-  isFull: false,
-  imageUrl: null,
-  imageSrcSet: null,
-  startDate: undefined,
-  endDate: undefined,
-  startTime: undefined,
-  endTime: undefined,
-  description: undefined,
-  location: undefined,
-  latitude: undefined,
-  longitude: undefined,
-  contactEmail: undefined,
-  waitlistConfirmationText: undefined,
-};
 
 afterEach(() => {
   clearCheckoutAttempt("workshop");
@@ -52,7 +31,12 @@ function ReturnedPage() {
   useCheckoutCancellation("workshop", "checkout_a");
 
   return (
-    <RegistrationForm event={EVENT} fields={[]} onBack={() => {}} onVerifyingChange={() => {}} />
+    <RegistrationForm
+      event={TEST_PUBLIC_EVENT}
+      fields={[]}
+      onBack={() => {}}
+      onVerifyingChange={() => {}}
+    />
   );
 }
 

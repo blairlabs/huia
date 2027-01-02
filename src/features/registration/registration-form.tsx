@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import type { MouseEventHandler } from "react";
+import { useId, useImperativeHandle, useState } from "react";
+import type { MouseEventHandler, Ref } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction } from "convex/react";
 import type { FunctionArgs } from "convex/server";
@@ -329,17 +329,24 @@ const DiscountCodeFieldset = withForm({
   },
 });
 
-/** Public Event registration form that collects Participant details (and an optional Discount Code for paid Events), verifies email by Verification code, completes free Registration or starts paid Checkout, and reports whether the form has left the details step via onVerifyingChange. */
+/** Reads the name and email typed in a mounted Registration form, without rendering on each keystroke. */
+export type TypedPersonReader = {
+  readonly read: () => { readonly name: string; readonly email: string };
+};
+
+/** Public Event registration form that collects Participant details (and an optional Discount Code for paid Events), verifies email by Verification code, completes free Registration or starts paid Checkout, and reports whether the form has left the details step via onVerifyingChange. `typedPersonRef` lets the page carry the typed name and email to the Waitlist form. */
 export function RegistrationForm({
   event,
   fields,
   onBack,
   onVerifyingChange,
+  typedPersonRef,
 }: {
   event: PublicEvent["event"];
   fields: RegistrationField[];
   onBack: MouseEventHandler<HTMLButtonElement>;
   onVerifyingChange: (verifying: boolean) => void;
+  typedPersonRef?: Ref<TypedPersonReader>;
 }) {
   const register = useAction(api.registrations.register);
   const { altchaRef, requestCode } = useVerificationCodeRequest(event.slug);
@@ -411,6 +418,17 @@ export function RegistrationForm({
       }
     },
   });
+
+  useImperativeHandle(
+    typedPersonRef,
+    () => ({
+      read: () => ({
+        name: form.state.values.attendeeName,
+        email: form.state.values.attendeeEmail,
+      }),
+    }),
+    [form],
+  );
 
   const orgCountry = useOrgCountry();
 
